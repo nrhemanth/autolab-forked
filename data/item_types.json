@@ -1,0 +1,82 @@
+[
+  {
+    "id": "heater_module",
+    "name": "Heater Module",
+    "category": "Module",
+    "width": 2,
+    "height": 2,
+    "color": "#e07a5f"
+  },
+  {
+    "id": "temperature_module",
+    "name": "Temperature Module",
+    "category": "Module",
+    "width": 1,
+    "height": 1,
+    "color": "#f2a65a"
+  },
+  {
+    "id": "magnetic_module",
+    "name": "Magnetic Module",
+    "category": "Module",
+    "width": 1,
+    "height": 1,
+    "color": "#8e7dbe"
+  },
+  {
+    "id": "tips_300",
+    "name": "Tip Rack 300\u00b5L",
+    "category": "Tip Rack",
+    "width": 1,
+    "height": 1,
+    "color": "#81b29a"
+  },
+  {
+    "id": "tips_20",
+    "name": "Tip Rack 20\u00b5L",
+    "category": "Tip Rack",
+    "width": 1,
+    "height": 1,
+    "color": "#4fa39a"
+  },
+  {
+    "id": "reservoir",
+    "name": "Reservoir",
+    "category": "Labware",
+    "width": 1,
+    "height": 1,
+    "color": "#5f9dc7"
+  },
+  {
+    "id": "well_plate_96",
+    "name": "96-Well Plate",
+    "category": "Labware",
+    "width": 1,
+    "height": 1,
+    "color": "#3d6ba3"
+  },
+  {
+    "id": "tube_rack",
+    "name": "Tube Rack",
+    "category": "Labware",
+    "width": 1,
+    "height": 1,
+    "color": "#7d8597"
+  },
+  {
+    "id": "trash",
+    "name": "Trash Bin",
+    "category": "Fixture",
+    "width": 1,
+    "height": 1,
+    "color": "#4a4a4a"
+  },
+  {
+    "id": "empty",
+    "name": "Empty",
+    "category": "Custom",
+    "width": 1,
+    "height": 1,
+    "color": "#ffffff"
+  }
+]

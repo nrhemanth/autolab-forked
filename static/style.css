@@ -1,0 +1,353 @@
+:root {
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel-border: #262b36;
+  --text: #e8eaed;
+  --text-dim: #9aa1ac;
+  --accent: #4fa39a;
+  --accent-hover: #62b8ae;
+  --danger: #c44536;
+  --slot-empty: #1e2229;
+  --slot-border: #2f3542;
+  --slot-hover-ok: rgba(79, 163, 154, 0.35);
+  --slot-hover-bad: rgba(196, 69, 54, 0.35);
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--panel-border);
+  background: var(--panel);
+}
+
+.app-header h1 {
+  font-size: 18px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn {
+  border: 1px solid var(--panel-border);
+  background: #1e2229;
+  color: var(--text);
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn:hover { background: #262b36; }
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b1210;
+  font-weight: 600;
+}
+
+.btn-primary:hover { background: var(--accent-hover); }
+
+.btn-ghost {
+  background: transparent;
+}
+
+select, input[type="text"], input[type="number"] {
+  background: #1e2229;
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.app-main {
+  display: grid;
+  grid-template-columns: 280px 1fr 260px;
+  gap: 16px;
+  padding: 20px;
+  align-items: start;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.panel h2 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  margin: 0 0 12px;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 0 0 12px;
+}
+
+/* Catalog */
+.catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.catalog-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  background: #1a1d24;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.catalog-item:hover { border-color: var(--accent); }
+
+.catalog-item.armed {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.catalog-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.catalog-item-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.catalog-item-meta {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.catalog-item-remove {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 6px;
+}
+
+.catalog-item-remove:hover { color: var(--danger); }
+
+.add-item-form summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+.add-item-form form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.add-item-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.dims-row {
+  display: flex;
+  gap: 10px;
+}
+
+.dims-row label { flex: 1; }
+
+/* Deck grid */
+.deck-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 8px;
+  /* each slot mirrors an SBS labware footprint (127mm x 86mm), 3 cols x 4 rows */
+  aspect-ratio: 381 / 344;
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.slot {
+  position: relative;
+  background: var(--slot-empty);
+  border: 1.5px dashed var(--slot-border);
+  border-radius: var(--radius);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+  transition: background 0.1s, border-color 0.1s;
+}
+
+.slot.hover-ok {
+  background: var(--slot-hover-ok);
+  border-color: var(--accent);
+  border-style: solid;
+}
+
+.slot.hover-bad {
+  background: var(--slot-hover-bad);
+  border-color: var(--danger);
+  border-style: solid;
+}
+
+.slot.occupied {
+  border-style: solid;
+  cursor: pointer;
+}
+
+.slot-number {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  font-size: 10px;
+  opacity: 0.5;
+}
+
+.placed-block {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+  color: #0b1210;
+  font-weight: 600;
+  font-size: 12px;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.placed-block .remove-x {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.placed-block .remove-x:hover { opacity: 1; }
+
+body.placing .placed-block { pointer-events: none; }
+
+.armed-hint {
+  text-align: center;
+  min-height: 16px;
+}
+
+/* Placed list */
+.placed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.placed-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  background: #1a1d24;
+  font-size: 12px;
+}
+
+.placed-list-item .name { flex: 1; }
+.placed-list-item .slot-tag { color: var(--text-dim); }
+
+.placed-list-item button {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.placed-list-item button:hover { color: var(--danger); }
+
+.empty-note {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
+  padding: 12px 0;
+}
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: #1e2229;
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  padding: 10px 18px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 100;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (max-width: 900px) {
+  .app-main {
+    grid-template-columns: 1fr;
+  }
+}
