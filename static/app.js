@@ -19,6 +19,46 @@ const el = {
   clearDeckBtn: document.getElementById('clearDeckBtn'),
   exportBtn: document.getElementById('exportBtn'),
   toast: document.getElementById('toast'),
+
+  simFileSelect: document.getElementById('simFileSelect'),
+  simPasteToggle: document.getElementById('simPasteToggle'),
+  simPasteArea: document.getElementById('simPasteArea'),
+  simParsePasteBtn: document.getElementById('simParsePasteBtn'),
+  simApplyLayoutBtn: document.getElementById('simApplyLayoutBtn'),
+  simEmptyNote: document.getElementById('simEmptyNote'),
+  simPlayerCompact: document.getElementById('simPlayerCompact'),
+  simLogDetails: document.getElementById('simLogDetails'),
+  simPrevBtn: document.getElementById('simPrevBtn'),
+  simNextBtn: document.getElementById('simNextBtn'),
+  simPlayBtn: document.getElementById('simPlayBtn'),
+  simStepCounter: document.getElementById('simStepCounter'),
+  simPhaseLabel: document.getElementById('simPhaseLabel'),
+  simCurrentAction: document.getElementById('simCurrentAction'),
+  simSlider: document.getElementById('simSlider'),
+  simStepList: document.getElementById('simStepList'),
+
+  swapPipettesBtn: document.getElementById('swapPipettesBtn'),
+  pipetteLeft: document.getElementById('pipetteLeft'),
+  pipetteRight: document.getElementById('pipetteRight'),
+};
+
+const PIPETTES = {
+  p300: { id: 'p300', name: 'P300 8-Channel', channels: 8, color: '#81b29a' },
+  p20: { id: 'p20', name: 'P20 8-Channel', channels: 8, color: '#4fa39a' },
+};
+
+const pipetteState = {
+  tips: { p300: 0, p20: 0 },
+  side: { left: 'p300', right: 'p20' },
+};
+
+const simState = {
+  steps: [],
+  index: -1,
+  detectedDeck: new Map(), // slot -> labware name
+  tipTimeline: [], // parallel to steps: {p300, p20} tip counts after this step
+  playing: false,
+  timer: null,
 };
 
 const slotEls = new Map(); // "col,row" -> DOM element
@@ -146,10 +186,13 @@ async function deleteItemType(typeId) {
     return;
   }
   if (!confirm('Delete this item type from the catalog?')) return;
-  const res = await fetch(`/api/item-types/${encodeURIComponent(typeId)}`, { method: 'DELETE' });
-  if (!res.ok) {
-    toast('Could not delete item type.');
-    return;
+  const type = getItemType(typeId);
+  if (!type.local) {
+    const res = await fetch(`/api/item-types/${encodeURIComponent(typeId)}`, { method: 'DELETE' });
+    if (!res.ok) {
+      toast('Could not delete item type.');
+      return;
+    }
   }
   state.itemTypes = state.itemTypes.filter(t => t.id !== typeId);
   if (state.armedTypeId === typeId) state.armedTypeId = null;
@@ -188,6 +231,38 @@ el.addItemForm.addEventListener('submit', async (e) => {
   document.getElementById('newItemHeight').value = 1;
   document.getElementById('newItemColor').value = '#c44536';
   toast(`Added "${newType.name}" to catalog.`);
+});
+
+// ---------- Pipettes ----------
+
+function renderPipetteMount(el2, side) {
+  const pipetteId = pipetteState.side[side];
+  const pipette = PIPETTES[pipetteId];
+  const tips = pipetteState.tips[pipetteId];
+
+  const tipEls = Array.from({ length: pipette.channels }, (_, i) =>
+    `<span class="pipette-tip${i < tips ? ' filled' : ''}"></span>`
+  ).join('');
+
+  el2.innerHTML = `
+    <div class="pipette-name">${escapeHtml(pipette.name)}</div>
+    <div class="pipette-body" style="background:${pipette.color}22; border-color:${pipette.color}">
+      <div class="pipette-tips">${tipEls}</div>
+    </div>
+    <div class="pipette-count${tips > 0 ? ' active' : ''}">${tips} / ${pipette.channels} tips</div>
+  `;
+}
+
+function renderPipettes() {
+  renderPipetteMount(el.pipetteLeft, 'left');
+  renderPipetteMount(el.pipetteRight, 'right');
+}
+
+el.swapPipettesBtn.addEventListener('click', () => {
+  const { left, right } = pipetteState.side;
+  pipetteState.side.left = right;
+  pipetteState.side.right = left;
+  renderPipettes();
 });
 
 // ---------- Deck grid ----------
@@ -427,10 +502,323 @@ function escapeHtml(str) {
   return d.innerHTML;
 }
 
+// ---------- Simulation playback ----------
+
+const LABWARE_MATCHERS = [
+  [/trash/i, 'trash'],
+  [/tip rack.*300|300.*tip/i, 'tips_300'],
+  [/tip rack.*20\b|20.*tip/i, 'tips_20'],
+  [/96 well plate|well plate/i, 'well_plate_96'],
+  [/tube rack/i, 'tube_rack'],
+  [/reservoir|bundle/i, 'reservoir'],
+  [/temperature/i, 'temperature_module'],
+  [/magnetic|mag mod/i, 'magnetic_module'],
+  [/heater|thermocycler/i, 'heater_module'],
+];
+
+function mapLabwareToTypeId(labwareName) {
+  for (const [re, id] of LABWARE_MATCHERS) {
+    if (re.test(labwareName)) return id;
+  }
+  return null;
+}
+
+function slotToColRow(slot) {
+  const row = Math.ceil(slot / DECK_COLS);
+  const col = slot - (row - 1) * DECK_COLS;
+  return { col, row };
+}
+
+const SIM_LINE_PATTERNS = [
+  {
+    type: 'pickup',
+    re: /^Picking up tip from (\S+) of (.+) on slot (\d+)$/,
+    build: (m) => ({ well: m[1], labware: m[2], slot: parseInt(m[3], 10) }),
+  },
+  {
+    type: 'aspirate',
+    re: /^Aspirating ([\d.]+) uL from (\S+) of (.+) on slot (\d+) at ([\d.]+) uL\/sec$/,
+    build: (m) => ({ volume: m[1], well: m[2], labware: m[3], slot: parseInt(m[4], 10), rate: m[5] }),
+  },
+  {
+    type: 'dispense',
+    re: /^Dispensing ([\d.]+) uL into (\S+) of (.+) on slot (\d+) at ([\d.]+) uL\/sec$/,
+    build: (m) => ({ volume: m[1], well: m[2], labware: m[3], slot: parseInt(m[4], 10), rate: m[5] }),
+  },
+  {
+    type: 'drop',
+    re: /^Dropping tip into (.+) on slot (\d+)$/,
+    build: (m) => ({ labware: m[1], slot: parseInt(m[2], 10) }),
+  },
+  {
+    type: 'mix',
+    re: /^Mixing (\d+) times with a volume of ([\d.]+) ul$/,
+    build: (m) => ({ times: m[1], volume: m[2] }),
+  },
+  {
+    type: 'phase',
+    re: /^Pausing robot operation: About to run (Step [\d.]+): (.+?)\./,
+    build: (m) => ({ phaseId: m[1], phaseName: m[2] }),
+  },
+  {
+    type: 'complete',
+    re: /^(.+) completed!$/,
+    build: (m) => ({ phaseName: m[1] }),
+  },
+  {
+    type: 'section',
+    re: /^=== (.+) ===$/,
+    build: (m) => ({ label: m[1] }),
+  },
+];
+
+function parseSimulationLog(text) {
+  const lines = text.split(/\r?\n/);
+  const steps = [];
+  const detectedDeck = new Map();
+  const tipTimeline = [];
+  let currentPhase = '';
+  let activePipetteId = null;
+  const tips = { p300: 0, p20: 0 };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    let matched = null;
+    for (const pattern of SIM_LINE_PATTERNS) {
+      const m = line.match(pattern.re);
+      if (m) {
+        matched = { type: pattern.type, raw: line, ...pattern.build(m) };
+        break;
+      }
+    }
+    if (!matched) {
+      matched = { type: 'other', raw: line };
+    }
+
+    if (matched.type === 'phase') {
+      currentPhase = matched.phaseName;
+    }
+    matched.phase = currentPhase;
+
+    if (matched.slot && matched.labware) {
+      if (!detectedDeck.has(matched.slot)) {
+        detectedDeck.set(matched.slot, matched.labware);
+      }
+    }
+
+    if (matched.type === 'pickup') {
+      const typeId = mapLabwareToTypeId(matched.labware);
+      const pipetteId = typeId === 'tips_300' ? 'p300' : typeId === 'tips_20' ? 'p20' : null;
+      if (pipetteId) {
+        activePipetteId = pipetteId;
+        tips[pipetteId] = PIPETTES[pipetteId].channels;
+      }
+    } else if (matched.type === 'drop' && activePipetteId) {
+      tips[activePipetteId] = 0;
+    }
+
+    steps.push(matched);
+    tipTimeline.push({ ...tips });
+  }
+
+  return { steps, detectedDeck, tipTimeline };
+}
+
+function stepIcon(type) {
+  return {
+    pickup: '⤴', aspirate: '↓', dispense: '↑', drop: '✕',
+    mix: '↻', phase: '▶', complete: '✓', section: '§', other: '·',
+  }[type] || '·';
+}
+
+function stepDescription(step) {
+  switch (step.type) {
+    case 'pickup': return `Pick up tip: ${step.well} of ${step.labware} (slot ${step.slot})`;
+    case 'aspirate': return `Aspirate ${step.volume} µL from ${step.well} of ${step.labware} (slot ${step.slot})`;
+    case 'dispense': return `Dispense ${step.volume} µL into ${step.well} of ${step.labware} (slot ${step.slot})`;
+    case 'drop': return `Drop tip into ${step.labware} (slot ${step.slot})`;
+    case 'mix': return `Mix ${step.times}x at ${step.volume} µL`;
+    case 'phase': return `${step.phaseId}: ${step.phaseName}`;
+    case 'complete': return `${step.phaseName} completed`;
+    case 'section': return step.label;
+    default: return step.raw;
+  }
+}
+
+function renderSimStepList() {
+  el.simStepList.innerHTML = '';
+  simState.steps.forEach((step, i) => {
+    const row = document.createElement('div');
+    row.className = `sim-step-row type-${step.type}` + (i === simState.index ? ' current' : '');
+    row.innerHTML = `<span class="sim-idx">${i + 1}</span><span>${stepIcon(step.type)} ${escapeHtml(stepDescription(step))}</span>`;
+    row.addEventListener('click', () => goToSimStep(i));
+    el.simStepList.appendChild(row);
+  });
+}
+
+function highlightSimSlot(slot) {
+  document.querySelectorAll('.slot.sim-active').forEach(s => s.classList.remove('sim-active'));
+  if (!slot) return;
+  const { col, row } = slotToColRow(slot);
+  const cellEl = slotEls.get(slotKey(col, row));
+  if (cellEl) cellEl.classList.add('sim-active');
+}
+
+function goToSimStep(index) {
+  if (index < 0 || index >= simState.steps.length) return;
+  simState.index = index;
+  const step = simState.steps[index];
+
+  el.simStepCounter.textContent = `Step ${index + 1} / ${simState.steps.length}`;
+  el.simPhaseLabel.textContent = step.phase || '';
+  el.simCurrentAction.textContent = stepDescription(step);
+  el.simSlider.value = index;
+
+  highlightSimSlot(step.slot);
+
+  const tips = simState.tipTimeline[index];
+  if (tips) {
+    pipetteState.tips.p300 = tips.p300;
+    pipetteState.tips.p20 = tips.p20;
+    renderPipettes();
+  }
+
+  const rows = el.simStepList.children;
+  for (let i = 0; i < rows.length; i++) rows[i].classList.toggle('current', i === index);
+  if (rows[index]) rows[index].scrollIntoView({ block: 'nearest' });
+}
+
+function stopSimPlayback() {
+  simState.playing = false;
+  clearInterval(simState.timer);
+  el.simPlayBtn.textContent = 'Play';
+}
+
+function loadParsedSimulation(text) {
+  stopSimPlayback();
+  const { steps, detectedDeck, tipTimeline } = parseSimulationLog(text);
+  if (steps.length === 0) {
+    toast('No recognizable simulation steps found in that text.');
+    return;
+  }
+  simState.steps = steps;
+  simState.detectedDeck = detectedDeck;
+  simState.tipTimeline = tipTimeline;
+  simState.index = -1;
+
+  el.simEmptyNote.classList.add('hidden');
+  el.simPlayerCompact.classList.remove('hidden');
+  el.simLogDetails.classList.remove('hidden');
+  el.simApplyLayoutBtn.disabled = detectedDeck.size === 0;
+  el.simSlider.max = String(steps.length - 1);
+
+  renderSimStepList();
+  goToSimStep(0);
+  toast(`Parsed ${steps.length} lines (${detectedDeck.size} slot${detectedDeck.size === 1 ? '' : 's'} detected).`);
+}
+
+function applyDetectedLayout() {
+  if (simState.detectedDeck.size === 0) return;
+  if (state.placements.length && !confirm('Replace the current deck layout with the one detected from this simulation?')) {
+    return;
+  }
+
+  const newPlacements = [];
+  for (const [slot, labwareName] of simState.detectedDeck.entries()) {
+    const { col, row } = slotToColRow(slot);
+    let typeId = mapLabwareToTypeId(labwareName);
+
+    if (!typeId) {
+      typeId = 'detected_' + slot;
+      if (!getItemType(typeId)) {
+        state.itemTypes.push({
+          id: typeId, name: labwareName, category: 'Detected',
+          width: 1, height: 1, color: '#5b6270', local: true,
+        });
+      }
+    }
+    newPlacements.push({ id: 'p_sim_' + slot, itemTypeId: typeId, col, row });
+  }
+
+  state.placements = newPlacements;
+  saveDraft();
+  renderCatalog();
+  renderPlacedOverlay();
+  renderPlacedList();
+  toast('Applied detected layout to deck.');
+}
+
+el.simPasteToggle.addEventListener('click', () => {
+  el.simPasteArea.classList.toggle('hidden');
+  el.simParsePasteBtn.classList.toggle('hidden');
+});
+
+el.simParsePasteBtn.addEventListener('click', () => {
+  const text = el.simPasteArea.value;
+  if (!text.trim()) {
+    toast('Paste some simulation output first.');
+    return;
+  }
+  loadParsedSimulation(text);
+});
+
+el.simFileSelect.addEventListener('change', async () => {
+  const name = el.simFileSelect.value;
+  if (!name) return;
+  const res = await fetch(`/api/simulations/${encodeURIComponent(name)}`);
+  if (!res.ok) {
+    toast('Could not load that simulation file.');
+    return;
+  }
+  const body = await res.json();
+  loadParsedSimulation(body.text);
+});
+
+el.simApplyLayoutBtn.addEventListener('click', applyDetectedLayout);
+
+el.simPrevBtn.addEventListener('click', () => { stopSimPlayback(); goToSimStep(simState.index - 1); });
+el.simNextBtn.addEventListener('click', () => { stopSimPlayback(); goToSimStep(simState.index + 1); });
+
+el.simSlider.addEventListener('input', () => {
+  stopSimPlayback();
+  goToSimStep(parseInt(el.simSlider.value, 10));
+});
+
+el.simPlayBtn.addEventListener('click', () => {
+  if (simState.playing) {
+    stopSimPlayback();
+    return;
+  }
+  simState.playing = true;
+  el.simPlayBtn.textContent = 'Pause';
+  simState.timer = setInterval(() => {
+    if (simState.index >= simState.steps.length - 1) {
+      stopSimPlayback();
+      return;
+    }
+    goToSimStep(simState.index + 1);
+  }, 700);
+});
+
+async function refreshSimFileList() {
+  const res = await fetch('/api/simulations');
+  const names = res.ok ? await res.json() : [];
+  el.simFileSelect.innerHTML = '<option value="">Load log file&hellip;</option>';
+  for (const n of names) {
+    const opt = document.createElement('option');
+    opt.value = n;
+    opt.textContent = n;
+    el.simFileSelect.appendChild(opt);
+  }
+}
+
 // ---------- Init ----------
 
 async function init() {
   renderDeckSkeleton();
+  renderPipettes();
 
   const res = await fetch('/api/item-types');
   state.itemTypes = res.ok ? await res.json() : [];
@@ -451,6 +839,7 @@ async function init() {
   saveDraft();
 
   await refreshLayoutList();
+  await refreshSimFileList();
 }
 
 init();

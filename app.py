@@ -175,5 +175,27 @@ def delete_layout(name):
     return jsonify({"ok": True})
 
 
+@app.route('/api/simulations', methods=['GET'])
+def list_simulations():
+    names = []
+    for fname in sorted(os.listdir(DATA_DIR)):
+        if fname.endswith('.txt') and os.path.isfile(os.path.join(DATA_DIR, fname)):
+            names.append(fname)
+    return jsonify(names)
+
+
+@app.route('/api/simulations/<name>', methods=['GET'])
+def get_simulation(name):
+    fname = os.path.basename(name)
+    if not fname.endswith('.txt'):
+        return jsonify({"error": "invalid name"}), 400
+    path = os.path.join(DATA_DIR, fname)
+    if not os.path.isfile(path):
+        return jsonify({"error": "not found"}), 404
+    with open(path, encoding='utf-8', errors='replace') as f:
+        text = f.read()
+    return jsonify({"name": fname, "text": text})
+
+
 if __name__ == '__main__':
     app.run(debug=True, port=5051)

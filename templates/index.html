@@ -51,15 +51,59 @@
   </aside>
 
   <section class="panel deck-panel">
-    <h2>OT-2 Deck</h2>
-    <div id="deckGrid" class="deck-grid"></div>
-    <p id="armedHint" class="hint armed-hint"></p>
+    <div class="deck-panel-header">
+      <h2>OT-2 Deck</h2>
+      <button id="swapPipettesBtn" class="btn btn-ghost swap-btn" title="Swap left/right pipette mounts">&#8646; Swap Pipettes</button>
+    </div>
+
+    <div class="deck-stage">
+      <div id="pipetteLeft" class="pipette-mount"></div>
+      <div class="deck-grid-wrap">
+        <div id="deckGrid" class="deck-grid"></div>
+        <p id="armedHint" class="hint armed-hint"></p>
+
+        <div id="simPlayerCompact" class="sim-player-compact hidden">
+          <div class="sim-player-controls">
+            <button id="simPrevBtn" class="btn btn-ghost">&larr; Prev</button>
+            <button id="simPlayBtn" class="btn btn-ghost">Play</button>
+            <button id="simNextBtn" class="btn btn-ghost">Next &rarr;</button>
+            <span id="simStepCounter" class="sim-step-counter"></span>
+          </div>
+          <div id="simPhaseLabel" class="sim-phase-label"></div>
+          <div id="simCurrentAction" class="sim-current-action"></div>
+          <input type="range" id="simSlider" class="sim-slider" min="0" max="0" value="0">
+        </div>
+      </div>
+      <div id="pipetteRight" class="pipette-mount"></div>
+    </div>
   </section>
 
   <aside class="panel placed-panel">
     <h2>Placed Items</h2>
     <div id="placedList" class="placed-list"></div>
   </aside>
+</main>
+
+<main class="sim-main">
+  <section class="panel sim-panel">
+    <h2>Simulation Playback</h2>
+    <div class="sim-controls">
+      <select id="simFileSelect">
+        <option value="">Load log file&hellip;</option>
+      </select>
+      <button id="simPasteToggle" class="btn btn-ghost">Paste log instead</button>
+      <button id="simApplyLayoutBtn" class="btn btn-primary" disabled>Apply Detected Layout to Deck</button>
+    </div>
+    <textarea id="simPasteArea" class="sim-paste-area hidden" placeholder="Paste opentrons_simulate output here&hellip;"></textarea>
+    <button id="simParsePasteBtn" class="btn btn-primary hidden">Parse Pasted Log</button>
+
+    <div id="simEmptyNote" class="empty-note">No simulation loaded yet.</div>
+
+    <details id="simLogDetails" class="sim-log-details hidden">
+      <summary>Show full step log</summary>
+      <div id="simStepList" class="sim-step-list"></div>
+    </details>
+  </section>
 </main>
 
 <div id="toast" class="toast"></div>
