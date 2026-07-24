@@ -4,8 +4,8 @@ from temporalio.worker import Worker
 from temporalio import workflow
 
 with workflow.unsafe.imports_passed_through():
-    from workflows import SayHelloWorkflow
-    from activities import greet
+    from workflow import SayHelloWorkflow
+    from activity import greet
 
 async def main():
     client = await Client.connect("localhost:7233")
