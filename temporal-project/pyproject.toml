@@ -5,5 +5,12 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "dobottcp>=1.1.6",
+    "httpx>=0.28.1",
+    "kamome-sdk",
+    "pydantic>=2.13.4",
     "temporalio>=1.30.0",
 ]
+
+[tool.uv.sources]
+kamome-sdk = { path = "../../Kamome-sdk", editable = true }

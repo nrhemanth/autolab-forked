@@ -1,0 +1,68 @@
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+
+ROWS = ["A", "B", "C", "D"]
+COLS = [1, 2, 3, 4]
+
+
+def all_wells() -> list[str]:
+    return [f"{row}{col}" for row in ROWS for col in COLS]
+
+
+class FilmStatus(str, Enum):
+    QUEUED = "queued"
+    SYNTHESIZING = "synthesizing"
+    TRANSFERRING = "transferring"
+    CHARACTERIZING = "characterizing"
+    DONE = "done"
+    FAILED = "failed"
+
+
+@dataclass
+class StageResult:
+    """Returned by a robot activity once its physical action completes.
+    peak_wavelength_nm/peak_intensity/spectrum_path are only populated by a
+    real characterize_film call that captured a PL spectrum (Ocean HDX)."""
+
+    well: str
+    start_time: str
+    end_time: str
+    duration_seconds: float
+    detail: str = ""
+    peak_wavelength_nm: float | None = None
+    peak_intensity: float | None = None
+    spectrum_path: str | None = None
+
+
+@dataclass
+class FilmTimings:
+    synthesize_start: str | None = None
+    synthesize_end: str | None = None
+    transfer_start: str | None = None
+    transfer_end: str | None = None
+    characterize_start: str | None = None
+    characterize_end: str | None = None
+
+    def duration(self, start_key: str, end_key: str) -> float | None:
+        start = getattr(self, start_key)
+        end = getattr(self, end_key)
+        if start is None or end is None:
+            return None
+        return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+
+
+@dataclass
+class FilmState:
+    """status is a plain str (not FilmStatus) because Temporal's default data
+    converter can't reconstruct a str-subclassed Enum from JSON on a
+    dataclass field -- it silently degrades to list("done") instead of
+    FilmStatus.DONE. FilmStatus members are themselves str values, so
+    assigning e.g. `state.status = FilmStatus.DONE` still works fine."""
+
+    well: str
+    status: str = FilmStatus.QUEUED.value
+    timings: FilmTimings = field(default_factory=FilmTimings)
+    peak_wavelength_nm: float | None = None
+    peak_intensity: float | None = None
+    spectrum_path: str | None = None
