@@ -43,3 +43,11 @@ class KamomeCharacterize:
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         self._gantry.move_to_well(self.plate_type, well)
+
+    def park(self, side: str) -> None:
+        """Move the probe out of the way so the Dobot can drop off a film
+        without colliding with it. "right" clears columns 1-2 (A1/A2/B1/B2
+        on Thinfilm_20) -- see kamome_sdk.move.park."""
+        if self._gantry is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        self._gantry.park(side)

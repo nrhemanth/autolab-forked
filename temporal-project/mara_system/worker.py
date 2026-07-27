@@ -72,14 +72,22 @@ async def main() -> None:
     mode = "LIVE HARDWARE" if LIVE_HARDWARE else "dry run (simulated)"
     print(f"Mara workers starting in {mode} mode.")
 
-    dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE)
+    # Shared so DobotActivities can hold Kamome still (see park_for_transfer)
+    # while the arm is transferring into a DANGER_WELLS well. Only works
+    # because both robots' activities run in this one process/event loop --
+    # if a robot is ever split into its own process (see module docstring),
+    # this needs to become a cross-process/Temporal-level lock instead.
+    arm_lock = asyncio.Lock()
+
     kamome_activities = KamomeActivities(
         port=KAMOME_PORT,
         plate_type=KAMOME_PLATE_TYPE,
         live=LIVE_HARDWARE,
         results_dir=RESULTS_DIR,
+        arm_lock=arm_lock,
         integration_time_us=KAMOME_INTEGRATION_US,
     )
+    dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE, kamome=kamome_activities, arm_lock=arm_lock)
 
     dobot_activities.connect()
     kamome_activities.connect()  # in live mode, blocks on the one-time background-calibration prompt

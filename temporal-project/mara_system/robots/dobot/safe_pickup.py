@@ -17,8 +17,9 @@ SAFE_OUTER_NAME = "[safe outer]"  # validated clearance point -- always transit 
 HOVER_HEIGHT = 50.0  # mm above the recorded pose to approach/retreat from -- tune this to clear your obstacles
 PICK_EXTRA_DEPTH = 5.0  # mm further down than the recorded pose, to make sure the vacuum cup seals on the film
 SETTLE_SECONDS = 0.3  # pause after (de)activating the vacuum before moving again
-GRIP_SETTLE_SECONDS = 2.0  # longer pause after gripping, to let the vacuum seal build before lifting
+GRIP_SETTLE_SECONDS = 1.0  # longer pause after gripping, to let the vacuum seal build before lifting
 NUDGE_DISTANCE = 4.0  # mm, small side-to-side shake to break a stuck film loose on release
+MOTION_SPEED_FACTOR = 100  # global speed factor (1-100) for all moves; gripper timing above is unaffected
 IDLE_MODE = "5"  # ROBOT_MODE_ENABLE: enabled and idle (queued motion has finished)
 MOVE_POLL_SECONDS = 0.1
 MOVE_TIMEOUT_SECONDS = 15.0
@@ -145,6 +146,7 @@ if __name__ == "__main__":
     cell = sys.argv[1] if len(sys.argv) > 1 else "A1"
     robot = connect(DEFAULT_IP)
     enable(robot)
+    print(robot.SpeedFactor(MOTION_SPEED_FACTOR))
     waypoints = load_waypoints()
     transfer_film(cell)
     robot.Disconnect()

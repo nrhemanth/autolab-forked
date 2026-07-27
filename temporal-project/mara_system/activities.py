@@ -34,6 +34,13 @@ from mara_system.robots.dobot import DobotTransfer
 from mara_system.robots.kamome_gantry import KamomeCharacterize
 from mara_system.robots.ocean_hdx import OceanHDX
 
+# Wells where the Dobot's drop-off motion physically collides with the
+# Kamome probe's resting position (near the A1 side of the plate) unless
+# Kamome parks out of the way first. Guarded by DobotActivities/
+# KamomeActivities sharing one arm_lock (see worker.py) so Kamome can't
+# move again until the Dobot transfer into one of these wells is done.
+DANGER_WELLS = {"A1", "A2", "B1", "B2"}
+
 
 async def _simulate_stage(well: str, robot: str, min_seconds: float, max_seconds: float, detail: str) -> StageResult:
     start = datetime.now(timezone.utc)
@@ -57,11 +64,16 @@ async def synthesize_film(well: str) -> StageResult:
 
 
 class DobotActivities:
-    """Owns one persistent Dobot E6 connection for the whole worker process."""
+    """Owns one persistent Dobot E6 connection for the whole worker process.
 
-    def __init__(self, ip: str, live: bool):
+    `kamome`/`arm_lock` are only used to keep the Kamome probe clear of
+    DANGER_WELLS while transferring -- see KamomeActivities."""
+
+    def __init__(self, ip: str, live: bool, kamome: "KamomeActivities", arm_lock: asyncio.Lock):
         self.live = live
         self._transfer = DobotTransfer(ip=ip) if live else None
+        self._kamome = kamome
+        self._arm_lock = arm_lock
 
     def connect(self) -> None:
         if self._transfer is not None:
@@ -71,8 +83,7 @@ class DobotActivities:
         if self._transfer is not None:
             self._transfer.close()
 
-    @activity.defn(name="transfer_film")
-    async def transfer_film(self, well: str) -> StageResult:
+    async def _do_transfer(self, well: str) -> StageResult:
         if not self.live:
             return await _simulate_stage(well, "DOBOT", 2, 5, "transferred")
 
@@ -89,6 +100,18 @@ class DobotActivities:
             detail="transferred",
         )
 
+    @activity.defn(name="transfer_film")
+    async def transfer_film(self, well: str) -> StageResult:
+        if well not in DANGER_WELLS:
+            return await self._do_transfer(well)
+
+        # Hold arm_lock for the park + the whole transfer, so Kamome can't
+        # start moving again (characterize_film also takes this lock) until
+        # the Dobot arm is clear of the film plate.
+        async with self._arm_lock:
+            await asyncio.to_thread(self._kamome.park_for_transfer)
+            return await self._do_transfer(well)
+
 
 class KamomeActivities:
     """Owns one persistent Kamome serial session and Ocean HDX USB session
@@ -103,6 +126,7 @@ class KamomeActivities:
         plate_type: str,
         live: bool,
         results_dir: Path,
+        arm_lock: asyncio.Lock,
         integration_time_us: int = 500_000,
     ):
         self.live = live
@@ -110,6 +134,7 @@ class KamomeActivities:
         self._gantry = KamomeCharacterize(port=port, plate_type=plate_type) if live else None
         self._spectrometer = OceanHDX(integration_time_us=integration_time_us) if live else None
         self._wavelengths: list[float] | None = None
+        self._arm_lock = arm_lock
 
     def connect(self) -> None:
         if self._gantry is not None:
@@ -135,6 +160,12 @@ class KamomeActivities:
             writer.writerows(zip(self._wavelengths, intensities))
         return path
 
+    def park_for_transfer(self) -> None:
+        """Called by DobotActivities (holding arm_lock) before transferring
+        into a DANGER_WELLS well, so the probe is clear before the arm
+        moves in."""
+        self._gantry.park("right")
+
     @activity.defn(name="characterize_film")
     async def characterize_film(self, well: str) -> StageResult:
         if not self.live:
@@ -147,7 +178,10 @@ class KamomeActivities:
             self._gantry.characterize(well)
             return self._spectrometer.get_spectrum()
 
-        intensities = await asyncio.to_thread(_do)
+        # Shared with DobotActivities.transfer_film: don't move the probe
+        # while the Dobot arm is mid-transfer into a DANGER_WELLS well.
+        async with self._arm_lock:
+            intensities = await asyncio.to_thread(_do)
         end = datetime.now(timezone.utc)
 
         spectrum_path = self._write_spectrum_csv(well, intensities)
