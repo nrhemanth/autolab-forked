@@ -95,7 +95,7 @@ class ListEnvelope(BaseModel, Generic[T]):
     links: dict[str, Any] = Field(default_factory=dict)
 
 
-class CapyError(RuntimeError):
+class MaraError(RuntimeError):
     """Raised for non-2xx responses from the OT HTTP API."""
 
     def __init__(self, response: httpx.Response):
@@ -107,11 +107,11 @@ class CapyError(RuntimeError):
         super().__init__(f"{response.request.method} {response.request.url} -> {response.status_code}: {self.payload}")
 
 
-class CapyClient:
+class MaraClient:
     """Minimal Opentrons HTTP API client for protocol upload + run lifecycle.
 
     Usage:
-        with CapyClient("http://capy.local:31950") as c:
+        with MaraClient("http://Mara.local:31950") as c:
             c.health()
             p = c.upload_protocol(Path("protocol.py"))
             r = c.create_run(p.id, {"x": 0.3})
@@ -142,7 +142,7 @@ class CapyClient:
             client.headers.setdefault("opentrons-version", api_version)
         else:
             if base_url is None:
-                raise TypeError("CapyClient requires either base_url or client")
+                raise TypeError("MaraClient requires either base_url or client")
             self._client = httpx.Client(
                 base_url=base_url.rstrip("/"),
                 timeout=timeout,
@@ -150,7 +150,7 @@ class CapyClient:
                 transport=transport,
             )
 
-    def __enter__(self) -> CapyClient:
+    def __enter__(self) -> MaraClient:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -164,7 +164,7 @@ class CapyClient:
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         r = self._client.request(method, path, **kwargs)
         if r.status_code >= 400:
-            raise CapyError(r)
+            raise MaraError(r)
         return r
 
     # --- endpoints -----------------------------------------------------

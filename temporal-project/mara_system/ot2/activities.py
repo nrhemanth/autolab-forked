@@ -18,7 +18,7 @@ from pathlib import Path
 from temporalio import activity
 
 from mara_system.ot2.preflight import confirm_deck_state
-from mara_system.ot2.runtime import CapyClient
+from mara_system.ot2.runtime import MaraClient
 from mara_system.ot2.shared import BatchRunInput, ListMarkersInput, MarkerPage, RunHandle, RunStatusInput
 from mara_system.ot2.timers import TIMER_START_RE
 from mara_system.ot2.shared import CommandMarker
@@ -33,23 +33,23 @@ def preflight_and_start_run(input: BatchRunInput) -> RunHandle:
     start_to_close_timeout and don't let Temporal auto-retry it -- a retry
     would re-upload and re-prompt from scratch. See workflows.py.
     """
-    with CapyClient(input.robot_url) as capy:
-        capy.health()
-        protocol = capy.upload_protocol(Path(input.protocol_path))
+    with MaraClient(input.robot_url) as Mara:
+        Mara.health()
+        protocol = Mara.upload_protocol(Path(input.protocol_path))
         activity.logger.info(f"uploaded protocol {protocol.id}")
 
-        if not confirm_deck_state(capy, image_path=Path(input.preflight_image_path)):
+        if not confirm_deck_state(Mara, image_path=Path(input.preflight_image_path)):
             raise RuntimeError("preflight not confirmed; aborting run")
 
-        run = capy.create_run(protocol.id)
-        capy.run_action(run.id, "play")
+        run = Mara.create_run(protocol.id)
+        Mara.run_action(run.id, "play")
         return RunHandle(protocol_id=protocol.id, run_id=run.id)
 
 
 @activity.defn(name="get_run_status")
 def get_run_status(input: RunStatusInput) -> str:
-    with CapyClient(input.robot_url) as capy:
-        return capy.get_run(input.run_id).status
+    with MaraClient(input.robot_url) as Mara:
+        return Mara.get_run(input.run_id).status
 
 
 @activity.defn(name="list_new_markers")
@@ -69,8 +69,8 @@ def list_new_markers(input: ListMarkersInput) -> MarkerPage:
     a short poll interval); real OT-2 commands resolve in well under a
     second, far faster than any real poll_interval_seconds.
     """
-    with CapyClient(input.robot_url) as capy:
-        page = capy.list_commands(input.run_id, cursor=input.cursor)
+    with MaraClient(input.robot_url) as Mara:
+        page = Mara.list_commands(input.run_id, cursor=input.cursor)
 
     markers: list[CommandMarker] = []
     resolved_count = 0

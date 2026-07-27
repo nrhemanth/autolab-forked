@@ -118,7 +118,13 @@ class KamomeActivities:
     for the whole worker process. When live, connect() does the one-time
     interactive background calibration (cap the probe, press Enter) before
     any well is processed -- every characterize_film call afterwards is
-    dark-corrected against that background."""
+    dark-corrected against that background.
+
+    `spectrometer_live` is independent of `live` so the gantry can be driven
+    for real (moves, park) while the Ocean HDX -- a separate USB device --
+    stays untouched: no connect(), no background-calibration prompt, no
+    get_spectrum() call. Useful for testing the gantry/collision-avoidance
+    wiring when the spectrometer isn't physically attached."""
 
     def __init__(
         self,
@@ -128,11 +134,12 @@ class KamomeActivities:
         results_dir: Path,
         arm_lock: asyncio.Lock,
         integration_time_us: int = 500_000,
+        spectrometer_live: bool = True,
     ):
         self.live = live
         self.results_dir = results_dir
         self._gantry = KamomeCharacterize(port=port, plate_type=plate_type) if live else None
-        self._spectrometer = OceanHDX(integration_time_us=integration_time_us) if live else None
+        self._spectrometer = OceanHDX(integration_time_us=integration_time_us) if live and spectrometer_live else None
         self._wavelengths: list[float] | None = None
         self._arm_lock = arm_lock
 
@@ -173,6 +180,22 @@ class KamomeActivities:
 
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[Kamome] starting {well}")
+
+        if self._spectrometer is None:
+            # No Ocean HDX attached -- move the gantry for real (still
+            # shares arm_lock with DobotActivities.transfer_film) but skip
+            # spectrum capture entirely.
+            async with self._arm_lock:
+                await asyncio.to_thread(self._gantry.characterize, well)
+            end = datetime.now(timezone.utc)
+            activity.logger.info(f"[Kamome] finished {well} (no spectrometer attached, spectrum skipped)")
+            return StageResult(
+                well=well,
+                start_time=start.isoformat(),
+                end_time=end.isoformat(),
+                duration_seconds=(end - start).total_seconds(),
+                detail="characterized (no spectrometer)",
+            )
 
         def _do() -> list[float]:
             self._gantry.characterize(well)

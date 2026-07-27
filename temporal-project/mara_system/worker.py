@@ -18,6 +18,12 @@ set:
     KAMOME_INTEGRATION_US=500000  (Ocean HDX integration time, microseconds)
     MARA_RESULTS_DIR=results      (where PL spectra + summaries get written)
 
+Set MARA_SKIP_OCEAN_HDX=1 to drive the Kamome gantry (and Dobot) for real
+while leaving the Ocean HDX spectrometer untouched entirely -- no connect(),
+no background-calibration prompt, no spectrum capture -- for testing when
+the spectrometer isn't physically attached. characterize_film still moves
+the gantry to the well but returns a StageResult with no spectrum/peak data.
+
 synthesize_film always runs as a simulation -- it's only used by the older
 fully-simulated MaraRunWorkflow/FilmWorkflow demo path. A real batch run
 goes through MaraBatchWorkflow instead, which drives the real OT2 over HTTP
@@ -63,6 +69,11 @@ KAMOME_PORT = os.environ.get("KAMOME_PORT", "COM3")
 KAMOME_PLATE_TYPE = os.environ.get("KAMOME_PLATE_TYPE", "Thinfilm_20")
 KAMOME_INTEGRATION_US = int(os.environ.get("KAMOME_INTEGRATION_US", "500000"))
 RESULTS_DIR = Path(os.environ.get("MARA_RESULTS_DIR", "results"))
+# Set to skip the Ocean HDX spectrometer specifically (no connect(), no
+# background-calibration prompt, no spectrum capture) while still driving
+# the Kamome gantry (and Dobot) for real -- for testing when the
+# spectrometer isn't physically attached.
+SKIP_OCEAN_HDX = os.environ.get("MARA_SKIP_OCEAN_HDX", "0") == "1"
 
 
 async def main() -> None:
@@ -86,6 +97,7 @@ async def main() -> None:
         results_dir=RESULTS_DIR,
         arm_lock=arm_lock,
         integration_time_us=KAMOME_INTEGRATION_US,
+        spectrometer_live=not SKIP_OCEAN_HDX,
     )
     dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE, kamome=kamome_activities, arm_lock=arm_lock)
 

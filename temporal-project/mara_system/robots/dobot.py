@@ -66,7 +66,7 @@ class DobotTransfer:
         self._robot = Dobot(ip=self.ip, port=self.port)
         self._robot.Connect()
         err, _rsp, _cmd = self._robot.EnableRobot()
-        if err != "0":
+        if not err.startswith("No error"):
             raise RuntimeError(f"EnableRobot failed: {err}")
         self._waypoints = load_waypoints()
 

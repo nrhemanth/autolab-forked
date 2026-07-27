@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from mara_system.ot2.runtime import CapyClient
+from mara_system.ot2.runtime import MaraClient
 
 Prompt = Callable[[str], bool]
 
@@ -22,7 +22,7 @@ def _stdin_prompt(message: str) -> bool:
 
 
 def confirm_deck_state(
-    client: CapyClient,
+    client: MaraClient,
     *,
     image_path: Path = Path("preflight.jpg"),
     prompt: Prompt = _stdin_prompt,
