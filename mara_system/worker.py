@@ -58,9 +58,12 @@ from mara_system.workflows import (
     OT2_QUEUE,
     TSURU_QUEUE,
     FilmWorkflow,
+    ManualFilmWorkflow,
+    ManualRunWorkflow,
     MaraBatchWorkflow,
     MaraRunWorkflow,
     PickupWorkflow,
+    SmokeTestWorkflow,
 )
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
@@ -110,7 +113,15 @@ async def main() -> None:
             orchestration_worker = Worker(
                 client,
                 task_queue=ORCHESTRATION_QUEUE,
-                workflows=[MaraRunWorkflow, FilmWorkflow, MaraBatchWorkflow, PickupWorkflow],
+                workflows=[
+                    MaraRunWorkflow,
+                    FilmWorkflow,
+                    MaraBatchWorkflow,
+                    PickupWorkflow,
+                    ManualRunWorkflow,
+                    ManualFilmWorkflow,
+                    SmokeTestWorkflow,
+                ],
             )
             ot2_worker = Worker(
                 client,
@@ -128,13 +139,13 @@ async def main() -> None:
             dobot_worker = Worker(
                 client,
                 task_queue=DOBOT_QUEUE,
-                activities=[dobot_activities.transfer_film],
+                activities=[dobot_activities.transfer_film, dobot_activities.test_transfer],
                 max_concurrent_activities=1,
             )
             tsuru_worker = Worker(
                 client,
                 task_queue=TSURU_QUEUE,
-                activities=[tsuru_activities.characterize_film],
+                activities=[tsuru_activities.characterize_film, tsuru_activities.test_park],
                 max_concurrent_activities=1,
             )
 

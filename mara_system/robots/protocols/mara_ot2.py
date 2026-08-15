@@ -83,7 +83,7 @@ RUN_MIXING = True
 RUN_DROP_CASTING = True
 
 # Well plate starting column
-START_INDEX = 4  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
+START_INDEX = 0  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
 
 # Sample batch data (sample_id, film_num, film_well, well, anneal_time,
 # temperature, PbI2_vol, MAI_vol, BAAc_vol, PbI2_ratio, MAI_ratio, BAAc_ratio)
@@ -101,9 +101,9 @@ FALLBACK,1,A1,A9,5,150,60.0,120.0,120.0,1.0,2.0,2.0
 # change well index to change the well in the precusor reservoir. 
 # default is 0,1,2
 PRECURSORS = json.loads("""{
-    "PbI2": {"name": "PbI2", "well_index": 5, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "MAI":  {"name": "MAI",  "well_index": 4, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "BAAc": {"name": "BAAc", "well_index": 3, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
+    "PbI2": {"name": "PbI2", "well_index": 11, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "MAI":  {"name": "MAI",  "well_index": 10, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "BAAc": {"name": "BAAc", "well_index": 9, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
 }
 """)
 

@@ -10,6 +10,7 @@ connect(), call characterize(well) per film, close() when the run is done.
 from __future__ import annotations
 
 from tsuru_sdk import Mode, Tsuru
+from tsuru_sdk.connection import TsuruConnection
 
 DEFAULT_PORT = "COM6"
 DEFAULT_PLATE_TYPE = "Thinfilm_20"
@@ -53,3 +54,13 @@ class TsuruCharacterize:
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         self._gantry.home()
+
+    @property
+    def connection(self) -> TsuruConnection:
+        """The raw serial connection, for callers that need commands
+        tsuru_sdk.Tsuru doesn't expose (e.g. robots/tests/tsuru_test.py's
+        raw park sequence) without opening a second connection on the same
+        port."""
+        if self._gantry is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        return self._gantry.conn

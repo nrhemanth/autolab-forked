@@ -16,7 +16,7 @@ All three real hardware connections are opened once per worker process (see
 worker.py) and reused across every film in a run, not reconnected per
 activity call -- reconnecting per call would be slow for Dobot and actively
 wrong for Tsuru (resets the Arduino's calibrated state, see
-robots/protocols/tsuru_gantry.py) and Ocean HDX (would lose the captured background).
+robots/tsuru/tsuru_gantry.py) and Ocean HDX (would lose the captured background).
 """
 
 from __future__ import annotations
@@ -31,7 +31,8 @@ from temporalio import activity
 
 from mara_system.models import StageResult
 from mara_system.robots.dobot.dobot import DobotTransfer
-from mara_system.robots.protocols.tsuru_gantry import TsuruCharacterize
+from mara_system.robots.tests import dobot_test, tsuru_test
+from mara_system.robots.tsuru.tsuru_gantry import TsuruCharacterize
 from mara_system.robots.tsuru.ocean_hdx import OceanHDX
 
 # Wells where the Dobot's drop-off motion physically collides with the
@@ -106,7 +107,7 @@ class DobotActivities:
 
     @activity.defn(name="transfer_film")
     async def transfer_film(self, well: str) -> StageResult:
-        if well not in DANGER_WELLS:
+        if well not in DANGER_WELLS or not self.live:
             return await self._do_transfer(well)
 
         # Hold arm_lock for the park + the whole transfer, so Tsuru can't
@@ -115,6 +116,35 @@ class DobotActivities:
         async with self._arm_lock:
             await asyncio.to_thread(self._tsuru.park_for_transfer)
             return await self._do_transfer(well)
+
+    @activity.defn(name="dobot_test_transfer")
+    async def test_transfer(self, cell: str) -> StageResult:
+        """SmokeTestWorkflow only -- runs robots/tests/dobot_test.py's
+        inline->external pick-and-place directly against the persistent
+        connection, using its inline_A1toD4.json/external_A1toD4.json
+        waypoints instead of the production drop-cast/film-plate ones. Not
+        covered by DANGER_WELLS/arm_lock coordination -- dobot_test.py's own
+        cells are a separate physical fixture from the production plate
+        geometry that coordination assumes, so this doesn't hold arm_lock."""
+        if not self.live:
+            return await _simulate_stage(cell, "DOBOT-TEST", 2, 5, "test-transferred (inline->external)")
+
+        start = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT-TEST] starting {cell}")
+        self._transfer._waypoints.update(dobot_test._load_extra_waypoints())
+        try:
+            await asyncio.to_thread(dobot_test.transfer_inline_to_external, self._transfer, cell)
+        except SystemExit as exc:
+            raise ValueError(str(exc)) from exc
+        end = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT-TEST] finished {cell}")
+        return StageResult(
+            well=cell,
+            start_time=start.isoformat(),
+            end_time=end.isoformat(),
+            duration_seconds=(end - start).total_seconds(),
+            detail="test-transferred (inline->external)",
+        )
 
 
 class TsuruActivities:
@@ -227,4 +257,28 @@ class TsuruActivities:
             peak_wavelength_nm=peak_wavelength,
             peak_intensity=peak_intensity,
             spectrum_path=str(spectrum_path),
+        )
+
+    @activity.defn(name="tsuru_test_park")
+    async def test_park(self) -> StageResult:
+        """SmokeTestWorkflow only -- runs robots/tests/tsuru_test.py's raw
+        two-step park sequence (home, then explicit x=0,y=0 park) over the
+        persistent gantry connection. Distinct from park_for_transfer
+        (tsuru_sdk.Tsuru.home() alone) -- this exercises the same firmware
+        path tsuru_test.py itself uses, not the production shortcut."""
+        if not self.live:
+            return await _simulate_stage("gantry", "Tsuru-TEST", 1, 3, "test-parked")
+
+        start = datetime.now(timezone.utc)
+        activity.logger.info("[Tsuru-TEST] parking")
+        async with self._arm_lock:
+            await asyncio.to_thread(tsuru_test.park_sequence, self._gantry.connection)
+        end = datetime.now(timezone.utc)
+        activity.logger.info("[Tsuru-TEST] parked")
+        return StageResult(
+            well="gantry",
+            start_time=start.isoformat(),
+            end_time=end.isoformat(),
+            duration_seconds=(end - start).total_seconds(),
+            detail="test-parked",
         )

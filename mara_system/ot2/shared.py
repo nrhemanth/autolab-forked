@@ -11,11 +11,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from mara_system.models import StageResult
+
 
 @dataclass
 class SampleRow:
     sample_id: str
     anneal_min: float
+    # Plate position, 1-16 (all_wells()[film_id - 1]) -- NOT the same as
+    # sample_id. The real mara_ot2.py batch CSV's sample_id is an opaque id
+    # like "FUXIIW"; film_num is its separate numeric position column. See
+    # ot2/timers.py::build_sample_rows for how this gets derived.
+    film_id: int
 
 
 @dataclass
@@ -71,3 +78,28 @@ class ListMarkersInput:
     robot_url: str
     run_id: str
     cursor: int
+
+
+@dataclass
+class SmokeTestInput:
+    """Input for SmokeTestWorkflow -- runs robots/tests/mara_ot2_test.py
+    (a no-labware OT2 protocol) through the same upload/approve/play gate
+    MaraBatchWorkflow uses, then the Dobot's tests/dobot_test.py
+    inline->external transfer and the Tsuru's tests/tsuru_test.py park
+    sequence. samples_csv_path just needs mara_ot2_test.py's minimal
+    sample_id/temperature/anneal_min columns (e.g. robots/home/sample.csv),
+    not the real batch CSV's full schema."""
+
+    robot_url: str
+    protocol_path: str
+    samples_csv_path: str
+    preflight_image_path: str = "smoke_test_preflight.jpg"
+    poll_interval_seconds: float = 5.0
+    dobot_test_cell: str = "A1"
+
+
+@dataclass
+class SmokeTestResult:
+    ot2_status: str
+    dobot: StageResult
+    tsuru: StageResult

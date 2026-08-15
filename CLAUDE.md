@@ -9,7 +9,7 @@ Opentrons OT-2 (synthesis), a Dobot Magician E6 (transfer), and a Tsuru
 gantry + Ocean HDX spectrometer (PL characterization). All code lives under
 `mara_system/`.
 
-There are **two independent pipelines**:
+There are **three independent pipelines**:
 
 - **`MaraBatchWorkflow`** (-> `PickupWorkflow` children) — the real thing.
   Drives the actual OT-2 over HTTP for the whole plate in one continuous
@@ -20,24 +20,40 @@ There are **two independent pipelines**:
 - **`MaraRunWorkflow`** (-> `FilmWorkflow` children) — a fully-simulated
   demo/dry-run path (all three stages, including a stubbed "synthesis"
   step) for exercising the Temporal wiring without any robot involved.
+- **`ManualRunWorkflow`** (-> `ManualFilmWorkflow` children) — no robot
+  activities at all. A human does synthesis, transfer, PL characterization,
+  and camera characterization entirely by hand, and advances each well via
+  signals (`mark_synthesized`/`mark_pl_characterized`/
+  `mark_camera_characterized`) so status queries still show per-well
+  progress. There's no automated camera-characterization activity anywhere
+  in this codebase — it's tracked manually only.
 
 ## Commands
 
 Setup:
 ```powershell
-uv sync
+uv sync --extra hardware
 ```
-Pulls in one non-PyPI dependency: `tsuru` (editable, from `../../Tsuru` —
-must exist as a sibling checkout, exposing the `tsuru_sdk` package) and
-requires the vendor OceanDirect SDK to be installed system-wide for live
-Ocean HDX use (see README.md for the one-time `.pth` file setup). Neither
-is needed for the simulated demo path below.
+`--extra hardware` is only needed by `mara_system.worker` (via
+`activities.py` -> `robots/`) -- pulls in one non-PyPI dependency, `tsuru`
+(editable, from `../Tsuru` — must exist as a sibling checkout, exposing the
+`tsuru_sdk` package) and requires the vendor OceanDirect SDK to be
+installed system-wide for live Ocean HDX use (see README.md for the
+one-time `.pth` file setup). None of that's needed for `workflows.py`/
+`dashboard.py`, which stay hardware-free by design (see the determinism
+boundary note below) -- a plain `uv sync` covers those, and is what
+`docker/dashboard.Dockerfile` uses.
 
-Needs a separate Temporal dev server running:
-```powershell
-temporal server start-dev
-```
-Web UI at http://localhost:8233 for watching a run live.
+Needs a separate Temporal server running: the ephemeral in-memory
+`temporal server start-dev`, or `docker compose -f docker/docker-compose.yml
+up -d` for a persistent Postgres-backed one (see README.md) -- run one or
+the other, never both, they'd fight over host port 7233. Web UI at
+http://localhost:8233 either way. `docker compose -f docker/docker-compose.yml
+up -d` (all services, no name given) also brings up a containerized
+`dashboard` alongside the server; that service builds from
+`docker/dashboard.Dockerfile` and needs `docker/.env`'s
+`MARA_HOST_UPLOAD_DIR` set correctly (see README.md) so the
+still-natively-run `mara_system.worker` can find CSVs it saves.
 
 Simulated demo pipeline (no hardware, good first sanity check):
 ```powershell
@@ -46,6 +62,21 @@ uv run python -m mara_system.worker
 # terminal 2
 uv run python -m mara_system.starter
 uv run python -m mara_system.status <run_id>
+```
+
+Manual pipeline (no robot activities; the worker still needs to be running
+since `ManualFilmWorkflow`/`ManualRunWorkflow` are registered on the
+orchestration task queue, even though they never call an activity):
+```powershell
+# terminal 1
+uv run python -m mara_system.worker
+# terminal 2
+uv run python -m mara_system.manual_starter
+# then, as each stage is physically done, from wherever:
+temporal workflow signal --workflow-id manual-<well>-<run_id> --name mark_synthesized
+temporal workflow signal --workflow-id manual-<well>-<run_id> --name mark_pl_characterized --input '{"peak_wavelength_nm": 512.3}'
+temporal workflow signal --workflow-id manual-<well>-<run_id> --name mark_camera_characterized --input '{"image_path": "C:/photos/A1.jpg"}'
+uv run python -m mara_system.manual_status <run_id>
 ```
 
 Real batch pipeline — worker (defaults to simulated `transfer_film`/
@@ -61,6 +92,11 @@ via `ROBOT_URL`:
 uv run python -m mara_system.batch_starter mara_system/robots/protocols/mara_ot2.py input\<batch>.csv
 uv run python -m mara_system.batch_status <run_id>
 ```
+`mara_system.dashboard` (FastAPI, `uv run python -m mara_system.dashboard`
+or `docker compose -f docker/docker-compose.yml up -d dashboard`,
+http://localhost:8001) is a browser-based alternative to
+`batch_starter.py`/`temporal workflow signal` -- upload a CSV, start a run,
+approve/reject the deck-confirm gate -- not a replacement for either.
 
 There is no automated test suite or lint config in this project yet.
 
@@ -96,10 +132,15 @@ protocol (`mara_system/robots/protocols/mara_ot2.py`) as one continuous run via
 `upload_and_snap_preflight`/`start_confirmed_run`, then polls `list_new_markers` for each sample's
 `TIMER_START` command marker. As each marker fires and its `anneal_min`
 elapses, it spawns a `PickupWorkflow` child (transfer + characterize only —
-synthesis already happened). `sample_id` N maps to the Nth well in
-row-major plate order (sample 1 -> A1, sample 6 -> B2, ... sample 16 -> D4,
-matching `mara_ot2.py`'s `set_film_plate_16()`), not to `sample_id` as a
-literal well name.
+synthesis already happened). Each sample's well comes from its `film_id`
+(`SampleRow.film_id`, the Nth well in row-major plate order -- sample
+film_id 1 -> A1, 6 -> B2, ... 16 -> D4, matching `mara_ot2.py`'s
+`set_film_plate_16()`), sourced from the CSV's `film_num` column via
+`ot2/timers.py::build_sample_rows` -- **not** `sample_id` itself, which in
+the real batch CSV is an opaque id like `"FUXIIW"`, not a position (older,
+minimal `sample_id,temperature,anneal_min`-only CSVs have no `film_num`
+column, so `build_sample_rows` falls back to parsing `sample_id` as the
+position for those).
 
 **Dobot/Tsuru arm collision avoidance (`activities.py`, `worker.py`):**
 carried over from the Kamome rig this replaced — the probe rests near the
@@ -141,6 +182,27 @@ background-calibration prompt in `TsuruActivities.connect()` is unrelated
 and still a real blocking terminal prompt (it runs once at worker startup,
 outside any workflow).
 
+**`PickupWorkflow` waits `POST_TRANSFER_CHARACTERIZE_DELAY` (10 min, `workflows.py`)
+after `transfer_film` completes before starting `characterize_film`** — the
+real film needs to settle on the characterization plate first. This only
+applies to the real pipeline: `_transfer_and_characterize`'s
+`post_transfer_delay` parameter defaults to zero, and `FilmWorkflow` (the
+simulated demo path) doesn't pass it, so the demo stays fast (seconds) as a
+quick sanity check rather than a physical-timing simulation.
+
+**`ManualFilmWorkflow` has no activities at all** — it's advanced purely by
+signals (`mark_synthesized`, `mark_pl_characterized`,
+`mark_camera_characterized`), each idempotent (a repeat is ignored) since a
+human resending one shouldn't reset an already-recorded timestamp. Signal
+order isn't enforced; the workflow only completes once both
+`mark_pl_characterized` and `mark_camera_characterized` have fired. Camera
+characterization has no automated equivalent anywhere in this codebase (no
+device is wired up for it) — `camera_image_path` on `FilmState` and
+`camera_characterize_at`/`pl_characterize_at` on `FilmTimings` exist only
+for this manual path; the automated pipelines keep using the single
+`characterize_start`/`characterize_end` pair for their one `characterize_film`
+(PL-only) activity call.
+
 **`FilmState.status` is stored as a plain `str`, not `FilmStatus`**
 (`models.py`): Temporal's default data converter can't reconstruct a
 str-subclassed `Enum` from JSON on a dataclass field — it silently
@@ -153,10 +215,13 @@ str values; just don't change the field's declared type to `FilmStatus`.
 mara_system/
   models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
   activities.py   synthesize_film (stub), DobotActivities, TsuruActivities
-  workflows.py    FilmWorkflow/MaraRunWorkflow (demo), PickupWorkflow/MaraBatchWorkflow (real)
+  workflows.py    FilmWorkflow/MaraRunWorkflow (demo), PickupWorkflow/MaraBatchWorkflow (real),
+                    ManualFilmWorkflow/ManualRunWorkflow (manual, no activities)
   worker.py       starts all workers (one task queue per robot)
-  starter.py / status.py              -- demo pipeline entry points
-  batch_starter.py / batch_status.py  -- real pipeline entry points
+  starter.py / status.py                -- demo pipeline entry points
+  batch_starter.py / batch_status.py    -- real pipeline entry points
+  manual_starter.py / manual_status.py  -- manual pipeline entry points
+  dashboard.py    FastAPI browser alternative to batch_starter.py + approve_run signal
   robots/
     dobot/dobot.py            real Dobot E6 transfer (DobotTCP + waypoints.json)
     protocols/tsuru_gantry.py real Tsuru positioning (tsuru_sdk)

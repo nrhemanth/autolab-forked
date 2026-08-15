@@ -113,6 +113,7 @@ def main(plate_type: str, start_well: str, end_well: str, samples_csv: Path, out
         metadata = spec.get_metadata()
 
         with Tsuru(tsuru_port) as gantry:
+            gantry.home()
 
             def on_well(well: str) -> None:
                 if well not in sample_ids:
@@ -134,7 +135,7 @@ def main(plate_type: str, start_well: str, end_well: str, samples_csv: Path, out
                 time.sleep(SETTLE_SECONDS)
 
             gantry.scan_plate(Mode.PL, plate_type, start_well, end_well, on_well=on_well)
-            gantry.home()
+            gantry.home()  # park
 
     print(f"Done. {len(scanned)} wells x 9 points written to {out_dir}")
     return 0

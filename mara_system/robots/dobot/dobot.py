@@ -22,7 +22,7 @@ from pathlib import Path
 
 from DobotTCP import Dobot
 
-DEFAULT_IP = "192.168.5.1"
+DEFAULT_IP = "192.168.1.106"
 DEFAULT_PORT = 29999
 VACUUM_TOOL_DO = 1  # ToolDO channel driving the vacuum solenoid valve
 BLOWOFF_TOOL_DO = 2  # ToolDO channel driving the release/blow-off valve

@@ -5,7 +5,7 @@ Opentrons OT-2 (synthesis), a Dobot Magician E6 (transfer), and a Tsuru
 gantry + Ocean HDX spectrometer (PL characterization). Lives under
 `mara_system/`.
 
-There are **two independent pipelines** here:
+There are **three independent pipelines** here:
 
 - **`MaraBatchWorkflow`** — the real thing. Drives the actual OT-2 over
   HTTP, waits for each film's `TIMER_START` anneal marker, and transfers +
@@ -15,16 +15,26 @@ There are **two independent pipelines** here:
 - **`MaraRunWorkflow`** — a fully-simulated demo/dry-run path (all three
   stages, including a stubbed "synthesis" step) for exercising the
   Temporal wiring without any robot or OT-2 involved at all.
+- **`ManualRunWorkflow`** — no robot activities at all. A human does
+  synthesis, transfer, PL characterization, and camera characterization
+  entirely by hand, and marks each stage done via signals so status
+  queries still show per-well progress alongside the automated runs.
 
 ## Setup
 
 ```powershell
-uv sync
+uv sync --extra hardware
 ```
 
-This pulls in two things that aren't plain PyPI packages:
+`--extra hardware` pulls in `dobottcp` and `tsuru`, only needed by
+`mara_system.worker` (via `activities.py` -> `robots/`) -- `workflows.py`/
+`dashboard.py` stay hardware-free by design (see CLAUDE.md's "determinism
+boundary" note), so a plain `uv sync` (no extra) is enough for those, and is
+what `docker/dashboard.Dockerfile` uses so it doesn't need the sibling
+`../Tsuru` checkout at all. `--extra hardware` pulls in two things that
+aren't plain PyPI packages:
 
-- `tsuru` — installed editable from `../../Tsuru` (must exist as a sibling
+- `tsuru` — installed editable from `../Tsuru` (must exist as a sibling
   checkout, exposing the `tsuru_sdk` package; see `pyproject.toml`'s
   `[tool.uv.sources]`).
 - The Ocean HDX driver (`mara_system/robots/tsuru/ocean_hdx.py`) needs the vendor
@@ -41,13 +51,44 @@ This pulls in two things that aren't plain PyPI packages:
   (`MARA_LIVE_HARDWARE=1`) — the dry-run path never imports it at runtime
   in a way that requires the device to be present.
 
-You'll also need a Temporal dev server running (separate from `uv sync`):
+You'll also need a Temporal server running (separate from `uv sync`), either
+the ephemeral in-memory dev server:
 
 ```powershell
 temporal server start-dev
 ```
 
-Web UI at http://localhost:8233 — useful for watching a run live.
+or a persistent, Postgres-backed one via Docker (`docker/docker-compose.yml`,
+based verbatim on Temporal's own `docker-compose-postgres.yml` -- just with
+the UI's host port remapped to 8233 so it lands on the same URL either way),
+which also brings up a **containerized dashboard** alongside it:
+
+```powershell
+docker compose -f docker/docker-compose.yml up -d
+```
+
+Run `temporal server start-dev` or this compose stack, never both -- they'd
+both try to bind host port 7233. Nothing else in this repo (`worker.py`,
+`batch_starter.py`, ...) needs to know or care which one is running; they
+just connect to whatever's listening on `localhost:7233`. Unlike the dev
+server, run history persists in the `temporal-postgresql-data` Docker
+volume across restarts -- `docker compose -f docker/docker-compose.yml
+down` stops the stack without losing it; add `-v` to also drop the volume.
+
+Web UI at http://localhost:8233 either way — useful for watching a run live.
+
+The compose stack's `dashboard` service builds from `docker/
+dashboard.Dockerfile` and needs one thing set correctly in `docker/.env`
+first: `MARA_HOST_UPLOAD_DIR`, the absolute host path of this repo's
+`uploads/` dir (pre-filled for this checkout's own path -- adjust if yours
+differs). `mara_system.worker` deliberately isn't containerized here (see
+that service's comment in `docker-compose.yml`) -- it needs USB/serial
+access to the Tsuru gantry that Docker Desktop on Windows doesn't pass
+through to Linux containers, so it keeps running natively
+(`uv run python -m mara_system.worker`) on whatever machine is wired to the
+lab hardware. `MARA_HOST_UPLOAD_DIR` is what lets that native worker find a
+CSV the containerized dashboard saved -- same file, bind-mounted into the
+container and referenced by its host path in the workflow input.
 
 ## Layout
 
@@ -55,18 +96,26 @@ Web UI at http://localhost:8233 — useful for watching a run live.
 mara_system/
   models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
   activities.py   synthesize_film (stub), DobotActivities, TsuruActivities
-  workflows.py    FilmWorkflow/MaraRunWorkflow (demo), PickupWorkflow/MaraBatchWorkflow (real)
+  workflows.py    FilmWorkflow/MaraRunWorkflow (demo), PickupWorkflow/MaraBatchWorkflow (real),
+                    ManualFilmWorkflow/ManualRunWorkflow (manual, no activities)
   worker.py       starts all workers (one task queue per robot)
-  starter.py / status.py              -- demo pipeline entry points
-  batch_starter.py / batch_status.py  -- real pipeline entry points
+  starter.py / status.py                -- demo pipeline entry points
+  batch_starter.py / batch_status.py    -- real pipeline entry points
+  manual_starter.py / manual_status.py  -- manual pipeline entry points
+  dashboard.py    FastAPI browser alternative to batch_starter.py + approve_run signal
   robots/
-    dobot/dobot.py            real Dobot E6 transfer (DobotTCP + waypoints.json)
-    protocols/tsuru_gantry.py real Tsuru positioning (tsuru_sdk)
-    tsuru/ocean_hdx.py        real PL spectrum capture (OceanDirect SDK)
-    protocols/mara_ot2.py       the actual OT-2 protocol file (uploaded to the robot, not imported here)
-    protocols/mara_ot2_wiggle.py minimal OT-2 protocol for a fast end-to-end smoke test (pairs with home/sample.csv)
-    dobot/ (minus dobot.py), kamome/, tsuru/ (minus ocean_hdx.py) -- reference copies of the
-      original manual scripts, not used by the pipeline
+    dobot/dobot.py         real Dobot E6 transfer (DobotTCP + waypoints.json)
+    tsuru/tsuru_gantry.py  real Tsuru positioning (tsuru_sdk) -- used by activities.py
+    tsuru/ocean_hdx.py     real PL spectrum capture (OceanDirect SDK)
+    protocols/mara_ot2.py  the actual OT-2 protocol file (uploaded to the robot, not imported here)
+    protocols/tsuru_camera_scan.py   standalone camera-scan script (Tsuru gantry + USB webcam via
+      OpenCV) -- not part of the Temporal pipeline, see "Standalone robot scripts" below
+    protocols/tsuru_pl_grid_scan.py  9-point-per-well PL grid scan -- reference copy carried over
+      from the real Mara repo; its `characterize.*`/`hardware.*` imports don't resolve in this repo yet
+    tests/  standalone hardware smoke tests, not part of the Temporal pipeline (dobot_test.py,
+      tsuru_test.py, mara_ot2_test.py -- the latter is the old mara_ot2_wiggle.py, renamed here)
+    dobot/ (minus dobot.py), kamome/, tsuru/ (minus tsuru_gantry.py/ocean_hdx.py) -- reference
+      copies of the original manual scripts, not used by the pipeline
     home/  standalone homing scripts + smoke-test fixture (ot2_home.py works as-is;
            dobot_home.py/kamome_home.py are reference-only, same caveat as above)
   ot2/
@@ -158,12 +207,76 @@ the worker's console for this gate.
 
 As each sample's `TIMER_START` marker fires and its `anneal_min` elapses,
 a child workflow transfers and characterizes that well automatically --
-no need to run `safe_pickup.py` or `pl_characterize.py` by hand. Check
+no need to run `safe_pickup.py` or `pl_characterize.py` by hand. It waits
+10 minutes after the transfer completes before starting characterization,
+so the film has time to settle on the characterization plate first. Check
 progress any time with:
 
 ```powershell
 uv run python -m mara_system.batch_status <run_id>
 ```
+
+## Running the manual pipeline
+
+For when you'd rather do synthesis, transfer, PL characterization, and
+camera characterization entirely by hand, but still want per-well progress
+tracked and queryable like the automated pipelines. No robot activities are
+called -- the worker still needs to be running (`ManualFilmWorkflow`/
+`ManualRunWorkflow` are registered on the orchestration queue), but nothing
+physical moves.
+
+```powershell
+# terminal 1
+uv run python -m mara_system.worker
+
+# terminal 2
+uv run python -m mara_system.manual_starter
+```
+
+`manual_starter.py` prints the `temporal workflow signal` command for each
+well/stage. Run the matching one as you physically finish that stage:
+
+```powershell
+temporal workflow signal --workflow-id manual-A1-<run_id> --name mark_synthesized
+temporal workflow signal --workflow-id manual-A1-<run_id> --name mark_pl_characterized --input '{"peak_wavelength_nm": 512.3}'
+temporal workflow signal --workflow-id manual-A1-<run_id> --name mark_camera_characterized --input '{"image_path": "C:/photos/A1.jpg"}'
+```
+
+A well is `done` once both its PL and camera signals have fired (order
+doesn't matter). Check progress any time with:
+
+```powershell
+uv run python -m mara_system.manual_status <run_id>
+```
+
+## Web dashboard
+
+`batch_starter.py`/`temporal workflow signal` from the CLI both still work
+unchanged; `mara_system/dashboard.py` is a browser-based alternative to
+them, not a replacement -- upload a CSV, start a run, and approve/reject
+the deck-confirm gate from a page instead of the terminal. Run it either
+natively:
+
+```powershell
+uv run python -m mara_system.dashboard
+```
+
+or containerized, as part of `docker/docker-compose.yml` (see the Setup
+section above for the one thing to set first, `MARA_HOST_UPLOAD_DIR`):
+
+```powershell
+docker compose -f docker/docker-compose.yml up -d dashboard
+```
+
+Either way, open http://localhost:8001 . Requires the worker and a Temporal
+server already running (dev server or the Docker one), same as
+`batch_starter.py`. The protocol path and uploaded CSV are resolved on
+whatever machine the *worker* runs on (same constraint `batch_starter.py`
+already has) -- running natively, the dashboard just saves uploads to
+`uploads/` (gitignored) wherever it itself runs, so it only works out of
+the box when the dashboard and worker share a filesystem; containerized,
+`MARA_UPLOAD_DIR_FOR_WORKER` bridges that gap (see `dashboard.py`'s
+docstring).
 
 ## Safety notes
 
@@ -178,3 +291,28 @@ uv run python -m mara_system.batch_status <run_id>
   matching the physical constraint of one arm / one gantry / one robot --
   don't raise that without also making the underlying driver thread-safe
   for concurrent calls.
+
+## Standalone robot scripts
+
+Outside the three Temporal pipelines, `robots/protocols/` and `robots/tests/`
+hold a few scripts that drive hardware directly -- no worker, no workflow,
+no simulated mode. Useful for one-off characterization runs or bench smoke
+tests. All need `uv sync --extra hardware` first.
+
+**Camera scan** (`tsuru_camera_scan.py`) -- sweeps a well-plate range with
+the Tsuru gantry, photographing each well with a USB webcam (OpenCV) and
+saving `{well}_{sample_id}.jpg` into an output dir:
+
+```powershell
+uv run python -m mara_system.robots.protocols.tsuru_camera_scan Thinfilm_20 A1 D5 results\ samples.csv
+```
+
+`TSURU_PORT`/`CAMERA_INDEX`/`CAMERA_ZOOM` env vars override the gantry port,
+webcam index, and an optional zoom level; the trailing `samples.csv` is
+optional and only used to name files by sample ID instead of well.
+
+**Hardware smoke tests** (`robots/tests/`) -- `dobot_test.py` (pick/place
+between a cell's inline and external waypoints), `tsuru_test.py` (home then
+park the gantry), and `mara_ot2_test.py` (minimal OT-2 protocol for
+exercising `MaraBatchWorkflow` end-to-end without a full drop-cast run, see
+its docstring for upload instructions).

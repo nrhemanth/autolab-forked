@@ -34,8 +34,8 @@ from pathlib import Path
 
 from temporalio.client import Client
 
-from mara_system.ot2.shared import BatchRunInput, SampleRow
-from mara_system.ot2.timers import read_sample_data
+from mara_system.ot2.shared import BatchRunInput
+from mara_system.ot2.timers import build_sample_rows, read_sample_data
 from mara_system.workflows import MaraBatchWorkflow
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
@@ -43,8 +43,7 @@ ORCHESTRATION_QUEUE = "mara-orchestration"
 
 async def main(protocol_path: Path, csv_path: Path) -> int:
     robot_url = os.environ.get("ROBOT_URL", "http://192.168.1.101:31950")
-    rows = read_sample_data(csv_path)
-    samples = [SampleRow(sample_id=row["sample_id"], anneal_min=float(row["anneal_min"])) for row in rows]
+    samples = build_sample_rows(read_sample_data(csv_path))
 
     batch_input = BatchRunInput(
         robot_url=robot_url,

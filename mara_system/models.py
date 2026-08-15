@@ -43,6 +43,13 @@ class FilmTimings:
     transfer_end: str | None = None
     characterize_start: str | None = None
     characterize_end: str | None = None
+    # Only set by ManualFilmWorkflow: a human marking a stage done is a
+    # single point in time, not a start/end pair, and PL vs. camera can be
+    # marked in either order, so each gets its own timestamp rather than
+    # reusing characterize_start/end (which stay PL-specific to the
+    # automated PickupWorkflow's single characterize_film activity call).
+    pl_characterize_at: str | None = None
+    camera_characterize_at: str | None = None
 
     def duration(self, start_key: str, end_key: str) -> float | None:
         start = getattr(self, start_key)
@@ -66,3 +73,6 @@ class FilmState:
     peak_wavelength_nm: float | None = None
     peak_intensity: float | None = None
     spectrum_path: str | None = None
+    # Only set by ManualFilmWorkflow's mark_camera_characterized signal --
+    # there's no automated camera-characterization activity (see workflows.py).
+    camera_image_path: str | None = None

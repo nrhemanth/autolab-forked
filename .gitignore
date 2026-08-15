@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 preflight.jpg
 results/
+uploads/
