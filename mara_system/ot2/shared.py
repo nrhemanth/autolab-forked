@@ -22,9 +22,24 @@ class SampleRow:
 class BatchRunInput:
     robot_url: str
     protocol_path: str
+    samples_csv_path: str
     samples: list[SampleRow]
     preflight_image_path: str = "preflight.jpg"
     poll_interval_seconds: float = 20.0
+
+
+@dataclass
+class PreflightHandle:
+    protocol_id: str
+    image_path: str
+    batch_csv_file_id: str
+
+
+@dataclass
+class StartRunInput:
+    robot_url: str
+    protocol_id: str
+    batch_csv_file_id: str
 
 
 @dataclass

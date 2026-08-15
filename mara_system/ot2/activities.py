@@ -1,9 +1,11 @@
 """OT2 orchestration activities: the only place allowed to do real I/O against
-the robot (HTTP) or a terminal (the preflight human-confirm prompt). Adapted
-from the real Mara repo's mara.temporal.activities, dropping the heater step
-(this pipeline doesn't drive the IKA hotplate -- see mara_ot2.py) and adding
-the preflight camera-confirm gate inline (preflight_manual.py does this
-synchronously before play; mara.temporal's version skips it entirely).
+the robot (HTTP). Adapted from the real Mara repo's mara.temporal.activities,
+dropping the heater step (this pipeline doesn't drive the IKA hotplate -- see
+mara_ot2.py) and adding the preflight camera-confirm gate (preflight_manual.py
+does this synchronously before play; mara.temporal's version skips it
+entirely) -- split across upload_and_snap_preflight and start_confirmed_run so
+MaraBatchWorkflow can pause for a human-approval signal in between instead of
+blocking a terminal on stdin.
 
 These always make real HTTP calls -- there's no simulated branch. To dry-run
 without touching a physical robot, point ROBOT_URL at mara-mock-robot (the
@@ -17,33 +19,69 @@ from pathlib import Path
 
 from temporalio import activity
 
-from mara_system.ot2.preflight import confirm_deck_state
+from mara_system.ot2.preflight import snap_deck_photo
 from mara_system.ot2.runtime import MaraClient
-from mara_system.ot2.shared import BatchRunInput, ListMarkersInput, MarkerPage, RunHandle, RunStatusInput
+from mara_system.ot2.shared import (
+    BatchRunInput,
+    ListMarkersInput,
+    MarkerPage,
+    PreflightHandle,
+    RunHandle,
+    RunStatusInput,
+    StartRunInput,
+)
 from mara_system.ot2.timers import TIMER_START_RE
 from mara_system.ot2.shared import CommandMarker
 
+# Must match the variable_name mara_ot2.py's add_parameters() registers via
+# parameters.add_csv_file(...) -- the two can't share a Python constant since
+# mara_ot2.py is uploaded standalone and runs on the robot, not imported here.
+BATCH_CSV_PARAMETER_NAME = "batch_csv"
 
-@activity.defn(name="preflight_and_start_run")
-def preflight_and_start_run(input: BatchRunInput) -> RunHandle:
-    """Upload the protocol, snap a deck photo and block on human confirm
-    (same gate preflight_manual.py uses), then create + play the run.
 
-    This blocks on real terminal input, so give it a long
-    start_to_close_timeout and don't let Temporal auto-retry it -- a retry
-    would re-upload and re-prompt from scratch. See workflows.py.
+@activity.defn(name="upload_and_snap_preflight")
+def upload_and_snap_preflight(input: BatchRunInput) -> PreflightHandle:
+    """Upload the protocol, upload the batch CSV as a data file (referenced
+    by id in start_confirmed_run's runTimeParameterFiles -- see
+    MaraClient.upload_data_file), and snap a deck photo (same gate
+    preflight_manual.py uses). Doesn't play yet -- MaraBatchWorkflow pauses
+    on a workflow signal (approve_run) between this and start_confirmed_run
+    so approval can come from a human via the Temporal UI/CLI or a
+    dashboard, not a blocking terminal prompt.
+
+    Don't let Temporal auto-retry this -- a retry would re-upload and
+    re-snap from scratch.
     """
     with MaraClient(input.robot_url) as Mara:
         Mara.health()
         protocol = Mara.upload_protocol(Path(input.protocol_path))
         activity.logger.info(f"uploaded protocol {protocol.id}")
 
-        if not confirm_deck_state(Mara, image_path=Path(input.preflight_image_path)):
-            raise RuntimeError("preflight not confirmed; aborting run")
+        data_file = Mara.upload_data_file(Path(input.samples_csv_path))
+        activity.logger.info(f"uploaded batch CSV as data file {data_file.id}")
 
-        run = Mara.create_run(protocol.id)
+        snap_deck_photo(Mara, image_path=Path(input.preflight_image_path))
+        return PreflightHandle(
+            protocol_id=protocol.id,
+            image_path=input.preflight_image_path,
+            batch_csv_file_id=data_file.id,
+        )
+
+
+@activity.defn(name="start_confirmed_run")
+def start_confirmed_run(input: StartRunInput) -> RunHandle:
+    """Create + play the run for an already-uploaded, human-approved
+    protocol, pointing its batch_csv runtime parameter at the CSV uploaded
+    in upload_and_snap_preflight. Don't let Temporal auto-retry this --
+    retrying "play" after an ambiguous failure risks double-playing a run.
+    """
+    with MaraClient(input.robot_url) as Mara:
+        run = Mara.create_run(
+            input.protocol_id,
+            run_time_parameter_files={BATCH_CSV_PARAMETER_NAME: input.batch_csv_file_id},
+        )
         Mara.run_action(run.id, "play")
-        return RunHandle(protocol_id=protocol.id, run_id=run.id)
+        return RunHandle(protocol_id=input.protocol_id, run_id=run.id)
 
 
 @activity.defn(name="get_run_status")

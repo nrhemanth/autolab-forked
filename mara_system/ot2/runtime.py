@@ -82,6 +82,16 @@ class Command(_Loose):
     createdAt: str
 
 
+class DataFile(_Loose):
+    """A file uploaded to /dataFiles -- distinct from a protocol upload.
+    Referenced by id in create_run's run_time_parameter_files to supply a
+    CSV runtime parameter value (see mara_ot2.py's add_parameters)."""
+
+    id: str
+    name: str
+    createdAt: str
+
+
 T = TypeVar("T", bound=BaseModel)
 
 
@@ -208,14 +218,27 @@ class MaraClient:
         r = self._request("GET", f"/protocols/{protocol_id}")
         return Envelope[Protocol].model_validate(r.json()).data
 
+    def upload_data_file(self, path: Path) -> DataFile:
+        """Upload a CSV to /dataFiles -- a separate endpoint from /protocols.
+        Returns a DataFile whose id is what create_run's
+        run_time_parameter_files references to supply a CSV runtime
+        parameter value for a run (not the same mechanism as
+        upload_protocol_with_csv's bundled support file)."""
+        with path.open("rb") as fh:
+            r = self._request("POST", "/dataFiles", files={"file": (path.name, fh, "text/csv")})
+        return Envelope[DataFile].model_validate(r.json()).data
+
     def create_run(
         self,
         protocol_id: str,
         run_time_parameters: dict[str, Any] | None = None,
+        run_time_parameter_files: dict[str, str] | None = None,
     ) -> Run:
         body: dict[str, Any] = {"data": {"protocolId": protocol_id}}
         if run_time_parameters:
             body["data"]["runTimeParameterValues"] = run_time_parameters
+        if run_time_parameter_files:
+            body["data"]["runTimeParameterFiles"] = run_time_parameter_files
         r = self._request("POST", "/runs", json=body)
         return Envelope[Run].model_validate(r.json()).data
 

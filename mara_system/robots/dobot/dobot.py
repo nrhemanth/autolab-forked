@@ -10,8 +10,8 @@ have both a "[<cell> drop cast]" and "[<cell> film plate]" point recorded.
 
 The connection is meant to be opened once per worker process and reused
 across every film in a run -- connecting/enabling per call would be slow
-and there's no need for it, unlike Kamome's serial port which actively
-breaks if reopened mid-run (see kamome_gantry.py).
+and there's no need for it, unlike Tsuru's serial port which loses its
+calibrated state if reopened mid-run (see tsuru_gantry.py).
 """
 
 from __future__ import annotations

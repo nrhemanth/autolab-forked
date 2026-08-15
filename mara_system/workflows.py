@@ -8,7 +8,7 @@ SDK itself.
 
 Two independent entry points:
   - MaraRunWorkflow -> FilmWorkflow: the fully-simulated (or, with `live`
-    workers, real Dobot/Kamome but stubbed OT2) demo path from the first
+    workers, real Dobot/Tsuru but stubbed OT2) demo path from the first
     pass at this system. Every stage -- including synthesis -- is a
     per-well activity call.
   - MaraBatchWorkflow -> PickupWorkflow: the real pipeline. OT2 synthesizes
@@ -25,10 +25,19 @@ from datetime import timedelta
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ApplicationError
 
 with workflow.unsafe.imports_passed_through():
     from mara_system.models import FilmState, FilmStatus, StageResult, all_wells
-    from mara_system.ot2.shared import BatchRunInput, ListMarkersInput, MarkerPage, RunHandle, RunStatusInput
+    from mara_system.ot2.shared import (
+        BatchRunInput,
+        ListMarkersInput,
+        MarkerPage,
+        PreflightHandle,
+        RunHandle,
+        RunStatusInput,
+        StartRunInput,
+    )
     from mara_system.ot2.timers import parse_timestamp
 
 # Each robot gets its own task queue. A worker listening on that queue with
@@ -36,7 +45,7 @@ with workflow.unsafe.imports_passed_through():
 # while different films still progress through other robots concurrently.
 OT2_QUEUE = "mara-ot2"
 DOBOT_QUEUE = "mara-dobot"
-KAMOME_QUEUE = "mara-kamome"
+TSURU_QUEUE = "mara-tsuru"
 
 ACTIVITY_TIMEOUT = timedelta(minutes=10)
 TERMINAL_RUN_STATUSES = {"stopped", "failed", "succeeded"}
@@ -61,7 +70,7 @@ async def _transfer_and_characterize(well: str, state: FilmState) -> None:
     char: StageResult = await workflow.execute_activity(
         "characterize_film",
         well,
-        task_queue=KAMOME_QUEUE,
+        task_queue=TSURU_QUEUE,
         result_type=StageResult,
         start_to_close_timeout=ACTIVITY_TIMEOUT,
     )
@@ -156,13 +165,52 @@ class MaraBatchWorkflow:
     pipeline doesn't drive the IKA hotplate), and notify_pickup_activity's
     print/beep stub replaced with a real transfer+characterize child
     workflow, exactly as that stub's own docstring anticipated.
+
+    The deck-confirm gate is a workflow-level pause (wait_condition on
+    approve_run), not a blocking terminal prompt: after the deck photo is
+    saved, the workflow waits for a human to send the approve_run signal --
+    from Temporal's own Web UI/CLI, or a dashboard built on top of it -- so
+    approval doesn't require a terminal attached to the worker process.
     """
+
+    def __init__(self) -> None:
+        self._preflight: PreflightHandle | None = None
+        self._approval: bool | None = None
+
+    @workflow.signal
+    def approve_run(self, approved: bool) -> None:
+        self._approval = approved
+
+    @workflow.query
+    def status(self) -> dict:
+        if self._preflight is None:
+            return {"stage": "uploading"}
+        if self._approval is None:
+            return {"stage": "awaiting_approval", "image_path": self._preflight.image_path}
+        return {"stage": "running"}
 
     @workflow.run
     async def run(self, input: BatchRunInput) -> list[FilmState]:
-        run_handle: RunHandle = await workflow.execute_activity(
-            "preflight_and_start_run",
+        self._preflight = await workflow.execute_activity(
+            "upload_and_snap_preflight",
             input,
+            task_queue=OT2_QUEUE,
+            result_type=PreflightHandle,
+            start_to_close_timeout=timedelta(minutes=5),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+
+        await workflow.wait_condition(lambda: self._approval is not None)
+        if not self._approval:
+            raise ApplicationError("preflight not confirmed; aborting run", non_retryable=True)
+
+        run_handle: RunHandle = await workflow.execute_activity(
+            "start_confirmed_run",
+            StartRunInput(
+                robot_url=input.robot_url,
+                protocol_id=self._preflight.protocol_id,
+                batch_csv_file_id=self._preflight.batch_csv_file_id,
+            ),
             task_queue=OT2_QUEUE,
             result_type=RunHandle,
             start_to_close_timeout=timedelta(minutes=30),

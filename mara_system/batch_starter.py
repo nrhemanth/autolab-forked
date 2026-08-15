@@ -9,11 +9,19 @@ Usage (mirrors preflight_manual.py's argv shape):
 
 samples_csv needs sample_id, temperature, anneal_min columns (temperature
 isn't used here -- this pipeline doesn't drive a heater -- but the column is
-required for compatibility with the same CSVs preflight_manual.py reads).
+required for compatibility with the same CSVs preflight_manual.py reads;
+anneal_time also works as an alias for anneal_min). The same file is
+uploaded to the OT-2 as mara_ot2.py's batch_csv runtime parameter -- see
+ot2/activities.py -- so it also needs whatever columns mara_ot2.py's own
+_load_sample_data_from_csv expects (film_num, film_well, well, PbI2_vol,
+MAI_vol, BAAc_vol, ...). One CSV, no more copy-pasting its contents into
+mara_ot2.py's BATCH_CSV by hand.
 
-Requires the worker (mara_system.worker) already running, and a terminal
-attached here: preflight_and_start_run blocks on a real "Proceed with run?
-[y/N]" prompt after saving a deck snapshot, same as preflight_manual.py.
+Requires the worker (mara_system.worker) already running. After uploading
+the protocol and saving a deck snapshot, the workflow pauses and waits for
+an approve_run signal -- send it once you've checked the photo, e.g.:
+
+    temporal workflow signal --workflow-id <run_id> --name approve_run --input true
 """
 
 from __future__ import annotations
@@ -41,13 +49,14 @@ async def main(protocol_path: Path, csv_path: Path) -> int:
     batch_input = BatchRunInput(
         robot_url=robot_url,
         protocol_path=str(protocol_path),
+        samples_csv_path=str(csv_path),
         samples=samples,
     )
 
     client = await Client.connect("localhost:7233")
     run_id = f"mara-batch-{uuid.uuid4().hex[:8]}"
     print(f"Starting batch run {run_id} against {robot_url}")
-    print("(preflight_and_start_run will block on a deck-confirm prompt -- check the worker's terminal)")
+    print("(will pause after upload for an approve_run signal once you've checked the deck photo)")
 
     results = await client.execute_workflow(
         MaraBatchWorkflow.run,

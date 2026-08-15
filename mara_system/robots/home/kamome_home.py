@@ -1,3 +1,5 @@
+# Reference copy of a manual homing script from the real Mara repo -- not used
+# by this pipeline; imports (hardware.kamome, hardware.ocean_HDX) don't resolve here.
 # move to A1 and back to  home
 from hardware.kamome import Kamome
 from hardware.ocean_HDX import OceanHDX

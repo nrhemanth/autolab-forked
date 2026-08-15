@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import time
 import threading
 
-from opentrons.protocol_api import ProtocolContext, InstrumentContext
+from opentrons.protocol_api import ProtocolContext, InstrumentContext, RuntimeParameterRequiredError
 from typing import Dict, Any, List, Union
 from opentrons import protocol_api
 from opentrons.protocol_api import SINGLE, PARTIAL_COLUMN, ALL
@@ -55,10 +55,6 @@ def add_material(material_id, duration_min):
 # Start the server with: cd Mara_shared && python -m http.server 8000
 CONDITIONS_URL = "http://192.168.0.140:8000/conditions.csv"
 
-# Which columns in the CSV map to the three source solutions (in order):
-# source well A1 → BAAc, B1 → MAI, C1 → PbI2
-SOLUTION_COLUMNS = ["BAAc_vol", "MAI_vol", "PbI2_vol"]
-
 # Drop-casting volumes (µL)
 ASPIRATE_VOL = 5    # how much to pull up from the 96-well plate
 DROP_VOL     = 5  # how much to deposit on the substrate
@@ -75,77 +71,90 @@ GRID_Y_OFFSET = None   # mm from anchor's A1 in Y; None = center on GRID_PITCH
 GRID_Z_OFFSET = -11.5   # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
 HOVER_HEIGHT = 1.5     # mm above each spot to hover at for a visual check
 
- # Set True to jog the p20 (single tip) through all 16 film-plate spots, pausing at each one, instead of running the full protocol.
-TEST_FILM_PLATE_POSITIONS = False
+DROPCAST_Z_OFFSET = 2 # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
 
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
 # from, so these booleans are the only way to skip a step there.
-RUN_TRANSFER_PBI2 = False
-RUN_TRANSFER_BAAC = False
-RUN_TRANSFER_MAI = False #True
-RUN_MIXING = False
+RUN_TRANSFER_PBI2 = True
+RUN_TRANSFER_MAI = True
+RUN_TRANSFER_BAAC = True
+RUN_MIXING = True 
 RUN_DROP_CASTING = True
 
 # Well plate starting column
-START_INDEX = 8  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
+START_INDEX = 4  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
 
-# Batch data embedded verbatim from input/0713_batch_1.csv -- kept inline (rather
-# than read from that path at run-time) because protocol files execute on the
-# OT-2's onboard server, which has no access back to this repo's filesystem.
-BATCH_CSV = """sample_id,Temperature_C,Anneal_Time_min,PbI2_stock_volume_uL,MAI_stock_volume_uL,BAAc_stock_volume_uL,R_PbI2,R_MAI,R_BAAc
-1,150,60,60,120,120,1,2,2
-2,150,60,60,120,120,1,2,2
-3,150,60,86,128,86,1,1.5,1
-4,150,60,86,128,86,1,1.5,1
-5,150,60,100,133,67,1,1.325,0.675
-6,150,60,100,133,67,1,1.325,0.675
-7,150,60,109,136,55,1,1.25,0.5
-8,150,60,109,136,55,1,1.25,0.5
-9,150,30,60,120,120,1,2,2
-10,150,30,60,120,120,1,2,2
-11,150,30,86,128,86,1,1.5,1
-12,150,30,86,128,86,1,1.5,1
-13,150,30,100,133,67,1,1.325,0.675
-14,150,30,100,133,67,1,1.325,0.675
-15,150,30,109,136,55,1,1.25,0.5
-16,150,30,109,136,55,1,1.25,0.5
+# Sample batch data (sample_id, film_num, film_well, well, anneal_time,
+# temperature, PbI2_vol, MAI_vol, BAAc_vol, PbI2_ratio, MAI_ratio, BAAc_ratio)
+# comes from a CSV runtime parameter (see add_parameters below) instead of a
+# pasted-in string -- pick a CSV in the Opentrons App/touchscreen at run
+# setup, or point batch_starter.py at one (it uploads it automatically).
+# FALLBACK_BATCH_CSV is only ever read during parameter-less protocol
+# analysis (e.g. right after upload, before a CSV is selected) -- see run()
+# and the CSVParameter docs' RuntimeParameterRequiredError pattern. It is
+# never used for an actual run.
+FALLBACK_BATCH_CSV = """sample_id,film_num,film_well,well,anneal_time,temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
+FALLBACK,1,A1,A9,5,150,60.0,120.0,120.0,1.0,2.0,2.0
 """
 
 # change well index to change the well in the precusor reservoir. 
 # default is 0,1,2
 PRECURSORS = json.loads("""{
-    "PbI2": {"name": "PbI2", "well_index": 9, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "BAAc": {"name": "BAAc", "well_index": 10, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "MAI":  {"name": "MAI",  "well_index": 11, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
+    "PbI2": {"name": "PbI2", "well_index": 5, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "MAI":  {"name": "MAI",  "well_index": 4, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "BAAc": {"name": "BAAc", "well_index": 3, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
 }
 """)
 
 # Opentrons API version requirements
 requirements = {"robotType": "OT-2", "apiLevel": "2.27"}
 
+
+def add_parameters(parameters: protocol_api.ParameterContext) -> None:
+    """Registers the batch_csv runtime parameter -- pick a CSV file for it
+    in the Opentrons App/touchscreen at run setup (or via
+    batch_starter.py/MaraClient.upload_data_file + create_run's
+    run_time_parameter_files, see mara_system/ot2/activities.py). Requires
+    apiLevel >= 2.20 (this file declares 2.27)."""
+    parameters.add_csv_file(
+        variable_name="batch_csv",
+        display_name="Batch CSV",
+        description=(
+            "sample_id,film_num,film_well,well,anneal_time,temperature,"
+            "PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio"
+        ),
+    )
+
+
 def _load_sample_data_from_csv(csv_text: str) -> List[Dict[str, Any]]:
-    """Parse a samples CSV (sample_id, Temperature_C, Anneal_Time_min,
-    PbI2/MAI/BAAc_stock_volume_uL, R_* ratio columns) into SAMPLE_DATA's shape."""
+    """Parse the batch CSV (ID, film_num, film_well, well, anneal_time,
+    temperature, PbI2_vol, MAI_vol, BAAc_vol, ...) into SampleParameters' shape.
+    film_well (e.g. "A1") is just film_num's human-readable equivalent under
+    set_film_plate_16's row-major numbering -- film_num is what's actually
+    used as the film_wells lookup key, film_well is ignored."""
     reader = csv.DictReader(StringIO(csv_text))
     return [
         {
-            "sample_id": int(row["sample_id"]),
-            "vol_PbI2": float(row["PbI2_stock_volume_uL"]),
-            "vol_BAAc": float(row["BAAc_stock_volume_uL"]),
-            "vol_MAI": float(row["MAI_stock_volume_uL"]),
-            "temperature": float(row["Temperature_C"]),
-            "anneal_min": float(row["Anneal_Time_min"]),
+            "sample_id": row["sample_id"],
+            "film_id": int(row["film_num"]),
+            "well": row["well"],
+            "temperature": float(row["temperature"]),
+            "anneal_min": float(row["anneal_time"]),
+            "vol_PbI2": float(row["PbI2_vol"]),
+            "vol_BAAc": float(row["BAAc_vol"]),
+            "vol_MAI": float(row["MAI_vol"]),
         }
         for row in reader
     ]
 
-SAMPLE_DATA = _load_sample_data_from_csv(BATCH_CSV)
 
 @dataclass
 class SampleParameters:
     """Container for a single sample's parameters."""
-    sample_id: int
+    sample_id: str
+    film_id: int     # key into film_wells (from set_film_plate_16) -- where this sample gets drop-cast
+    well: str        # source well label (e.g. "A1") -- samples sharing a well are drawn from the same physical precursor mix
     vol_PbI2: float  # Volume of PbI2 precursor in µL
     vol_BAAc: float  # Volume of BAAc precursor in µL
     vol_MAI: float   # Volume of MAI precursor in µL
@@ -181,52 +190,42 @@ def validate_sample_parameters(samples: List[SampleParameters]) -> Tuple[bool, s
         sid = sample.sample_id
         anneal_min = sample.anneal_min
 
-        if vol_pbi2 < 0 or vol_pbi2 > 200:
-            return False, f"Sample {sid}: vol_PbI2 must be 0-200 µL, got {vol_pbi2}"
-        if vol_baac < 0 or vol_baac > 200:
-            return False, f"Sample {sid}: vol_BAAc must be 0-200 µL, got {vol_baac}"
-        if vol_mai < 0 or vol_mai > 200:
-            return False, f"Sample {sid}: vol_MAI must be 0-200 µL, got {vol_mai}"
+        if vol_pbi2 < 0 or vol_pbi2 > 290:
+            return False, f"Sample {sid}: vol_PbI2 must be 0-290 µL, got {vol_pbi2}"
+        if vol_baac < 0 or vol_baac > 290:
+            return False, f"Sample {sid}: vol_BAAc must be 0-290 µL, got {vol_baac}"
+        if vol_mai < 0 or vol_mai > 290:
+            return False, f"Sample {sid}: vol_MAI must be 0-290 µL, got {vol_mai}"
         if temp < 0 or temp > 150:
             return False, f"Sample {sid}: temperature must be 0-150°C, got {temp}"
         if anneal_min < 0 or anneal_min > 60:
             return False, f"Sample {sid}: anneal_min must be 0-60 min, got {anneal_min}"
+        if sample.film_id < 1:
+            return False, f"Sample {sid}: film_id must be >= 1, got {sample.film_id}"
+
+    film_ids = [s.film_id for s in samples]
+    dupes = sorted({fid for fid in film_ids if film_ids.count(fid) > 1})
+    if dupes:
+        return False, f"Duplicate film_ID(s) assigned to more than one sample: {dupes}"
 
     return True, "All samples valid"
 
 
-def validate_batch_size(n: int) -> Tuple[bool, str]:
-    """Drop-casting (and the paired-well precursor transfers) require an even
-    batch size -- there's no fixed count like 16 otherwise."""
-    if n <= 0 or n % 2 != 0:
-        return False, f"Batch size must be a positive even number (dropcast in pairs), got {n}"
-    return True, "batch size valid"
+def validate_wells_fit_column(n_wells: int, start_index: int = 0) -> Tuple[bool, str]:
+    """Validate that the unique source wells fit in one plate_96 column (8
+    rows) starting at start_index."""
+    if start_index < 0 or start_index > 11:
+        return False, f"START_INDEX must be 0-11, got {start_index}"
+    if n_wells <= 0 or n_wells > 8:
+        return False, f"Need 1-8 unique source wells to fit in one plate_96 column, got {n_wells}"
+    return True, "wells fit"
 
 
-def validate_start_index(n_chunks: int, start_index: int = 0) -> Tuple[bool, str]:
-    """Validate that start_index + n_chunks fits within plate_96's 12 columns."""
-    max_slots = 12
-    if start_index + n_chunks > max_slots:
-        return False, (
-            f"START_INDEX={start_index} + n_chunks={n_chunks} exceeds the "
-            f"{max_slots} columns on plate_96"
-        )
-    return True, "start_index valid"
-
-def samples_to_volume_lists(samples: List[SampleParameters], index: int = 0) -> Tuple[List[float], List[float], List[float]]:
-    """Convert one plate column's worth of sample parameters to volume lists."""
-    n = 8
-    chunk = samples[index * n:(index + 1) * n]
-
-    vol_pbi2_list = [s.vol_PbI2 for s in chunk]
-    vol_baac_list = [s.vol_BAAc for s in chunk]
-    vol_mai_list = [s.vol_MAI for s in chunk]
-
-    for lst in (vol_pbi2_list, vol_baac_list, vol_mai_list):
-        while len(lst) < n:
-            lst.append(0)
-
-    return vol_pbi2_list[:n], vol_baac_list[:n], vol_mai_list[:n]
+def group_samples_by_well(samples: List[SampleParameters]) -> List[str]:
+    """Unique well labels in first-seen order (e.g. ["A1", "A2"]) -- each one
+    is filled with precursor and mixed once, then drop-cast draws repeatedly
+    from that same physical well for every sample assigned to it."""
+    return list(dict.fromkeys(s.well for s in samples))
 
 #--- Functions for sample parameter validation and conversion ---#
 class Quasi2DProtocol:
@@ -270,6 +269,7 @@ class Quasi2DProtocol:
         tiprack,
         source_well_index: int = 0,
         n: int = 2,
+        air_gap_vol: float = 5,
     ) -> None:
         """Transfer to the last well of each n-well group across dest_wells,
         picking up tips once and reusing them for the whole batch -- pass the
@@ -280,15 +280,16 @@ class Quasi2DProtocol:
 
         self.pip300.configure_nozzle_layout(**self._get_tips_config(n, tiprack))
 
-        source = source_reservoir.wells()[source_well_index].bottom(z=-3) # aspirate from 3mm below the bottom of the reservoir well to avoid air aspiration
+        source = source_reservoir.wells()[source_well_index].bottom(z=-4) # aspirate from 4mm below the bottom of the reservoir well to avoid air aspiration
 
         self.pip300.pick_up_tip()
         for i in range(0, len(volumes), n):
             vol = volumes[i]
             if vol > 0:
                 self.pip300.aspirate(vol, source)
+                self.pip300.air_gap(air_gap_vol) # traps a pocket of air below the tip opening so residual liquid can't drip out between wells
                 self.protocol.delay(seconds = 1) # to prevent dripping
-                self.pip300.dispense(vol, dest_wells[i + n - 1].top(z=-5))
+                self.pip300.dispense(vol + air_gap_vol, dest_wells[i + n - 1].top(z=-3))
                 self.pip300.blow_out(dest_wells[i + n - 1].top(z=-5)) # to prevent dripping
         self.pip300.drop_tip()
 
@@ -299,15 +300,22 @@ class Quasi2DProtocol:
         tiprack,
         mix_volume: float = 150,
         dest_index: int = 0,
+        n: int = 8,
     ) -> None:
-        """Pick up a full column of tips and mix all 8 wells simultaneously,
-        `cycles` times."""
-        self.pip300.configure_nozzle_layout(style=ALL, tip_racks=[tiprack])
-
+        """Pick up tips for `n` wells (default: a full 8-well column) and mix
+        them simultaneously, `cycles` times. For n < 8 this configures a
+        partial column the same way transfer_precursor_batch does, anchored
+        at the group's last well (see _get_tips_config)."""
         col_wells = self._get_wells(dest_plate, dest_index)
+        if n == 8:
+            self.pip300.configure_nozzle_layout(style=ALL, tip_racks=[tiprack])
+            anchor = col_wells[0]
+        else:
+            self.pip300.configure_nozzle_layout(**self._get_tips_config(n, tiprack))
+            anchor = col_wells[n - 1]
 
         self.pip300.pick_up_tip()
-        self.pip300.mix(cycles, mix_volume, col_wells[0])
+        self.pip300.mix(cycles, mix_volume, anchor)
         self.pip300.drop_tip()
 
     def drop_cast_single(
@@ -315,17 +323,22 @@ class Quasi2DProtocol:
         protocol,
         source_wells: list,
         film_wells: Dict[int, Any],
+        film_ids: list,
         tiprack,
         volume: float = 10,
         hover_seconds: float = 3,
         sample_ids: list = None,
         anneal_mins: list = None,
     ) -> None:
-        """Drop cast one film-plate spot at a time: one source well per spot,
-        one tip picked up and dropped per drop. source_wells must line up
-        1:1 with the sorted film_wells keys (from set_film_plate_16). Hovers
-        over each spot for hover_seconds after dispensing so the drop has
-        time to settle before the pipette moves on.
+        """Drop cast one film-plate spot at a time. film_ids gives each drop's
+        target spot explicitly (the sample's film_ID from the batch CSV) -- the
+        order of source_wells/film_ids controls execution order (e.g.
+        longest anneal_min first), independent of where each drop physically
+        lands. A tip is only picked up when source_wells moves to a
+        different well than the previous drop -- consecutive drops sharing
+        the same source well reuse the same tip instead of picking a fresh
+        one each time. Hovers over each spot for hover_seconds after
+        dispensing so the drop has time to settle before the pipette moves on.
 
         If sample_ids/anneal_mins are given (one entry per source well, same
         order), right after each sample's drop is dispensed this:
@@ -335,12 +348,11 @@ class Quasi2DProtocol:
              visible remotely -- it shows up in this run's command list via
              the Opentrons HTTP API, which is how preruns/preflight_films.py
              computes each sample's pickup time from the instrument PC."""
-        all_keys = sorted(film_wells.keys())
-        if len(source_wells) % 2 != 0:
-            raise ValueError(f"source_wells must be an even count (dropcast in pairs), got {len(source_wells)}")
-        if len(source_wells) > len(all_keys):
-            raise ValueError(f"source_wells has {len(source_wells)} items, exceeds the {len(all_keys)} spots on the film plate")
-        keys = all_keys[:len(source_wells)]
+        if len(film_ids) != len(source_wells):
+            raise ValueError(f"film_ids must match source_wells length ({len(source_wells)}), got {len(film_ids)}")
+        missing = sorted(set(film_ids) - set(film_wells.keys()))
+        if missing:
+            raise ValueError(f"film_ID(s) {missing} not found on the film plate grid (valid: {sorted(film_wells.keys())})")
         if sample_ids is not None and len(sample_ids) != len(source_wells):
             raise ValueError(f"sample_ids must have {len(source_wells)} items, got {len(sample_ids)}")
         if anneal_mins is not None and len(anneal_mins) != len(source_wells):
@@ -348,20 +360,28 @@ class Quasi2DProtocol:
 
         self.pip20.configure_nozzle_layout(**self._get_tips_config(1, tiprack))
 
-        for i, (well, key) in enumerate(zip(source_wells, keys)):
-            anchor, (ox, oy, oz) = film_wells[key]
+        current_well = None
+        for i, (well, film_id) in enumerate(zip(source_wells, film_ids)):
+            anchor, (ox, oy, oz) = film_wells[film_id]
             location = anchor.top(z=oz).move(Point(ox, oy, 0))
 
-            self.pip20.pick_up_tip()
+            if well is not current_well:
+                if current_well is not None:
+                    self.pip20.drop_tip()
+                self.pip20.pick_up_tip()
+                current_well = well
+
             self.pip20.aspirate(volume, well)
             self.pip20.move_to(location)
             self.pip20.dispense(volume)
             protocol.delay(seconds=hover_seconds)
-            self.pip20.drop_tip()
 
             if sample_ids is not None and anneal_mins is not None:
                 add_material(sample_ids[i], anneal_mins[i])
                 protocol.comment(f"TIMER_START sample={sample_ids[i]} anneal_min={anneal_mins[i]}")
+
+        if current_well is not None:
+            self.pip20.drop_tip()
 
     def test_film_plate_positions(
         self,
@@ -420,7 +440,7 @@ def set_film_plate_16(
         y_offset = pitch / 2
 
     plate_film = protocol.load_labware('opentrons_96_wellplate_200ul_pcr_full_skirt', slot)
-    plate_film.set_offset(x=3, y=1.5, z=80)
+    plate_film.set_offset(x=3, y=1.5, z=80+DROPCAST_Z_OFFSET)  # 80 mm is the heater top, plus z_offset to hover above it
 
     anchor = plate_film['A1']
     film_wells = {}
@@ -473,92 +493,85 @@ def run(protocol):
     # -----------------------
     # MAIN
     # -----------------------
-    protocol.home()
-
-    if TEST_FILM_PLATE_POSITIONS:
-        protocol.comment("=== Film plate position check ===")
-        film.test_film_plate_positions(protocol, plate_film, film_wells, tiprack_20)
-        return
-
     protocol.comment("=== Loading Sample Parameters ===")
-    samples = [SampleParameters(**s) for s in SAMPLE_DATA]
+    try:
+        batch_csv_text = protocol.params.batch_csv.contents
+    except RuntimeParameterRequiredError:
+        # No CSV selected yet -- only reachable during protocol analysis
+        # (e.g. right after upload), never during an actual run. Falls back
+        # to a single dummy row so analysis can complete; see add_parameters.
+        protocol.comment("No batch CSV selected yet -- using fallback data for analysis")
+        batch_csv_text = FALLBACK_BATCH_CSV
+    sample_data = _load_sample_data_from_csv(batch_csv_text)
+    samples = [SampleParameters(**s) for s in sample_data]
     is_valid, msg = validate_sample_parameters(samples)
     if not is_valid:
         raise ValueError(msg)
-    protocol.comment(f"Loaded {len(samples)} samples from JSON")
+    protocol.comment(f"Loaded {len(samples)} samples from CSV")
 
-    is_valid, msg = validate_batch_size(len(samples))
+    # Group samples by source well ("A1", "A2", ...) -- each unique well is
+    # filled with precursor and mixed once, then drop-cast draws repeatedly
+    # from that same physical well for every sample assigned to it.
+    wells_in_order = group_samples_by_well(samples)
+    is_valid, msg = validate_wells_fit_column(len(wells_in_order), start_index=START_INDEX)
     if not is_valid:
         raise ValueError(msg)
 
-    # Each chunk is one column (8 samples) of plate_96 -- loop over every
-    # chunk so all samples get filled, not just the first one.
-    n_per_chunk = 8
-    n_chunks = -(-len(samples) // n_per_chunk)  # ceiling division
-
-    is_valid, msg = validate_start_index(n_chunks, start_index=START_INDEX)
-    if not is_valid:
-        raise ValueError(msg)
-    
     pbi2 = get_precursor("PbI2")
-    baac = get_precursor("BAAc")
     mai = get_precursor("MAI")
+    baac = get_precursor("BAAc")
 
-    # Concatenate every chunk's wells/volumes/cycles into one flat, 16-long
-    # list per precursor -- so each transfer step picks up tips once and
-    # fills all 16 wells in a single pass, instead of re-picking tips per
-    # plate column.
-    dest_wells_all: list = []
-    vol_pbi2_list: List[float] = []
-    vol_baac_list: List[float] = []
-    vol_mai_list: List[float] = []
-    for i in range(n_chunks):
-        fill_index = START_INDEX + i  # destination column on plate_96
-        dest_wells_all += film._get_wells(plate_96, fill_index)
-        p, b, m = samples_to_volume_lists(samples, index=i)  # source chunk, still 0-based
-        vol_pbi2_list += p
-        vol_baac_list += b
-        vol_mai_list += m
+    n_wells = len(wells_in_order)
+    dest_wells = film._get_wells(plate_96, START_INDEX)[:n_wells]
+
+    def _volumes_by_well(attr: str) -> List[float]:
+        # Every sample sharing a well must use the same stoichiometry, since
+        # they're all drawn from that one physical mix -- take it from the
+        # first sample seen for each well.
+        return [getattr(next(s for s in samples if s.well == w), attr) for w in wells_in_order]
+
+    vol_pbi2_list = _volumes_by_well("vol_PbI2")
+    vol_mai_list = _volumes_by_well("vol_MAI")
+    vol_baac_list = _volumes_by_well("vol_BAAc")
 
     protocol.comment("=== Starting film Protocol ===")
     if RUN_TRANSFER_PBI2:
-        film.transfer_precursor_batch(dest_wells_all, vol_pbi2_list, reservoir, tiprack_300, source_well_index=pbi2.well_index)
+        film.transfer_precursor_batch(dest_wells, vol_pbi2_list, reservoir, tiprack_300, source_well_index=pbi2.well_index, n=n_wells)
         protocol.comment(f"Transfer {pbi2.name} completed!")
     else:
         protocol.comment(f"Skipped {pbi2.name} transfer")
 
-    if RUN_TRANSFER_BAAC:
-        film.transfer_precursor_batch(dest_wells_all, vol_baac_list, reservoir, tiprack_300, source_well_index=baac.well_index)
-        protocol.comment(f"Transfer {baac.name} completed!")
-    else:
-        protocol.comment(f"Skipped {baac.name} transfer")
-
     if RUN_TRANSFER_MAI:
-        film.transfer_precursor_batch(dest_wells_all, vol_mai_list, reservoir, tiprack_300, source_well_index=mai.well_index)
+        film.transfer_precursor_batch(dest_wells, vol_mai_list, reservoir, tiprack_300, source_well_index=mai.well_index, n=n_wells)
         protocol.comment(f"Transfer {mai.name} completed!")
     else:
         protocol.comment(f"Skipped {mai.name} transfer")
 
-    # Mixing uses a full 8-tip column pipette (style=ALL), which is physically
-    # fixed to one plate column at a time -- it can't span two columns with
-    # the same tips, so this still loops (and re-picks tips) per chunk.
+    if RUN_TRANSFER_BAAC:
+        film.transfer_precursor_batch(dest_wells, vol_baac_list, reservoir, tiprack_300, source_well_index=baac.well_index, n=n_wells)
+        protocol.comment(f"Transfer {baac.name} completed!")
+    else:
+        protocol.comment(f"Skipped {baac.name} transfer")
+
     if RUN_MIXING:
-        for i in range(n_chunks):
-            film.mix_wells_column(plate_96, MIX_CYCLES, tiprack_300, mix_volume=50, dest_index=START_INDEX + i)
+        film.mix_wells_column(plate_96, MIX_CYCLES, tiprack_300, mix_volume=150, dest_index=START_INDEX, n=n_wells)
         protocol.comment("Mixing completed!")
     else:
         protocol.comment("Skipped mixing")
 
     if RUN_DROP_CASTING:
-        source_wells = []
-        for i in range(n_chunks):
-            source_wells += film._get_wells(plate_96, START_INDEX + i)
-        # Trim off the zero-padded tail wells (chunks are padded to full
-        # 8-well columns above) so drop-casting only touches real samples.
-        source_wells = source_wells[:len(samples)]
-        sample_ids = [s.sample_id for s in samples]
-        anneal_mins = [s.anneal_min for s in samples]
-        film.drop_cast_single(protocol, source_wells, film_wells, tiprack_20, volume=DROP_VOL,
+        # Process longest anneal_min first (so the slowest-annealing films go
+        # down soonest), but each sample still lands in its own film_ID spot
+        # on the plate regardless of processing order. Each sample draws from
+        # its group's physical dest well, e.g. every sample with well="A4"
+        # draws from the same mixed precursor well.
+        samples_by_anneal = sorted(samples, key=lambda s: s.anneal_min, reverse=True)
+        well_to_dest = dict(zip(wells_in_order, dest_wells))
+        source_wells = [well_to_dest[s.well] for s in samples_by_anneal]
+        film_ids = [s.film_id for s in samples_by_anneal]
+        sample_ids = [s.sample_id for s in samples_by_anneal]
+        anneal_mins = [s.anneal_min for s in samples_by_anneal]
+        film.drop_cast_single(protocol, source_wells, film_wells, film_ids, tiprack_20, volume=DROP_VOL,
                                sample_ids=sample_ids, anneal_mins=anneal_mins)
         protocol.comment("Drop casting completed!")
     else:
