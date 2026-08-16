@@ -1,0 +1,105 @@
+"""Dataclasses passed between MaraBatchWorkflow and its OT2 activities.
+
+Kept plain-dataclass and JSON-serializable (no datetime/Path objects) since
+Temporal serializes every activity/workflow argument and return value into
+workflow history. Shapes mirror the real Mara repo's mara.temporal.shared so
+the two stay easy to compare, minus the heater fields (this pipeline doesn't
+drive the IKA hotplate -- see mara_ot2.py / preflight_manual.py).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from mara_system.models import StageResult
+
+
+@dataclass
+class SampleRow:
+    sample_id: str
+    anneal_min: float
+    # Plate position, 1-16 (all_wells()[film_id - 1]) -- NOT the same as
+    # sample_id. The real mara_ot2.py batch CSV's sample_id is an opaque id
+    # like "FUXIIW"; film_num is its separate numeric position column. See
+    # ot2/timers.py::build_sample_rows for how this gets derived.
+    film_id: int
+
+
+@dataclass
+class BatchRunInput:
+    robot_url: str
+    protocol_path: str
+    samples_csv_path: str
+    samples: list[SampleRow]
+    preflight_image_path: str = "preflight.jpg"
+    poll_interval_seconds: float = 20.0
+
+
+@dataclass
+class PreflightHandle:
+    protocol_id: str
+    image_path: str
+    batch_csv_file_id: str
+
+
+@dataclass
+class StartRunInput:
+    robot_url: str
+    protocol_id: str
+    batch_csv_file_id: str
+
+
+@dataclass
+class RunHandle:
+    protocol_id: str
+    run_id: str
+
+
+@dataclass
+class RunStatusInput:
+    robot_url: str
+    run_id: str
+
+
+@dataclass
+class CommandMarker:
+    sample_id: str
+    fired_at: str  # ISO-8601 string
+
+
+@dataclass
+class MarkerPage:
+    markers: list[CommandMarker] = field(default_factory=list)
+    next_cursor: int = 0
+
+
+@dataclass
+class ListMarkersInput:
+    robot_url: str
+    run_id: str
+    cursor: int
+
+
+@dataclass
+class SmokeTestInput:
+    """Input for SmokeTestWorkflow -- runs _robots/tests/mara_ot2_test.py
+    (a no-labware OT2 protocol) through the same upload/approve/play gate
+    MaraBatchWorkflow uses, then the Dobot's tests/dobot_test.py
+    inline->external transfer and the Tsuru's tests/tsuru_test.py park
+    sequence. samples_csv_path just needs mara_ot2_test.py's minimal
+    sample_id/temperature/anneal_min columns (e.g. _robots/home/sample.csv),
+    not the real batch CSV's full schema."""
+
+    robot_url: str
+    protocol_path: str
+    samples_csv_path: str
+    preflight_image_path: str = "smoke_test_preflight.jpg"
+    poll_interval_seconds: float = 5.0
+    dobot_test_cell: str = "A1"
+
+
+@dataclass
+class SmokeTestResult:
+    ot2_status: str
+    dobot: StageResult
+    tsuru: StageResult
