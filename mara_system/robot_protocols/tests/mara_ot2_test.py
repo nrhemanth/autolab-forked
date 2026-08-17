@@ -1,19 +1,30 @@
-"""Minimal OT-2 protocol for exercising MaraBatchWorkflow end-to-end without
-running the real batch (no precursor transfers, no drop-casting -- no
-pipette, tiprack, or labware is loaded at all). Loads no labware; just homes
-the gantry, then for each sample row in the uploaded batch_csv, waits out
-DROP_CAST_DELAY_SECONDS (standing in for the real drop-cast dwell time -- see
-hover_seconds in robots/protocols/mara_ot2.py::Quasi2DProtocol.drop_cast_single
--- without actually moving a pipette) and emits a TIMER_START marker -- so the
-real anneal-timer polling in workflows.py, and then a real PickupWorkflow
-child (transfer_film + characterize_film) per sample, fire on real hardware
-shortly after upload, instead of waiting through a full mara_ot2.py run.
+"""Minimal OT-2 protocol for exercising MaraBatchWorkflow/TwoStepSynthesisWorkflow
+against a real batch CSV without running the real batch (no precursor
+transfers -- no pipette, tiprack, or labware is loaded at all). Loads no
+labware; just homes the gantry, then mocks a drop-cast pass over the
+uploaded batch_csv using mara_ot2.py's real batch CSV schema (sample_id,
+film_num, film_well, well, anneal_time, temperature, PbI2_vol, MAI_vol,
+BAAc_vol, PbI2_ratio, MAI_ratio, BAAc_ratio -- see
+mara_ot2_full.py::_load_sample_data_from_csv/FALLBACK_BATCH_CSV) -- the same
+real CSV batch_starter.py/two_step_starter.py already read to build each
+SampleRow, not the older minimal sample_id/temperature/anneal_min-only
+schema this fixture used to accept.
 
-Reads the same "batch_csv" runtime parameter as mara_ot2.py, but only needs
-the minimal sample_id/temperature/anneal_min columns that
-mara_system.ot2.timers.read_sample_data requires (anneal_time also accepted
-as an alias) -- e.g. robots/home/sample.csv -- not mara_ot2.py's full
-film_num/well/PbI2_vol/... schema.
+Processes samples longest anneal_time first (same order mara_ot2_full.py's
+real RUN_DROP_CASTING branch and TwoStepSynthesisWorkflow's external-heater
+transfer loop use, see workflows.py). For each sample: a "drop-casting"
+comment naming both its sample_id and its film_well (the actual plate
+position that will need picking up), a DROP_CAST_DELAY_SECONDS wait
+standing in for the real per-drop dwell (hover_seconds in
+mara_ot2_full.py::Quasi2DProtocol.drop_cast_single -- no pipette actually
+moves or drops anything), a TIMER_START marker (consumed by
+MaraBatchWorkflow's anneal-timer polling so a real PickupWorkflow child
+fires shortly after upload instead of waiting through a full mara_ot2.py
+run -- harmless but unused by TwoStepSynthesisWorkflow, which only waits on
+the run's overall status, not per-sample markers), and a "pickup due"
+comment plus a running "N/total films drop-cast" status comment -- so the
+run's command list shows, live, which film is being "drop-cast" and which
+one needs picking up next once its own anneal_time elapses.
 """
 
 import csv
@@ -24,34 +35,42 @@ from opentrons.protocol_api import RuntimeParameterRequiredError, ParameterConte
 requirements = {"robotType": "OT-2", "apiLevel": "2.20"}
 
 # Stand-in for the per-drop hover/dwell time in the real protocol (see
-# hover_seconds in mara_ot2.py::drop_cast_single) -- no drop is actually cast.
-DROP_CAST_DELAY_SECONDS = 3
+# hover_seconds in mara_ot2_full.py::drop_cast_single) -- no drop is actually cast.
+DROP_CAST_DELAY_SECONDS = 1
 
-# Only used during parameter-less protocol analysis (e.g. right after
-# upload, before a CSV is selected) -- see run() -- never during an actual
-# run. Matches robots/home/sample.csv.
-FALLBACK_BATCH_CSV = """sample_id,temperature,anneal_min
-1,60,1
+# Same real batch CSV schema as mara_ot2_full.py's FALLBACK_BATCH_CSV -- only
+# used during parameter-less protocol analysis (e.g. right after upload,
+# before a CSV is selected), never during an actual run.
+FALLBACK_BATCH_CSV = """sample_id,film_num,film_well,well,anneal_time,temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
+FALLBACK,1,A1,A9,5,150,60.0,120.0,120.0,1.0,2.0,2.0
 """
+
+# Columns this fixture actually reads -- the rest of the real schema
+# (temperature, PbI2_vol/MAI_vol/BAAc_vol, *_ratio) is uploaded along with
+# these but unused here since nothing is really drop-cast.
+REQUIRED_COLUMNS = ("sample_id", "film_num", "film_well", "anneal_time")
 
 
 def add_parameters(parameters: ParameterContext) -> None:
     """Registers the batch_csv runtime parameter -- same variable_name as
     mara_ot2.py's add_parameters (must match: see
-    ot2/activities.py::BATCH_CSV_PARAMETER_NAME), so batch_starter.py can
-    upload the same samples CSV to either protocol."""
+    ot2/activities.py::BATCH_CSV_PARAMETER_NAME), so batch_starter.py/
+    two_step_starter.py can upload the same real batch CSV to either
+    protocol."""
     parameters.add_csv_file(
         variable_name="batch_csv",
         display_name="Batch CSV",
-        description="sample_id,temperature,anneal_min (anneal_time also accepted)",
+        description="CSV with sample_id, well, anneal_time, temperature, and precursor volumes/ratios per film.",
     )
 
 
 def _load_sample_rows(csv_text: str) -> list[dict]:
     rows = list(csv.DictReader(StringIO(csv_text)))
-    if rows and "anneal_min" not in rows[0] and "anneal_time" in rows[0]:
-        for row in rows:
-            row["anneal_min"] = row["anneal_time"]
+    if not rows:
+        return rows
+    missing = [c for c in REQUIRED_COLUMNS if c not in rows[0]]
+    if missing:
+        raise ValueError(f"batch_csv is missing required column(s): {missing}")
     return rows
 
 
@@ -67,6 +86,24 @@ def run(protocol):
     rows = _load_sample_rows(batch_csv_text)
     protocol.comment(f"Loaded {len(rows)} samples from CSV")
 
-    for row in rows:
+    # Longest anneal_time first -- mirrors mara_ot2_full.py's real drop-cast
+    # order and TwoStepSynthesisWorkflow's external-heater transfer order
+    # (see that workflow's docstring), even though nothing physical is cast
+    # here.
+    rows_by_anneal = sorted(rows, key=lambda r: float(r["anneal_time"]), reverse=True)
+    total = len(rows_by_anneal)
+
+    protocol.comment("=== Starting mock drop cast (no pipette movement) ===")
+    protocol.comment(f"Status: 0/{total} films drop-cast")
+    for i, row in enumerate(rows_by_anneal, start=1):
+        protocol.comment(
+            f"Drop-casting film {row['film_well']} (sample={row['sample_id']}, film_num={row['film_num']})"
+        )
         protocol.delay(seconds=DROP_CAST_DELAY_SECONDS)
-        protocol.comment(f"TIMER_START sample={row['sample_id']} anneal_min={row['anneal_min']}")
+        protocol.comment(f"TIMER_START sample={row['sample_id']} anneal_min={row['anneal_time']}")
+        protocol.comment(
+            f"Pickup due: film {row['film_well']} (sample={row['sample_id']}) in {row['anneal_time']} min"
+        )
+        protocol.comment(f"Status: {i}/{total} films drop-cast")
+
+    protocol.comment("=== Mock drop cast complete ===")

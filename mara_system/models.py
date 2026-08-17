@@ -17,6 +17,20 @@ class FilmStatus(str, Enum):
     CHARACTERIZING = "characterizing"
     DONE = "done"
     FAILED = "failed"
+    # TwoStepFilmWorkflow only (see workflows.py) -- the real film physically
+    # leaves the OT2 deck for an external heater immediately after dropcast,
+    # anneals there, then comes back to the internal hotplate plate to wait
+    # (characterization-plate transfer isn't automated yet). TRANSFERRING is
+    # reused for both Dobot legs (deck -> external heater, external heater ->
+    # internal hotplate) -- ANNEALING_EXTERNAL and
+    # AWAITING_CHARACTERIZATION_TRANSFER are the two states that don't exist
+    # in the single-hotplate pipelines.
+    ANNEALING_EXTERNAL = "annealing_external"
+    AWAITING_CHARACTERIZATION_TRANSFER = "awaiting_characterization_transfer"
+    # Set once a well's PL read is done but before the batch-level camera
+    # sweep (gated on the lights_on signal) has run for it -- see
+    # TwoStepSynthesisWorkflow.run().
+    AWAITING_CAMERA = "awaiting_camera"
 
 
 @dataclass
@@ -69,6 +83,21 @@ class FilmTimings:
     # automated PickupWorkflow's single characterize_film activity call).
     pl_characterize_at: str | None = None
     camera_characterize_at: str | None = None
+    # Only set by TwoStepFilmWorkflow/TwoStepSynthesisWorkflow (see
+    # workflows.py): the deck -> external heater Dobot leg, the anneal dwell
+    # on the external heater itself, the external heater -> internal
+    # hotplate Dobot leg back, when a human signalled the film had been
+    # moved to the characterization plate, and the batch-level camera sweep
+    # that runs once for every well after the lights_on signal.
+    ext_heater_transfer_start: str | None = None
+    ext_heater_transfer_end: str | None = None
+    anneal_start: str | None = None
+    anneal_end: str | None = None
+    internal_transfer_start: str | None = None
+    internal_transfer_end: str | None = None
+    characterization_transfer_at: str | None = None
+    camera_start: str | None = None
+    camera_end: str | None = None
 
     def duration(self, start_key: str, end_key: str) -> float | None:
         start = getattr(self, start_key)

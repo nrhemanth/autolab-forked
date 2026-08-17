@@ -346,3 +346,11 @@ $env:MARA_RESULTS_DIR = "results"
 $env:MARA_CAMERA_LIVE = "1"
 uv run python -m mara_system.worker
 ```
+
+
+How to run TwoStepSynthesisWorkflow
+```
+uv run python -m mara_system.two_step_starter mara_system/robot_protocols/protocols/mara_ot2.py input\<batch>.csv
+uv run python -m mara_system.two_step_status <run_id>
+
+```

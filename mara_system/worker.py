@@ -12,7 +12,9 @@ hardware touched). To drive the real Dobot E6 + Tsuru gantry + Ocean HDX,
 set:
 
     MARA_LIVE_HARDWARE=1
-    DOBOT_IP=192.168.5.1          (default shown; the arm's real IP)
+    DOBOT_IP=192.168.1.106        (default shown; the arm's real IP -- 192.168.5.1
+                                   is only the controller's factory-default address,
+                                   see dobot/dobot.py's module docstring)
     TSURU_PORT=COM6               (default shown; the gantry's serial port)
     TSURU_PLATE_TYPE=Thinfilm_20
     TSURU_INTEGRATION_US=500000   (Ocean HDX integration time, microseconds)
@@ -85,14 +87,20 @@ from mara_system.workflows import (
     ParkGantryWorkflow,
     PickupWorkflow,
     SmokeTestWorkflow,
+    TransferAllFromExternalHeaterWorkflow,
+    TransferAllToExternalHeaterWorkflow,
     TransferFilmWorkflow,
+    TransferFromExternalHeaterWorkflow,
+    TransferToExternalHeaterWorkflow,
+    TwoStepFilmWorkflow,
+    TwoStepSynthesisWorkflow,
     ZeroGantryWorkflow,
 )
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
 
 LIVE_HARDWARE = os.environ.get("MARA_LIVE_HARDWARE", "0") == "1"
-DOBOT_IP = os.environ.get("DOBOT_IP", "192.168.5.1")
+DOBOT_IP = os.environ.get("DOBOT_IP", "192.168.1.106")
 TSURU_PORT = os.environ.get("TSURU_PORT", "COM6")
 TSURU_PLATE_TYPE = os.environ.get("TSURU_PLATE_TYPE", "Thinfilm_20")
 TSURU_INTEGRATION_US = int(os.environ.get("TSURU_INTEGRATION_US", "500000"))
@@ -122,11 +130,13 @@ async def main() -> None:
     mode = "LIVE HARDWARE" if LIVE_HARDWARE else "dry run (simulated)"
     print(f"Mara workers starting in {mode} mode.")
 
-    # Shared so DobotActivities can hold Tsuru still (see park_for_transfer)
-    # while the arm is transferring into a DANGER_WELLS well. Only works
-    # because both robots' activities run in this one process/event loop --
-    # if a robot is ever split into its own process (see module docstring),
-    # this needs to become a cross-process/Temporal-level lock instead.
+    # Used to be shared with DobotActivities too, so it could hold Tsuru
+    # still (see park_for_transfer) while the arm transferred into a
+    # DANGER_WELLS well -- removed 2026-08-17 once the rig's geometry no
+    # longer put the Dobot near the Tsuru probe on any transfer leg (see
+    # DANGER_WELLS's comment in dobot/activities.py). Still passed to
+    # TsuruActivities alone below, though nothing else contends for it now
+    # since TSURU_QUEUE already caps concurrency at one activity at a time.
     arm_lock = asyncio.Lock()
 
     tsuru_activities = TsuruActivities(
@@ -141,7 +151,7 @@ async def main() -> None:
         camera_index=CAMERA_INDEX,
         camera_zoom=CAMERA_ZOOM,
     )
-    dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE, tsuru=tsuru_activities, arm_lock=arm_lock)
+    dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE)
     heater_activities = HeaterActivities(port=IKA_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
 
     dobot_activities.connect()
@@ -157,11 +167,17 @@ async def main() -> None:
                     FilmWorkflow,
                     MaraBatchWorkflow,
                     PickupWorkflow,
+                    TwoStepSynthesisWorkflow,
+                    TwoStepFilmWorkflow,
                     ManualRunWorkflow,
                     ManualFilmWorkflow,
                     SmokeTestWorkflow,
                     OT2ActivateWorkflow,
                     TransferFilmWorkflow,
+                    TransferToExternalHeaterWorkflow,
+                    TransferFromExternalHeaterWorkflow,
+                    TransferAllToExternalHeaterWorkflow,
+                    TransferAllFromExternalHeaterWorkflow,
                     CharacterizeFilmWorkflow,
                     CharacterizeFilmsWorkflow,
                     CharacterizeFilmGridWorkflow,
@@ -189,7 +205,12 @@ async def main() -> None:
             dobot_worker = Worker(
                 client,
                 task_queue=DOBOT_QUEUE,
-                activities=[dobot_activities.transfer_film, dobot_activities.test_transfer],
+                activities=[
+                    dobot_activities.transfer_film,
+                    dobot_activities.test_transfer,
+                    dobot_activities.transfer_to_external_heater,
+                    dobot_activities.transfer_from_external_heater,
+                ],
                 max_concurrent_activities=1,
             )
             tsuru_worker = Worker(

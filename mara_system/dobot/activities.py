@@ -24,17 +24,18 @@ from temporalio import activity
 from mara_system.models import StageResult
 from mara_system.dobot.dobot import DobotTransfer
 from mara_system.robot_protocols.tests import dobot_test
-from mara_system.tsuru.activities import TsuruActivities
 
-# Wells where the Dobot's drop-off motion physically collides with the
-# Tsuru probe's resting position (near the A1 side of the plate) unless
-# Tsuru parks out of the way first. Guarded by DobotActivities/
-# TsuruActivities sharing one arm_lock (see worker.py) so Tsuru can't
-# move again until the Dobot transfer into one of these wells is done.
-# Carried over from the Kamome rig's geometry -- tsuru_sdk's own
-# HOME_POSITIONS comment ("clears the probe head... for a robot arm") implies
-# the same physical layout, but this hasn't been re-verified on the Tsuru
-# bench; confirm before trusting it for a real danger-well transfer.
+# Formerly: wells where the Dobot's drop-off motion physically collided
+# with the Tsuru probe's resting position (near the A1 side of the plate)
+# unless Tsuru parked out of the way first (transfer_film/
+# transfer_to_external_heater/transfer_from_external_heater called
+# TsuruActivities.park_for_transfer under arm_lock before moving into one
+# of these). Carried over from the Kamome rig's geometry. Confirmed
+# 2026-08-17 that the current rig's geometry no longer puts the Dobot
+# anywhere near the Tsuru probe on any transfer leg, so that guard was
+# removed -- if the physical layout changes again, re-add the
+# park_for_transfer call (see git history) before trusting transfers into
+# these wells live again.
 DANGER_WELLS = {"A1", "A2", "B1", "B2"}
 
 
@@ -57,14 +58,14 @@ async def _simulate_stage(well: str, robot: str, min_seconds: float, max_seconds
 class DobotActivities:
     """Owns one persistent Dobot E6 connection for the whole worker process.
 
-    `tsuru`/`arm_lock` are only used to keep the Tsuru probe clear of
-    DANGER_WELLS while transferring -- see TsuruActivities."""
+    Used to also take a `tsuru`/`arm_lock` pair to hold the Tsuru probe
+    clear of DANGER_WELLS during a transfer -- removed once the rig's
+    geometry no longer put the Dobot near the probe on any leg (see
+    DANGER_WELLS's comment in this module)."""
 
-    def __init__(self, ip: str, live: bool, tsuru: TsuruActivities, arm_lock: asyncio.Lock):
+    def __init__(self, ip: str, live: bool):
         self.live = live
         self._transfer = DobotTransfer(ip=ip) if live else None
-        self._tsuru = tsuru
-        self._arm_lock = arm_lock
 
     def connect(self) -> None:
         if self._transfer is not None:
@@ -93,34 +94,77 @@ class DobotActivities:
 
     @activity.defn(name="transfer_film")
     async def transfer_film(self, well: str) -> StageResult:
-        if well not in DANGER_WELLS or not self.live:
-            return await self._do_transfer(well)
+        return await self._do_transfer(well)
 
-        # Hold arm_lock for the park + the whole transfer, so Tsuru can't
-        # start moving again (characterize_film also takes this lock) until
-        # the Dobot arm is clear of the film plate.
-        async with self._arm_lock:
-            await asyncio.to_thread(self._tsuru.park_for_transfer)
-            return await self._do_transfer(well)
+    async def _do_transfer_to_external_heater(self, well: str) -> StageResult:
+        if not self.live:
+            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to external heater")
+
+        start = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT] starting {well} -> external heater")
+        await asyncio.to_thread(self._transfer.transfer_to_external_heater, well)
+        end = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT] finished {well} -> external heater")
+        return StageResult(
+            well=well,
+            start_time=start.isoformat(),
+            end_time=end.isoformat(),
+            duration_seconds=(end - start).total_seconds(),
+            detail="transferred to external heater",
+        )
+
+    async def _do_transfer_from_external_heater(self, well: str) -> StageResult:
+        if not self.live:
+            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to internal hotplate")
+
+        start = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT] starting {well} external heater -> internal hotplate")
+        await asyncio.to_thread(self._transfer.transfer_from_external_heater, well)
+        end = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT] finished {well} external heater -> internal hotplate")
+        return StageResult(
+            well=well,
+            start_time=start.isoformat(),
+            end_time=end.isoformat(),
+            duration_seconds=(end - start).total_seconds(),
+            detail="transferred to internal hotplate",
+        )
+
+    @activity.defn(name="transfer_to_external_heater")
+    async def transfer_to_external_heater(self, well: str) -> StageResult:
+        """TwoStepFilmWorkflow only (see workflows.py): deck (inline) ->
+        external heater, right after dropcast. The external heater is
+        physically the same "{well}_external" position transfer_film already
+        uses -- see DobotTransfer.transfer_to_external_heater's docstring --
+        so this needs no new waypoints, just its own activity name for
+        TwoStepFilmWorkflow's status tracking. No longer takes arm_lock/
+        park_for_transfer here -- see DANGER_WELLS's comment above."""
+        return await self._do_transfer_to_external_heater(well)
+
+    @activity.defn(name="transfer_from_external_heater")
+    async def transfer_from_external_heater(self, well: str) -> StageResult:
+        """TwoStepFilmWorkflow only: external heater -> internal hotplate
+        (deck/inline), once anneal is done -- the reverse of transfer_film.
+        No longer takes arm_lock/park_for_transfer here -- see
+        DANGER_WELLS's comment above."""
+        return await self._do_transfer_from_external_heater(well)
 
     @activity.defn(name="dobot_test_transfer")
     async def test_transfer(self, cell: str) -> StageResult:
         """SmokeTestWorkflow only -- runs robot_protocols/tests/dobot_test.py's
         inline->external pick-and-place directly against the persistent
         connection, using its inline_A1toD4.json/external_A1toD4.json
-        waypoints. NOT covered by DANGER_WELLS/arm_lock coordination and
-        does not call TsuruActivities.park_for_transfer.
+        waypoints. Never called TsuruActivities.park_for_transfer, same as
+        transfer_film/transfer_to_external_heater/transfer_from_external_heater
+        no longer do either now that the rig's geometry doesn't put the
+        Dobot near the Tsuru probe on any leg (see DANGER_WELLS's comment
+        above).
 
-        WARNING: this assumed safety when dobot_test.py's inline/external
-        cells were a separate physical fixture from the production plate --
-        that's no longer true. Since the gripper transition, production's
-        own waypoints.json now records "{cell}_inline"/"{cell}_external"
-        points that are byte-identical to this file's coordinates for A1
-        (verified 2026-08-16) -- i.e. this activity moves the real Dobot
-        into the same physical position transfer_film uses for a real well.
-        For any cell in DANGER_WELLS (A1 included), calling this without
-        first confirming the Tsuru probe is parked risks a real collision.
-        Confirm before running this against DANGER_WELLS cells live."""
+        Since the gripper transition, production's own waypoints.json
+        records "{cell}_inline"/"{cell}_external" points that are
+        byte-identical to this file's coordinates for A1 (verified
+        2026-08-16) -- i.e. this activity moves the real Dobot into the
+        same physical position transfer_film uses for a real well."""
         if not self.live:
             return await _simulate_stage(cell, "DOBOT-TEST", 2, 5, "test-transferred (inline->external)")
 

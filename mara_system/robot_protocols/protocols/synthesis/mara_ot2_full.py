@@ -71,19 +71,19 @@ GRID_Y_OFFSET = None   # mm from anchor's A1 in Y; None = center on GRID_PITCH
 GRID_Z_OFFSET = -11.5   # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
 HOVER_HEIGHT = 1.5     # mm above each spot to hover at for a visual check
 
-DROPCAST_Z_OFFSET = 0 # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
+DROPCAST_Z_OFFSET = 1.8 # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
 
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
 # from, so these booleans are the only way to skip a step there.
-RUN_TRANSFER_PBI2 = True
-RUN_TRANSFER_MAI = True
-RUN_TRANSFER_BAAC = True
-RUN_MIXING = True 
-RUN_DROP_CASTING = True
+RUN_TRANSFER_PBI2 = False
+RUN_TRANSFER_MAI = False
+RUN_TRANSFER_BAAC = False       
+RUN_MIXING = False
+RUN_DROP_CASTING = False
 
 # Well plate starting column
-START_INDEX = 10  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
+START_INDEX = 0  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
 
 # Sample batch data (sample_id, film_num, film_well, well, anneal_time,
 # temperature, PbI2_vol, MAI_vol, BAAc_vol, PbI2_ratio, MAI_ratio, BAAc_ratio)
@@ -101,9 +101,9 @@ FALLBACK,1,A1,A9,5,150,60.0,120.0,120.0,1.0,2.0,2.0
 # change well index to change the well in the precusor reservoir. 
 # default is 0,1,2
 PRECURSORS = json.loads("""{
-    "PbI2": {"name": "PbI2", "well_index": 11, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "MAI":  {"name": "MAI",  "well_index": 10, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "BAAc": {"name": "BAAc", "well_index": 9, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
+    "PbI2": {"name": "PbI2", "well_index": 8, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "MAI":  {"name": "MAI",  "well_index": 7, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "BAAc": {"name": "BAAc", "well_index": 6, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
 }
 """)
 

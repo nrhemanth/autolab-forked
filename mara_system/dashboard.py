@@ -51,20 +51,26 @@ from mara_system.workflows import (
     MaraBatchWorkflow,
     OT2ActivateWorkflow,
     ParkGantryWorkflow,
+    TransferAllFromExternalHeaterWorkflow,
+    TransferAllToExternalHeaterWorkflow,
     TransferFilmWorkflow,
+    TransferFromExternalHeaterWorkflow,
+    TransferToExternalHeaterWorkflow,
+    TwoStepSynthesisWorkflow,
     ZeroGantryWorkflow,
 )
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
 
-# Wells where a Dobot transfer collides with the Tsuru probe unless it parks
-# first -- duplicated from activities.py's DANGER_WELLS rather than
-# imported, since dashboard.py must stay free of mara_system.activities'
-# hardware imports (dobottcp/tsuru_sdk -- see the [hardware] extra split in
-# pyproject.toml and dashboard.Dockerfile). Purely cosmetic here (a hazard
-# marker on the plate map), so a stale copy is a display nit, not a safety
-# issue -- the real collision-avoidance logic lives only in activities.py.
-DANGER_WELLS = {"A1", "A2", "B1", "B2"}
+# TwoStepSynthesisWorkflow only: how long to wait after a film's
+# internal_transfer_end (moved off the external annealing heater back onto
+# the internal hotplate) before the dashboard's "Moved to char plate" button
+# appears. Every well's PL characterize_film call happens right after a
+# human clicks that button, so gating it on a fixed post-transfer delay
+# (rather than showing it the instant the transfer lands) keeps that delay
+# consistent well-to-well instead of depending on how quickly a human
+# happens to notice and click.
+CHARACTERIZE_READY_DELAY = timedelta(minutes=5)
 
 STAGE_COLORS = {
     "pending": "#9aa1b2",
@@ -74,6 +80,10 @@ STAGE_COLORS = {
     "characterizing": "#c81e3a",
     "done": "#1e9e5a",
     "failed": "#b3261e",
+    # TwoStepSynthesisWorkflow/TwoStepFilmWorkflow-only stages.
+    "annealing_external": "#c98a1e",
+    "awaiting_characterization_transfer": "#7c5cbf",
+    "awaiting_camera": "#3f6fae",
 }
 
 UPLOAD_DIR = Path(os.environ.get("MARA_UPLOAD_DIR", "uploads"))
@@ -127,11 +137,9 @@ a { color: #2557a7; }
   50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--stage-color) 55%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) { .well.active-glow { animation: none; } }
-.hazard { position: absolute; top: -1px; right: -1px; width: 0; height: 0; border-style: solid; border-width: 0 10px 10px 0; border-color: transparent #c98a1e transparent transparent; border-top-right-radius: 6px; }
 .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 0.8rem; color: #555; }
 .legend-item { display: flex; align-items: center; gap: 5px; }
 .legend-swatch { width: 10px; height: 10px; border-radius: 3px; }
-.hazard-mini { width: 10px; height: 10px; background: linear-gradient(135deg, transparent 45%, #c98a1e 45%); border-radius: 2px; }
 img { max-width: 100%; border: 1px solid #ddd; margin-top: 8px; }
 h2 { font-size: 1.05rem; margin-top: 28px; }
 .manual-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
@@ -206,14 +214,13 @@ def _render_samples(states: list[dict]) -> str:
                 cells.append('<div class="well empty"></div>')
                 continue
             color = STAGE_COLORS.get(s["stage"], "#999")
-            hazard = '<span class="hazard" title="Dobot/Tsuru collision zone"></span>' if well in DANGER_WELLS else ""
             glow = " active-glow" if s["stage"] in ("transferring", "characterizing") else ""
             timer = (
                 f'<div class="well-timer">{_fmt_clock(s["remaining_seconds"])}</div>'
                 if s["stage"] == "annealing" and s["remaining_seconds"] is not None
                 else ""
             )
-            cells.append(f"""<div class="well{glow}" style="--stage-color:{color}">{hazard}
+            cells.append(f"""<div class="well{glow}" style="--stage-color:{color}">
 <div class="well-id">{well}</div>
 <div class="well-sample">{s["sample_id"]}</div>
 <div class="well-stage">{s["stage"]}</div>
@@ -224,7 +231,6 @@ def _render_samples(states: list[dict]) -> str:
         f'<span class="legend-item"><span class="legend-swatch" style="background:{STAGE_COLORS[stage]}"></span>{stage}</span>'
         for stage in legend_stages
     )
-    legend += '<span class="legend-item"><span class="hazard-mini"></span>Dobot/Tsuru collision zone</span>'
 
     table_rows = "".join(
         f"""<tr>
@@ -248,6 +254,123 @@ def _render_samples(states: list[dict]) -> str:
 """
 
 
+async def _twostep_sample_states(client: Client, run_id: str) -> list[dict]:
+    """One entry per sample_id for a TwoStepSynthesisWorkflow run -- its
+    well, current stage, external-heater anneal countdown (while annealing),
+    and PL peak data (once characterized). Base data (well, anneal_min, when
+    its external-heater transfer finished) comes from
+    TwoStepSynthesisWorkflow.samples(); once that transfer is done, its
+    TwoStepFilmWorkflow child (queried by well, "twostep-{well}-{run_id}" --
+    the same id pattern the workflow itself uses) fills in the rest."""
+    handle = client.get_workflow_handle(run_id)
+    try:
+        samples = await handle.query("samples")
+    except Exception:
+        return []
+
+    now = datetime.now(timezone.utc)
+    states = []
+    for s in samples:
+        state = {
+            "sample_id": s["sample_id"],
+            "well": s["well"],
+            "stage": "pending",
+            "remaining_seconds": None,
+            "char_ready_remaining_seconds": None,
+            "peak_wavelength_nm": None,
+            "peak_intensity": None,
+        }
+        if s["ext_transfer_end"] is not None:
+            state["stage"] = "annealing_external"
+            anneal_deadline = parse_timestamp(s["ext_transfer_end"]) + timedelta(minutes=s["anneal_min"])
+            state["remaining_seconds"] = max(0.0, (anneal_deadline - now).total_seconds())
+
+            child_handle = client.get_workflow_handle(f"twostep-{s['well']}-{run_id}")
+            try:
+                film_state = await child_handle.query("status")
+            except Exception:
+                film_state = None  # child hasn't started yet -- transfer just finished
+            if film_state is not None:
+                state["stage"] = film_state.get("status") or state["stage"]
+                state["peak_wavelength_nm"] = film_state.get("peak_wavelength_nm")
+                state["peak_intensity"] = film_state.get("peak_intensity")
+                if state["stage"] == "awaiting_characterization_transfer":
+                    internal_transfer_end = (film_state.get("timings") or {}).get("internal_transfer_end")
+                    if internal_transfer_end is not None:
+                        ready_at = parse_timestamp(internal_transfer_end) + CHARACTERIZE_READY_DELAY
+                        state["char_ready_remaining_seconds"] = max(0.0, (ready_at - now).total_seconds())
+
+        states.append(state)
+    return states
+
+
+def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
+    by_well = {s["well"]: s for s in states}
+    cells = []
+    for row in "ABCD":
+        for col in range(1, 5):
+            well = f"{row}{col}"
+            s = by_well.get(well)
+            if s is None:
+                cells.append('<div class="well empty"></div>')
+                continue
+            color = STAGE_COLORS.get(s["stage"], "#999")
+            glow = " active-glow" if s["stage"] in ("transferring", "characterizing") else ""
+            if s["stage"] == "annealing_external" and s["remaining_seconds"] is not None:
+                timer = f'<div class="well-timer">{_fmt_clock(s["remaining_seconds"])}</div>'
+            elif s["stage"] == "awaiting_characterization_transfer" and s["char_ready_remaining_seconds"]:
+                timer = f'<div class="well-timer">ready in {_fmt_clock(s["char_ready_remaining_seconds"])}</div>'
+            else:
+                timer = ""
+            cells.append(f"""<div class="well{glow}" style="--stage-color:{color}">
+<div class="well-id">{well}</div>
+<div class="well-sample">{s["sample_id"]}</div>
+<div class="well-stage">{s["stage"]}</div>
+{timer}</div>""")
+
+    legend_stages = [
+        "pending", "annealing_external", "transferring", "awaiting_characterization_transfer",
+        "characterizing", "awaiting_camera", "done", "failed",
+    ]
+    legend = "".join(
+        f'<span class="legend-item"><span class="legend-swatch" style="background:{STAGE_COLORS.get(stage, "#999")}"></span>{stage}</span>'
+        for stage in legend_stages
+    )
+
+    def _action_cell(s: dict) -> str:
+        if s["stage"] != "awaiting_characterization_transfer":
+            return "-"
+        remaining = s["char_ready_remaining_seconds"]
+        if remaining:
+            return f'<span class="stage">ready in {_fmt_clock(remaining)}</span>'
+        return (
+            f'<form method="post" action="/twostep/runs/{run_id}/{s["well"]}/mark-moved">'
+            f'<button>Moved to char plate</button></form>'
+        )
+
+    table_rows = "".join(
+        f"""<tr>
+<td>{s["sample_id"]}</td><td>{s["well"]}</td>
+<td><span class="stage" style="background:{STAGE_COLORS.get(s["stage"], "#999")}33">{s["stage"]}</span></td>
+<td>{_fmt_clock(s["remaining_seconds"]) if s["remaining_seconds"] is not None else "-"}</td>
+<td>{f"{s['peak_wavelength_nm']:.1f}" if s["peak_wavelength_nm"] is not None else "-"}</td>
+<td>{f"{s['peak_intensity']:.1f}" if s["peak_intensity"] is not None else "-"}</td>
+<td>{_action_cell(s)}</td>
+</tr>"""
+        for s in sorted(states, key=lambda s: s["sample_id"])
+    )
+
+    return f"""
+<h1>Samples</h1>
+<div class="plate">{"".join(cells)}</div>
+<div class="legend">{legend}</div>
+<table>
+<tr><th>Sample ID</th><th>Well</th><th>Stage</th><th>Anneal left</th><th>Peak (nm)</th><th>Peak (int)</th><th>Action</th></tr>
+{table_rows}
+</table>
+"""
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index() -> HTMLResponse:
     client: Client = app.state.client
@@ -260,6 +383,17 @@ async def index() -> HTMLResponse:
         if rows
         else "<p>No runs yet.</p>"
     )
+
+    twostep_rows = []
+    async for run in client.list_workflows(query="WorkflowType='TwoStepSynthesisWorkflow'"):
+        status = run.status.name if run.status else "unknown"
+        twostep_rows.append(f'<tr><td><a href="/twostep/runs/{run.id}">{run.id}</a></td><td>{status}</td></tr>')
+    twostep_runs_table = (
+        "<table><tr><th>Run</th><th>Status</th></tr>" + "".join(twostep_rows) + "</table>"
+        if twostep_rows
+        else "<p>No runs yet.</p>"
+    )
+
     return _page(f"""
 <h1>Start a batch run</h1>
 <p>The hotplate is activated automatically from the CSV's shared <code>temperature</code>
@@ -274,6 +408,22 @@ column -- the run won't upload/play until it's actually reached that temperature
 </form>
 <h1>Recent runs</h1>
 {runs_table}
+
+<h1>Start a two-step synthesis run</h1>
+<p>Dropcasts the whole plate same as above, but anneals every film on a separate
+external heater instead of in place -- see workflows.py's TwoStepSynthesisWorkflow
+docstring. The external heater is the same physical "{{well}}_external" Dobot
+position transfer_film already uses.</p>
+<form method="post" action="/twostep/runs" enctype="multipart/form-data">
+  <label>Batch CSV<input type="file" name="csv_file" accept=".csv" required></label>
+  <label>Protocol path (on the worker's machine)
+    <input type="text" name="protocol_path" value="{DEFAULT_PROTOCOL_PATH}" required></label>
+  <label>Robot URL
+    <input type="text" name="robot_url" value="{DEFAULT_ROBOT_URL}" required></label>
+  <button type="submit">Start run</button>
+</form>
+<h1>Recent two-step synthesis runs</h1>
+{twostep_runs_table}
 
 <h1>Manual robot controls</h1>
 <h2>Activate OT2 protocol</h2>
@@ -332,6 +482,24 @@ against. Required at least once before "Characterize PL" will run live.</p>
   <form method="post" action="/manual/transfer">
     <label>Well<select name="well">{WELL_OPTIONS}</select></label>
     <button type="submit">Transfer film</button>
+  </form>
+  <form method="post" action="/manual/transfer-ext">
+    <label>Well<select name="well">{WELL_OPTIONS}</select></label>
+    <button type="submit">Transfer to external heater</button>
+  </form>
+  <form method="post" action="/manual/transfer-from-ext">
+    <label>Well<select name="well">{WELL_OPTIONS}</select></label>
+    <button type="submit">Transfer from external heater</button>
+  </form>
+  <form method="post" action="/manual/transfer-all-ext">
+    <p>Tests every well A1-D4 in order, deck -> external heater. Stops at the
+    first failure rather than continuing through the rest -- watch it closely.</p>
+    <button type="submit">Test all: inline -&gt; external</button>
+  </form>
+  <form method="post" action="/manual/transfer-all-from-ext">
+    <p>Tests every well A1-D4 in order, external heater -> internal hotplate.
+    Stops at the first failure rather than continuing through the rest -- watch it closely.</p>
+    <button type="submit">Test all: external -&gt; internal</button>
   </form>
   <form method="post" action="/manual/characterize">
     <label>Wells (ctrl/cmd-click for multiple -- scanned in order, e.g. A1 then A2)
@@ -452,6 +620,130 @@ async def approve(run_id: str):
 @app.post("/runs/{run_id}/reject")
 async def reject(run_id: str):
     return await _send_approval(run_id, False)
+
+
+@app.post("/twostep/runs")
+async def create_twostep_run(
+    csv_file: UploadFile,
+    protocol_path: str = Form(...),
+    robot_url: str = Form(...),
+):
+    run_id = f"mara-twostep-{uuid.uuid4().hex[:8]}"
+    filename = f"{run_id}.csv"
+    csv_path = UPLOAD_DIR / filename  # where THIS process reads/writes it
+    csv_path.write_bytes(await csv_file.read())
+
+    rows = read_sample_data(csv_path)
+    samples = build_sample_rows(rows)
+    try:
+        heater_celsius = heater_setpoint(rows)  # fail fast, before touching Temporal at all
+    except ValueError as exc:
+        return _page(f"<h1>Start a two-step synthesis run</h1><p>{exc}</p><p><a href=\"/\">&larr; back</a></p>")
+    batch_input = BatchRunInput(
+        robot_url=robot_url,
+        protocol_path=protocol_path,
+        samples_csv_path=str(UPLOAD_DIR_FOR_WORKER / filename),  # what the worker should open
+        samples=samples,
+        heater_celsius=heater_celsius,
+    )
+
+    client: Client = app.state.client
+    await client.start_workflow(
+        TwoStepSynthesisWorkflow.run,
+        batch_input,
+        id=run_id,
+        task_queue=ORCHESTRATION_QUEUE,
+    )
+    return RedirectResponse(f"/twostep/runs/{run_id}", status_code=303)
+
+
+@app.get("/twostep/runs/{run_id}", response_class=HTMLResponse)
+async def twostep_run_status(run_id: str) -> HTMLResponse:
+    client: Client = app.state.client
+    handle = client.get_workflow_handle(run_id)
+    try:
+        status = await handle.query("status")
+    except Exception as exc:
+        return _page(f"<h1>{run_id}</h1><p>Not queryable yet ({exc}). This page refreshes automatically.</p>"
+                      '<script>setTimeout(() => location.reload(), 5000)</script>')
+
+    stage = status.get("stage", "unknown")
+    body = f'<h1>{run_id} (two-step synthesis)</h1><p>Stage: <span class="stage">{stage}</span></p>'
+
+    if stage == "awaiting_approval":
+        body += f"""
+<img src="/twostep/runs/{run_id}/preflight.jpg" alt="deck photo">
+<p>Check the deck photo above against the protocol's expected initial state, then:</p>
+<form method="post" action="/twostep/runs/{run_id}/approve" style="display:inline"><button>Approve</button></form>
+<form method="post" action="/twostep/runs/{run_id}/reject" style="display:inline"><button>Reject</button></form>
+"""
+    elif stage == "awaiting_lights":
+        body += f"""
+<p>Every well's PL read is done. <strong>Turn the light on</strong>, then:</p>
+<form method="post" action="/twostep/runs/{run_id}/lights-on"><button>Confirm lights on</button></form>
+"""
+    else:
+        body += '<p><a href="/">&larr; back</a></p>'
+
+    sample_states = await _twostep_sample_states(client, run_id)
+    if sample_states:
+        body += _render_twostep_samples(run_id, sample_states)
+
+    if stage not in ("awaiting_approval", "awaiting_lights", "done"):
+        body += '<script>setTimeout(() => location.reload(), 5000)</script>'
+
+    return _page(body)
+
+
+@app.get("/twostep/runs/{run_id}/preflight.jpg")
+async def twostep_preflight_image(run_id: str):
+    client: Client = app.state.client
+    handle = client.get_workflow_handle(run_id)
+    status = await handle.query("status")
+    image_path = status.get("image_path")
+    if not image_path or not Path(image_path).is_file():
+        return HTMLResponse("No deck photo available yet.", status_code=404)
+    return FileResponse(image_path)
+
+
+@app.post("/twostep/runs/{run_id}/approve")
+async def twostep_approve(run_id: str):
+    return await _send_approval(run_id, True, status_path="/twostep/runs")
+
+
+@app.post("/twostep/runs/{run_id}/reject")
+async def twostep_reject(run_id: str):
+    return await _send_approval(run_id, False, status_path="/twostep/runs")
+
+
+@app.post("/twostep/runs/{run_id}/lights-on")
+async def twostep_lights_on(run_id: str):
+    """Only click this once the light is actually physically on -- see
+    TwoStepSynthesisWorkflow's confirm_lights_on signal docstring. Every
+    well's camera_capture activity runs right after this fires."""
+    client: Client = app.state.client
+    try:
+        await client.get_workflow_handle(run_id).signal("confirm_lights_on")
+    except Exception as exc:
+        return _page(f'<h1>{run_id}</h1><p>Could not send signal: {exc}</p>'
+                     f'<p><a href="/twostep/runs/{run_id}">&larr; back</a></p>')
+    return RedirectResponse(f"/twostep/runs/{run_id}", status_code=303)
+
+
+@app.post("/twostep/runs/{run_id}/{well}/mark-moved")
+async def twostep_mark_moved(run_id: str, well: str):
+    """Only click this once the film has actually been physically moved from
+    the internal hotplate onto the characterization plate by hand -- see
+    TwoStepFilmWorkflow's mark_moved_to_characterization signal docstring."""
+    if well not in all_wells():
+        return HTMLResponse("Unknown well.", status_code=400)
+    client: Client = app.state.client
+    try:
+        await client.get_workflow_handle(f"twostep-{well}-{run_id}").signal("mark_moved_to_characterization")
+    except Exception as exc:
+        return _page(f'<h1>{run_id}</h1><p>Could not send signal for {well}: {exc}</p>'
+                     f'<p><a href="/twostep/runs/{run_id}">&larr; back</a></p>')
+    return RedirectResponse(f"/twostep/runs/{run_id}", status_code=303)
 
 
 @app.post("/ot2/activate")
@@ -610,9 +902,11 @@ async def manual_zero_gantry() -> HTMLResponse:
 @app.post("/manual/park-gantry", response_class=HTMLResponse)
 async def manual_park_gantry() -> HTMLResponse:
     """No well involved -- moves the gantry clear via the same two-step
-    sequence a DANGER_WELLS transfer's park_for_transfer uses, without an
-    actual transfer attached. Requires zero_gantry to have succeeded this
-    worker session first (same guard as park_for_transfer)."""
+    sequence TsuruActivities.park_for_transfer uses (no longer called
+    automatically from a Dobot transfer -- see dobot/activities.py's
+    DANGER_WELLS comment -- but still available here as a manual action).
+    Requires zero_gantry to have succeeded this worker session first (same
+    guard as park_for_transfer)."""
     run_id = f"manual-park-gantry-{uuid.uuid4().hex[:8]}"
     client: Client = app.state.client
     try:
@@ -740,13 +1034,97 @@ async def manual_camera(wells: list[str] = Form(...), sample_id: str = Form(""))
 """)
 
 
+@app.post("/manual/transfer-all-ext", response_class=HTMLResponse)
+async def manual_transfer_all_ext() -> HTMLResponse:
+    """Dobot-transfers every well A1-D4, in order, deck -> external heater,
+    via TransferAllToExternalHeaterWorkflow -- for exercising every well's
+    waypoints/motion across the whole grid before trusting a real batch
+    run. Registered ahead of the generic /manual/{action} route below since
+    it takes no `well`/`wells` form input at all (always the full grid).
+    Stops at the first activity failure -- if that happens, the failure
+    page below shows only the error, not which wells before it succeeded;
+    check the Temporal Web UI's event history for the run_id in the error
+    to see exactly how far it got."""
+    wells = all_wells()
+    run_id = f"manual-transfer-all-ext-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        results = await client.execute_workflow(
+            TransferAllToExternalHeaterWorkflow.run,
+            wells,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Test all: inline &rarr; external</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    rows = "".join(f"""<tr>
+<td>{r.well}</td><td>{r.detail}</td><td>{r.duration_seconds:.1f}s</td>
+</tr>""" for r in results)
+    return _page(f"""
+<h1>Test all: inline &rarr; external</h1>
+<table>
+<tr><th>Well</th><th>Detail</th><th>Duration</th></tr>
+{rows}
+</table>
+<p><a href="/">&larr; back</a></p>
+""")
+
+
+@app.post("/manual/transfer-all-from-ext", response_class=HTMLResponse)
+async def manual_transfer_all_from_ext() -> HTMLResponse:
+    """Reverse leg of manual_transfer_all_ext -- every well A1-D4, in
+    order, external heater -> internal hotplate, via
+    TransferAllFromExternalHeaterWorkflow. Same rationale and same
+    stops-at-first-failure behavior."""
+    wells = all_wells()
+    run_id = f"manual-transfer-all-from-ext-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        results = await client.execute_workflow(
+            TransferAllFromExternalHeaterWorkflow.run,
+            wells,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Test all: external &rarr; internal</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    rows = "".join(f"""<tr>
+<td>{r.well}</td><td>{r.detail}</td><td>{r.duration_seconds:.1f}s</td>
+</tr>""" for r in results)
+    return _page(f"""
+<h1>Test all: external &rarr; internal</h1>
+<table>
+<tr><th>Well</th><th>Detail</th><th>Duration</th></tr>
+{rows}
+</table>
+<p><a href="/">&larr; back</a></p>
+""")
+
+
 # well -> (button label, workflow class, workflow-id prefix), keyed by the
 # {action} path segment used in /manual/{action} and the index page's forms.
-# The only action left here is "transfer" -- "characterize" and "camera"
-# both moved to their own dedicated /manual/characterize, /manual/camera
-# routes above once they gained multi-well support.
+# "characterize" and "camera" moved to their own dedicated
+# /manual/characterize, /manual/camera routes above once they gained
+# multi-well support. transfer-ext/transfer-from-ext are the two-step
+# pipeline's Dobot legs, exposed as their own escape hatch for resuming a
+# TwoStepSynthesisWorkflow run whose parent died mid-run without redoing
+# the OT2 upload/preflight/play sequence.
 MANUAL_ACTIONS = {
     "transfer": ("Transfer film", TransferFilmWorkflow, "manual-transfer"),
+    "transfer-ext": (
+        "Transfer to external heater",
+        TransferToExternalHeaterWorkflow,
+        "manual-transfer-ext",
+    ),
+    "transfer-from-ext": (
+        "Transfer from external heater",
+        TransferFromExternalHeaterWorkflow,
+        "manual-transfer-from-ext",
+    ),
 }
 
 

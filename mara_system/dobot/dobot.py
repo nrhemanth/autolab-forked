@@ -278,11 +278,47 @@ def gripper_close(robot):
 # and there's no need for it, unlike Tsuru's serial port which loses its
 # calibrated state if reopened mid-run (see tsuru_gantry.py).
 
-WAYPOINTS_FILE = Path(__file__).parent / "waypoints.json"
+# Three files, merged -- mirrors the reference transfer_film.py script's own
+# WAYPOINTS_FILES list this class was ported from. waypoints.json only has
+# the three fixed named points (start_pos/safe_outer, moved via MovJ and so
+# need "joints"; safe1, moved via MovL since 2026-08-17 and so only has
+# "pose" -- see _move_to_safe_transit's own comment); inline_A1toD4.json/
+# external_A1toD4.json are
+# where every well's real "{cell}_inline"/"{cell}_external" pick/place
+# position actually lives (pose-only, which is all _move_to_waypoint needs)
+# -- the single source of truth for those, not duplicated in waypoints.json
+# (a redundant A1 copy used to live there too; it silently drifted out of
+# sync with these files during a real recalibration and was removed).
+# Loading only waypoints.json here (as this file used to) silently limited
+# every real transfer to A1 -- any other well raised a plain KeyError.
+WAYPOINTS_FILES = [
+    Path(__file__).parent / "waypoints.json",
+    Path(__file__).parent / "inline_A1toD4.json",
+    Path(__file__).parent / "external_A1toD4.json",
+]
 HOME_NAME = "start_pos"
 SAFE_OUTER_NAME = "safe_outer"  # always transit through this before reaching any pick/place waypoint
 SAFE_TRANSIT_NAME = "safe1"  # transit point used between pick and place, see transfer()
 HOVER_HEIGHT = 50.0  # mm above the recorded pose to approach/retreat from
+# Hard physical ceiling on this bench -- confirmed after a real collision.
+# The commanded absolute Z in _move_to_waypoint's final approach is clamped
+# to this, regardless of what a waypoint file records or what HOVER_HEIGHT
+# adds on top of it. That approach leg (safe_outer -> a specific well) uses
+# DobotE6.move_linear (straight-line MovL) as of 2026-08-17, so its swept Z
+# is bounded by the greater of its two endpoint Z's and this cap actually
+# holds along the whole path, not just at the target.
+# _move_to_home/_move_to_safe_outer/_move_to_safe_transit stay on
+# move_joint (point-to-point MovJ) instead, deliberately NOT covered by this
+# cap or by any Z-path guarantee -- MovJ is what actually gets the arm to a
+# known point reliably from an arbitrary starting position (a real MovL to
+# start_pos from an unverified start was rejected outright, error -1, on
+# the bench the same day; see _move_to_home's own comment). MovJ's
+# independent per-joint interpolation can swing Z well past either
+# endpoint mid-move -- confirmed the cause of a second real top collision
+# even with this cap in place, so treat those three legs as still carrying
+# that risk if start_pos/safe_outer/safe1 are ever re-taught closer to
+# MAX_Z_MM than they are today.
+MAX_Z_MM = 280.0
 SETTLE_SECONDS = 0.3  # pause after (de)activating the gripper before moving again
 GRIP_SETTLE_SECONDS = 1.0  # longer pause after gripping, to let the gripper fully close before lifting
 # The real controller's drives need to spin up after PowerOn() before
@@ -291,13 +327,28 @@ GRIP_SETTLE_SECONDS = 1.0  # longer pause after gripping, to let the gripper ful
 # bench; increase if EnableRobot() still fails right after power-on.
 POWER_ON_SETTLE_SECONDS = 8.0
 IDLE_MODE = "5"  # ROBOT_MODE_ENABLE: enabled and idle (queued motion has finished)
+# ROBOT_MODE_ERROR: the controller faulted mid-move (e.g. a collision-detect
+# trip -- see robot_protocols/protocols/transfer/clear_alarm.py, which clears
+# exactly this by calling ClearError()/SetCollisionLevel()/EnableRobot()
+# again). Once here the arm will never reach IDLE_MODE on its own, so
+# _wait_until_idle checks for it explicitly instead of spinning out the full
+# MOVE_TIMEOUT_SECONDS and raising an opaque "did not report idle" error.
+ERROR_MODE = "9"
 MOVE_POLL_SECONDS = 0.1
 MOVE_TIMEOUT_SECONDS = 15.0
 
+TOP_NAME = "top_safe"
 
-def load_waypoints(path: Path = WAYPOINTS_FILE) -> dict:
-    with open(path) as f:
-        return {wp["name"]: wp for wp in json.load(f)}
+def load_waypoints(paths: list[Path] = WAYPOINTS_FILES) -> dict:
+    """Merges all of `paths` into one name -> waypoint dict, later files
+    winning on a name collision -- see WAYPOINTS_FILES's own comment for why
+    this needs to be a merge, not a single-file load."""
+    merged: dict = {}
+    for path in paths:
+        with open(path) as f:
+            for wp in json.load(f):
+                merged[wp["name"]] = wp
+    return merged
 
 
 class DobotTransfer:
@@ -336,6 +387,13 @@ class DobotTransfer:
             mode = self._robot.get_robot_mode_value()
             if mode == IDLE_MODE:
                 return
+            if mode == ERROR_MODE:
+                raise RuntimeError(
+                    f"Robot entered an error state mid-move (mode={ERROR_MODE}); "
+                    f"GetErrorID()={self._robot.get_error_id()!r}. Clear the alarm "
+                    "on the pendant/DobotStudio (or via clear_alarm.py) and confirm "
+                    "the arm didn't actually collide with anything before retrying."
+                )
             time.sleep(MOVE_POLL_SECONDS)
             elapsed += MOVE_POLL_SECONDS
         raise TimeoutError(f"Robot did not report idle within {MOVE_TIMEOUT_SECONDS}s (last mode={mode})")
@@ -365,30 +423,81 @@ class DobotTransfer:
         self._wait_until_idle()
 
     def _move_to_home(self) -> None:
+        # MovJ (joint-space), not MovL -- the arm's position before this call
+        # is arbitrary (fresh connect, e-stop recovery, manual jog, etc.), and
+        # MovL requires the whole straight-line Cartesian path to be solvable,
+        # not just the target. A real MovL to start_pos from an unverified
+        # starting pose was rejected outright (error -1) on the bench
+        # (2026-08-17) rather than actually moving -- MovJ only needs the
+        # target joint angles to be reachable, regardless of path.
         self._robot.move_joint(*self._waypoints[HOME_NAME]["joints"])
         self._wait_until_idle()
 
     def _move_to_safe_outer(self) -> None:
+        # MovJ for the same reason as _move_to_home -- see its comment.
         self._robot.move_joint(*self._waypoints[SAFE_OUTER_NAME]["joints"])
         self._wait_until_idle()
 
     def _move_to_safe_transit(self) -> None:
-        self._robot.move_joint(*self._waypoints[SAFE_TRANSIT_NAME]["joints"])
+        # MovL (straight-line), not MovJ -- safe1's pose was hand-edited to a
+        # lower Z (2026-08-17) without a corresponding real joint-angle
+        # reading from the arm (there's no valid IK solution recorded for
+        # it), so move_joint isn't usable here anymore. This leg is called
+        # right after _pick_up_film, i.e. from a known hover position above
+        # a specific well -- not an arbitrary starting pose like
+        # _move_to_home's -- so it's a much shorter, better-defined hop, but
+        # it hasn't been verified reachable/clear as a straight line on the
+        # bench. Test cautiously (e.g. via DobotShell's `speed`+manual jog)
+        # before trusting it in an unattended run.
+        x, y, z, rx, ry, rz = self._waypoints[SAFE_TRANSIT_NAME]["pose"]
+        self._robot.move_linear(x, y, z, rx, ry, rz)
         self._wait_until_idle()
 
     def _move_to_waypoint(self, name: str) -> None:
-        self._move_to_safe_outer()
+        # self._move_to_safe_outer()
         x, y, z, rx, ry, rz = self._waypoints[name]["pose"]
-        self._robot.move_to_pose(x, y, z + HOVER_HEIGHT, rx, ry, rz)
+        target_z = min(z + HOVER_HEIGHT, MAX_Z_MM)
+        self._robot.move_linear(x, y, target_z, rx, ry, rz)
         self._wait_until_idle()
 
+    def _clear_liquid_handler_housing(self, place_name: str) -> None:
+        """After dropping a film back onto the liquid handler (OT2) deck,
+        pull straight back in Y to start_pos's Y (-76.8085) before any other
+        move, so the arm doesn't sweep back across the housing on a
+        diagonal line to safe1/home. X/Z/rotation stay at wherever
+        _drop_off_film left the arm (place_name's approach pose, the same
+        hover position _move_to_waypoint put it at); only Y changes."""
+        x, y, z, rx, ry, rz = self._waypoints[place_name]["pose"]
+        target_z = min(z + HOVER_HEIGHT, MAX_Z_MM)
+        clear_y = self._waypoints[HOME_NAME]["pose"][1]
+        self._robot.move_linear(x, clear_y, target_z, rx, ry, rz)
+        self._wait_until_idle()
+
+    def _clear_housing_external(self) -> None:
+        """After dropping a film at the external heater, move to top_safe to
+        clear the housing before continuing -- top_safe only has "pose"
+        (no "joints"), so this must go through move_linear (MovL), not
+        move_joint. Passing pose values to move_joint would send them
+        straight through as raw joint angles instead of a Cartesian
+        target -- a real bug fixed 2026-08-17 before this ever ran live."""
+        x, y, z, rx, ry, rz = self._waypoints[TOP_NAME]["pose"]
+        self._robot.move_linear(x, y, z, rx, ry, rz)
+        self._wait_until_idle()
     # ------------------------------------------------------------------
-    def transfer(self, cell: str) -> None:
-        """Full pick-and-place sequence for one film, e.g. cell='A1'."""
+    def _transfer_between(self, cell: str, pick_suffix: str, place_suffix: str) -> None:
+        """Shared pick-and-place sequence: home -> pick waypoint -> pick up
+        -> safe transit -> place waypoint -> drop off -> home. `cell` plus
+        each suffix names the waypoint in the merged waypoints set (e.g.
+        "A1_inline") -- see WAYPOINTS_FILES. When place_suffix is "inline"
+        (i.e. dropping back onto the liquid handler deck -- the
+        external->inline leg), _clear_liquid_handler_housing runs right
+        after drop-off, before the safe1/home transit -- see its own
+        docstring."""
         if self._robot is None:
             raise RuntimeError("Not connected - call connect() first.")
-        pick_name = f"{cell}_inline"
-        place_name = f"{cell}_external"
+        pick_name = f"{cell}_{pick_suffix}"
+        place_name = f"{cell}_{place_suffix}"
+        
 
         self._move_to_home()
         self._move_to_waypoint(pick_name)
@@ -396,7 +505,34 @@ class DobotTransfer:
         self._move_to_safe_transit()
         self._move_to_waypoint(place_name)
         self._drop_off_film()
+        if place_suffix == "inline" or "external":
+            self._clear_liquid_handler_housing(place_name)
+        if place_suffix == "external":
+            self._clear_housing_external()
         self._move_to_home()
+
+    def transfer(self, cell: str) -> None:
+        """Full pick-and-place sequence for one film, e.g. cell='A1': deck
+        (inline) -> external heater / characterization plate (external) --
+        the same physical "{cell}_external" position doubles as both, see
+        transfer_to_external_heater/transfer_from_external_heater."""
+        self._transfer_between(cell, "inline", "external")
+
+    def transfer_to_external_heater(self, cell: str) -> None:
+        """TwoStepFilmWorkflow only (see workflows.py): deck (inline) ->
+        external heater, immediately after dropcast. The external heater is
+        physically the same "{cell}_external" position transfer() already
+        uses -- there's no separate waypoint for it, so this is functionally
+        identical to transfer() today, just under its own activity name for
+        TwoStepFilmWorkflow's own status tracking."""
+        self._transfer_between(cell, "inline", "external")
+
+    def transfer_from_external_heater(self, cell: str) -> None:
+        """TwoStepFilmWorkflow only: external heater -> internal hotplate
+        (deck/inline), once anneal is done -- the reverse of transfer(). The
+        characterization-plate leg isn't automated yet, so this is where the
+        film waits instead."""
+        self._transfer_between(cell, "external", "inline")
 
 
 # ----------------------------------------------------------------------
@@ -458,6 +594,23 @@ class DobotShell(cmd.Cmd):
     def do_angles(self, arg):
         "Show the current joint angles."
         print(self.robot.get_angles())
+
+    def do_drag(self, arg):
+        "Enter drag/free-drive mode -- servos go compliant so the arm can be moved by hand (for jogging/teaching new waypoints). Run 'undrag' before commanding any move again."
+        print(self.robot.start_drag())
+
+    def do_undrag(self, arg):
+        "Exit drag mode and return to normal (stiff) servo control."
+        print(self.robot.stop_drag())
+
+    def do_speed(self, arg):
+        "Set SpeedFactor (1-100) for subsequent commanded moves, e.g. 'speed 10' for slow/cautious jogging while teaching a new waypoint."
+        try:
+            percent = float(arg)
+        except ValueError:
+            print("Usage: speed <1-100>")
+            return
+        print(self.robot.set_speed_factor(percent))
 
     def do_quit(self, arg):
         "Disconnect and exit."
