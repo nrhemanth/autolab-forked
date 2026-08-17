@@ -10,7 +10,7 @@ Drives the physical arm directly -- there's no simulated mode here, unlike
 the Temporal-orchestrated pipeline's transfer_film activity.
 
 Usage:
-    uv run python -m mara_system._robots.tests.dobot_test [CELL]   (default: A1)
+    uv run python -m mara_system.robot_protocols.tests.dobot_test [CELL]   (default: A1)
 """
 
 from __future__ import annotations

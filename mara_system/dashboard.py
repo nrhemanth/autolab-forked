@@ -40,9 +40,20 @@ from fastapi import FastAPI, Form, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from temporalio.client import Client
 
+from mara_system.models import all_wells
 from mara_system.ot2.shared import BatchRunInput
-from mara_system.ot2.timers import build_sample_rows, parse_timestamp, read_sample_data
-from mara_system.workflows import MaraBatchWorkflow
+from mara_system.ot2.timers import build_sample_rows, heater_setpoint, parse_timestamp, read_sample_data
+from mara_system.workflows import (
+    CameraCaptureMultiWorkflow,
+    CaptureBackgroundWorkflow,
+    CharacterizeFilmGridWorkflow,
+    HeaterActivateWorkflow,
+    MaraBatchWorkflow,
+    OT2ActivateWorkflow,
+    ParkGantryWorkflow,
+    TransferFilmWorkflow,
+    ZeroGantryWorkflow,
+)
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
 
@@ -69,7 +80,7 @@ UPLOAD_DIR = Path(os.environ.get("MARA_UPLOAD_DIR", "uploads"))
 # What to tell the workflow/worker the CSV's path is -- see module docstring.
 # Defaults to UPLOAD_DIR itself (today's same-filesystem case).
 UPLOAD_DIR_FOR_WORKER = Path(os.environ.get("MARA_UPLOAD_DIR_FOR_WORKER", UPLOAD_DIR))
-DEFAULT_PROTOCOL_PATH = "mara_system/_robots/protocols/"
+DEFAULT_PROTOCOL_PATH = "mara_system/robot_protocols/protocols/"
 DEFAULT_ROBOT_URL = os.environ.get("ROBOT_URL", "http://192.168.1.102:31950")
 
 
@@ -86,7 +97,7 @@ STYLE = """
 body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; color: #1a1a1a; }
 h1 { font-size: 1.3rem; }
 label { display: block; margin-top: 12px; font-size: 0.9rem; color: #444; }
-input[type=text], input[type=file] { width: 100%; padding: 6px; margin-top: 4px; box-sizing: border-box; }
+input[type=text], input[type=file], input[type=number] { width: 100%; padding: 6px; margin-top: 4px; box-sizing: border-box; }
 button { margin-top: 16px; padding: 8px 16px; cursor: pointer; }
 .stage { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #eee; font-size: 0.85rem; }
 table { border-collapse: collapse; width: 100%; margin-top: 12px; overflow-x: auto; display: block; }
@@ -122,7 +133,12 @@ a { color: #2557a7; }
 .legend-swatch { width: 10px; height: 10px; border-radius: 3px; }
 .hazard-mini { width: 10px; height: 10px; background: linear-gradient(135deg, transparent 45%, #c98a1e 45%); border-radius: 2px; }
 img { max-width: 100%; border: 1px solid #ddd; margin-top: 8px; }
+h2 { font-size: 1.05rem; margin-top: 28px; }
+.manual-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
+.manual-actions form { flex: 1 1 200px; border: 1px solid #eee; border-radius: 8px; padding: 10px 12px; }
 """
+
+WELL_OPTIONS = "".join(f'<option value="{w}">{w}</option>' for w in all_wells())
 
 
 def _page(body: str) -> HTMLResponse:
@@ -246,6 +262,8 @@ async def index() -> HTMLResponse:
     )
     return _page(f"""
 <h1>Start a batch run</h1>
+<p>The hotplate is activated automatically from the CSV's shared <code>temperature</code>
+column -- the run won't upload/play until it's actually reached that temperature.</p>
 <form method="post" action="/runs" enctype="multipart/form-data">
   <label>Batch CSV<input type="file" name="csv_file" accept=".csv" required></label>
   <label>Protocol path (on the worker's machine)
@@ -256,6 +274,80 @@ async def index() -> HTMLResponse:
 </form>
 <h1>Recent runs</h1>
 {runs_table}
+
+<h1>Manual robot controls</h1>
+<h2>Activate OT2 protocol</h2>
+<p>Uploads a protocol + batch CSV and plays it directly, with the same deck-confirm
+photo gate as a batch run -- but without per-well anneal timer tracking or
+PickupWorkflow children.</p>
+<form method="post" action="/ot2/activate" enctype="multipart/form-data">
+  <label>Batch CSV<input type="file" name="csv_file" accept=".csv" required></label>
+  <label>Protocol path (on the worker's machine)
+    <input type="text" name="protocol_path" value="{DEFAULT_PROTOCOL_PATH}" required></label>
+  <label>Robot URL
+    <input type="text" name="robot_url" value="{DEFAULT_ROBOT_URL}" required></label>
+  <button type="submit">Activate OT2</button>
+</form>
+
+<h2>Zero gantry</h2>
+<p><strong>Push the gantry by hand to its true hard-stop corner first</strong> --
+probe fully left, plate fully away from the motor -- before clicking this. It does
+no motion itself, just tells the firmware "position 0 is here." Every worker restart
+resets the Arduino's internal position tracking (a fresh serial connection resets it),
+so this needs to be redone once per worker session -- camera capture, park gantry,
+and Dobot transfers into the danger-well corner all refuse to run live until it's done
+(PL characterize does not; it moves regardless of zero state).</p>
+<form method="post" action="/manual/zero-gantry">
+  <button type="submit">Zero gantry</button>
+</form>
+
+<h2>Park gantry</h2>
+<p>Moves the gantry clear (same two-step sequence a danger-well Dobot transfer
+uses to park first) without an actual transfer attached -- e.g. before reaching
+into the rig by hand. Requires zero gantry to have succeeded this worker session.</p>
+<form method="post" action="/manual/park-gantry">
+  <button type="submit">Park gantry</button>
+</form>
+
+<h2>Manual heater setup</h2>
+<p>Sets the IKA hotplate's setpoint, starts heating, and waits until it actually
+reaches that temperature -- independent of any batch run, e.g. for preheating
+the plate ahead of time.</p>
+<form method="post" action="/manual/heater">
+  <label>Target temperature (C)
+    <input type="number" name="celsius" step="0.1" min="0" placeholder="e.g. 150" required></label>
+  <button type="submit">Activate heater</button>
+</form>
+
+<h2>Ocean HDX calibration</h2>
+<p>Cap the probe / block excitation on the bench <strong>before</strong> clicking this --
+it captures the dark/background spectrum every PL characterization is corrected
+against. Required at least once before "Characterize PL" will run live.</p>
+<form method="post" action="/manual/capture-background">
+  <button type="submit">Capture background</button>
+</form>
+
+<h2>Manual well actions</h2>
+<div class="manual-actions">
+  <form method="post" action="/manual/transfer">
+    <label>Well<select name="well">{WELL_OPTIONS}</select></label>
+    <button type="submit">Transfer film</button>
+  </form>
+  <form method="post" action="/manual/characterize">
+    <label>Wells (ctrl/cmd-click for multiple -- scanned in order, e.g. A1 then A2)
+      <select name="wells" multiple size="8">{WELL_OPTIONS}</select></label>
+    <label>Sample ID (optional -- names the saved files "well-sampleID_point.csv")
+      <input type="text" name="sample_id" placeholder="e.g. FUXIIW"></label>
+    <button type="submit">Characterize PL (9-point grid)</button>
+  </form>
+  <form method="post" action="/manual/camera">
+    <label>Wells (ctrl/cmd-click for multiple -- photographed in order, e.g. A1 then A2)
+      <select name="wells" multiple size="8">{WELL_OPTIONS}</select></label>
+    <label>Sample ID (optional -- names the saved files "well-sampleID.jpg")
+      <input type="text" name="sample_id" placeholder="e.g. FUXIIW"></label>
+    <button type="submit">Characterize camera</button>
+  </form>
+</div>
 """)
 
 
@@ -264,18 +356,24 @@ async def create_run(
     csv_file: UploadFile,
     protocol_path: str = Form(...),
     robot_url: str = Form(...),
-) -> RedirectResponse:
+):
     run_id = f"mara-batch-{uuid.uuid4().hex[:8]}"
     filename = f"{run_id}.csv"
     csv_path = UPLOAD_DIR / filename  # where THIS process reads/writes it
     csv_path.write_bytes(await csv_file.read())
 
-    samples = build_sample_rows(read_sample_data(csv_path))
+    rows = read_sample_data(csv_path)
+    samples = build_sample_rows(rows)
+    try:
+        heater_celsius = heater_setpoint(rows)  # fail fast, before touching Temporal at all
+    except ValueError as exc:
+        return _page(f"<h1>Start a batch run</h1><p>{exc}</p><p><a href=\"/\">&larr; back</a></p>")
     batch_input = BatchRunInput(
         robot_url=robot_url,
         protocol_path=protocol_path,
         samples_csv_path=str(UPLOAD_DIR_FOR_WORKER / filename),  # what the worker should open
         samples=samples,
+        heater_celsius=heater_celsius,
     )
 
     client: Client = app.state.client
@@ -333,7 +431,7 @@ async def preflight_image(run_id: str):
     return FileResponse(image_path)
 
 
-async def _send_approval(run_id: str, approved: bool):
+async def _send_approval(run_id: str, approved: bool, status_path: str = "/runs"):
     client: Client = app.state.client
     try:
         await client.get_workflow_handle(run_id).signal("approve_run", approved)
@@ -342,8 +440,8 @@ async def _send_approval(run_id: str, approved: bool):
         # failed/was rejected elsewhere) -- signaling a completed workflow is
         # a Temporal-side error, not a bug here, so show it instead of 500ing.
         return _page(f'<h1>{run_id}</h1><p>Could not send approval: {exc}</p>'
-                     f'<p><a href="/runs/{run_id}">&larr; back</a></p>')
-    return RedirectResponse(f"/runs/{run_id}", status_code=303)
+                     f'<p><a href="{status_path}/{run_id}">&larr; back</a></p>')
+    return RedirectResponse(f"{status_path}/{run_id}", status_code=303)
 
 
 @app.post("/runs/{run_id}/approve")
@@ -354,6 +452,345 @@ async def approve(run_id: str):
 @app.post("/runs/{run_id}/reject")
 async def reject(run_id: str):
     return await _send_approval(run_id, False)
+
+
+@app.post("/ot2/activate")
+async def activate_ot2(
+    csv_file: UploadFile,
+    protocol_path: str = Form(...),
+    robot_url: str = Form(...),
+) -> RedirectResponse:
+    """Same upload-then-deck-confirm-then-play flow as /runs, minus the
+    sample rows -- OT2ActivateWorkflow doesn't poll TIMER_START markers or
+    spawn PickupWorkflow children, so it has no per-well anneal timers to
+    track."""
+    run_id = f"mara-ot2-activate-{uuid.uuid4().hex[:8]}"
+    filename = f"{run_id}.csv"
+    csv_path = UPLOAD_DIR / filename
+    csv_path.write_bytes(await csv_file.read())
+
+    samples = build_sample_rows(read_sample_data(csv_path))
+    batch_input = BatchRunInput(
+        robot_url=robot_url,
+        protocol_path=protocol_path,
+        samples_csv_path=str(UPLOAD_DIR_FOR_WORKER / filename),
+        samples=samples,
+    )
+
+    client: Client = app.state.client
+    await client.start_workflow(
+        OT2ActivateWorkflow.run,
+        batch_input,
+        id=run_id,
+        task_queue=ORCHESTRATION_QUEUE,
+    )
+    return RedirectResponse(f"/ot2/activate/{run_id}", status_code=303)
+
+
+def _render_ot2_samples(samples: list[dict]) -> str:
+    rows = "".join(
+        f"""<tr>
+<td>{s["sample_id"]}</td><td>{s["well"]}</td>
+<td><span class="stage" style="background:{'#1e9e5a33' if s['dropped'] else '#eee'}">
+{"dropped" if s["dropped"] else "not yet"}</span></td>
+<td>{s["fired_at"] or "-"}</td>
+<td>{s.get("pickup_at") or "-"}</td>
+</tr>"""
+        for s in sorted(samples, key=lambda s: s["sample_id"])
+    )
+    return f"""
+<h2>Samples</h2>
+<table>
+<tr><th>Sample ID</th><th>Well</th><th>Status</th><th>Dropped at</th><th>Pick up at</th></tr>
+{rows}
+</table>
+"""
+
+
+@app.get("/ot2/activate/{run_id}", response_class=HTMLResponse)
+async def ot2_activate_status(run_id: str) -> HTMLResponse:
+    client: Client = app.state.client
+    handle = client.get_workflow_handle(run_id)
+    try:
+        status = await handle.query("status")
+    except Exception as exc:
+        return _page(f"<h1>OT2 activation: {run_id}</h1><p>Not queryable yet ({exc}). "
+                      "This page refreshes automatically.</p>"
+                      '<script>setTimeout(() => location.reload(), 5000)</script>')
+
+    stage = status.get("stage", "unknown")
+    body = f'<h1>OT2 activation: {run_id}</h1><p>Stage: <span class="stage">{stage}</span></p>'
+
+    if stage == "awaiting_approval":
+        body += f"""
+<img src="/ot2/activate/{run_id}/preflight.jpg" alt="deck photo">
+<p>Check the deck photo above against the protocol's expected initial state, then:</p>
+<form method="post" action="/ot2/activate/{run_id}/approve" style="display:inline"><button>Approve</button></form>
+<form method="post" action="/ot2/activate/{run_id}/reject" style="display:inline"><button>Reject</button></form>
+"""
+    else:
+        if stage in ("running", "done"):
+            body += f'<p>OT2 run status: {status.get("run_status", "unknown")}</p>'
+        body += '<p><a href="/">&larr; back</a></p>'
+
+    if stage in ("running", "done"):
+        try:
+            samples = await handle.query("samples")
+        except Exception:
+            samples = []
+        if samples:
+            body += _render_ot2_samples(samples)
+
+    if stage in ("uploading", "running"):
+        body += '<script>setTimeout(() => location.reload(), 5000)</script>'
+
+    return _page(body)
+
+
+@app.get("/ot2/activate/{run_id}/preflight.jpg")
+async def ot2_activate_preflight_image(run_id: str):
+    client: Client = app.state.client
+    handle = client.get_workflow_handle(run_id)
+    status = await handle.query("status")
+    image_path = status.get("image_path")
+    if not image_path or not Path(image_path).is_file():
+        return HTMLResponse("No deck photo available yet.", status_code=404)
+    return FileResponse(image_path)
+
+
+@app.post("/ot2/activate/{run_id}/approve")
+async def ot2_activate_approve(run_id: str):
+    return await _send_approval(run_id, True, status_path="/ot2/activate")
+
+
+@app.post("/ot2/activate/{run_id}/reject")
+async def ot2_activate_reject(run_id: str):
+    return await _send_approval(run_id, False, status_path="/ot2/activate")
+
+
+@app.post("/manual/capture-background", response_class=HTMLResponse)
+async def manual_capture_background() -> HTMLResponse:
+    """No well involved -- this calibrates the Ocean HDX itself. Registered
+    ahead of the generic /manual/{action} route below (which requires a
+    `well` form field) since it'd otherwise shadow this exact path."""
+    run_id = f"manual-capture-background-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        result = await client.execute_workflow(
+            CaptureBackgroundWorkflow.run,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Capture background</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+    return _page(f'<h1>Capture background</h1><p>{result}</p><p><a href="/">&larr; back</a></p>')
+
+
+@app.post("/manual/zero-gantry", response_class=HTMLResponse)
+async def manual_zero_gantry() -> HTMLResponse:
+    """No well involved -- this re-anchors the gantry's own coordinate
+    origin. Only meaningful right after physically pushing the gantry by
+    hand to its true hard-stop corner (see the index page's own warning
+    text above this button)."""
+    run_id = f"manual-zero-gantry-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        result = await client.execute_workflow(
+            ZeroGantryWorkflow.run,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Zero gantry</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+    return _page(f'<h1>Zero gantry</h1><p>{result}</p><p><a href="/">&larr; back</a></p>')
+
+
+@app.post("/manual/park-gantry", response_class=HTMLResponse)
+async def manual_park_gantry() -> HTMLResponse:
+    """No well involved -- moves the gantry clear via the same two-step
+    sequence a DANGER_WELLS transfer's park_for_transfer uses, without an
+    actual transfer attached. Requires zero_gantry to have succeeded this
+    worker session first (same guard as park_for_transfer)."""
+    run_id = f"manual-park-gantry-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        result = await client.execute_workflow(
+            ParkGantryWorkflow.run,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Park gantry</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+    return _page(f'<h1>Park gantry</h1><p>{result}</p><p><a href="/">&larr; back</a></p>')
+
+
+@app.post("/manual/heater", response_class=HTMLResponse)
+async def manual_heater(celsius: float = Form(...)) -> HTMLResponse:
+    """No well involved -- this activates the hotplate itself, independent
+    of any batch run. Can take several minutes (up to
+    workflows.HEATER_ACTIVATE_TIMEOUT) if the plate is starting cold."""
+    run_id = f"manual-heater-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        result = await client.execute_workflow(
+            HeaterActivateWorkflow.run,
+            celsius,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Activate heater</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    details = f"""
+<p>Target: {result.target_celsius:.1f} C</p>
+<p>Reached: {result.reached_celsius:.1f} C</p>
+<p>Started: {result.start_time}</p>
+<p>Finished: {result.end_time}</p>
+<p>Duration: {result.duration_seconds:.1f}s</p>
+"""
+    return _page(f'<h1>Activate heater</h1>{details}<p><a href="/">&larr; back</a></p>')
+
+
+@app.post("/manual/characterize", response_class=HTMLResponse)
+async def manual_characterize(wells: list[str] = Form(...), sample_id: str = Form("")) -> HTMLResponse:
+    """9-point 3x3 PL grid scan of one or more wells (e.g. A1 then A2) via
+    CharacterizeFilmGridWorkflow -- registered ahead of the generic
+    /manual/{action} route below since it needs a `wells` list (from a
+    multi-select picker), not a single `well`. sample_id is shared across
+    every selected well's saved files the same way CharacterizeFilmGridWorkflow's
+    own does -- not very meaningful across different wells/samples, but
+    kept for parity with the single-well case."""
+    invalid = [w for w in wells if w not in all_wells()]
+    if not wells or invalid:
+        return HTMLResponse(f"Unknown well(s): {', '.join(invalid) or '(none selected)'}", status_code=400)
+
+    well_desc = ", ".join(wells)
+    run_id = f"manual-characterize-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        results = await client.execute_workflow(
+            CharacterizeFilmGridWorkflow.run,
+            args=[wells, sample_id.strip() or None],
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Characterize PL (grid) &ndash; {well_desc}</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    rows = "".join(f"""<tr>
+<td>{r.well}</td><td>{r.detail}</td>
+<td>{f"{r.peak_wavelength_nm:.1f}" if r.peak_wavelength_nm is not None else "-"}</td>
+<td>{f"{r.peak_intensity:.1f}" if r.peak_intensity is not None else "-"}</td>
+<td>{r.duration_seconds:.1f}s</td>
+</tr>""" for r in results)
+    return _page(f"""
+<h1>Characterize PL (grid) &ndash; {well_desc}</h1>
+<table>
+<tr><th>Well</th><th>Detail</th><th>Peak (nm)</th><th>Peak (int)</th><th>Duration</th></tr>
+{rows}
+</table>
+<p><a href="/">&larr; back</a></p>
+""")
+
+
+@app.post("/manual/camera", response_class=HTMLResponse)
+async def manual_camera(wells: list[str] = Form(...), sample_id: str = Form("")) -> HTMLResponse:
+    """Photographs one or more wells in sequence (e.g. A1 then A2) via
+    CameraCaptureMultiWorkflow -- registered ahead of the generic
+    /manual/{action} route below since it needs a `wells` list (from a
+    multi-select picker), not a single `well`. sample_id is shared across
+    every selected well's saved file the same way CameraCaptureMultiWorkflow's
+    own does -- not very meaningful across different wells/samples, but
+    kept for parity with the single-well case."""
+    invalid = [w for w in wells if w not in all_wells()]
+    if not wells or invalid:
+        return HTMLResponse(f"Unknown well(s): {', '.join(invalid) or '(none selected)'}", status_code=400)
+
+    well_desc = ", ".join(wells)
+    run_id = f"manual-camera-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        results = await client.execute_workflow(
+            CameraCaptureMultiWorkflow.run,
+            args=[wells, sample_id.strip() or None],
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Characterize camera &ndash; {well_desc}</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    rows = "".join(f"""<tr>
+<td>{r.well}</td><td>{r.detail}</td>
+<td>{r.image_path or "-"}</td>
+<td>{r.duration_seconds:.1f}s</td>
+</tr>""" for r in results)
+    return _page(f"""
+<h1>Characterize camera &ndash; {well_desc}</h1>
+<table>
+<tr><th>Well</th><th>Detail</th><th>Image file</th><th>Duration</th></tr>
+{rows}
+</table>
+<p><a href="/">&larr; back</a></p>
+""")
+
+
+# well -> (button label, workflow class, workflow-id prefix), keyed by the
+# {action} path segment used in /manual/{action} and the index page's forms.
+# The only action left here is "transfer" -- "characterize" and "camera"
+# both moved to their own dedicated /manual/characterize, /manual/camera
+# routes above once they gained multi-well support.
+MANUAL_ACTIONS = {
+    "transfer": ("Transfer film", TransferFilmWorkflow, "manual-transfer"),
+}
+
+
+@app.post("/manual/{action}", response_class=HTMLResponse)
+async def manual_action(action: str, well: str = Form(...)) -> HTMLResponse:
+    """Runs a single Dobot activity for one well directly (not part of any
+    FilmWorkflow/PickupWorkflow sequence) and blocks the request until it
+    finishes -- transfer_film completes well under ACTIVITY_TIMEOUT
+    (10 min), so a blocking manual dashboard action is simpler than
+    building a second polling status page for this."""
+    if action not in MANUAL_ACTIONS or well not in all_wells():
+        return HTMLResponse("Unknown action or well.", status_code=400)
+    label, workflow_cls, id_prefix = MANUAL_ACTIONS[action]
+    run_id = f"{id_prefix}-{well}-{uuid.uuid4().hex[:8]}"
+
+    client: Client = app.state.client
+    try:
+        result = await client.execute_workflow(
+            workflow_cls.run,
+            well,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>{label} &ndash; {well}</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    details = f"""
+<p>Well: {result.well}</p>
+<p>Detail: {result.detail}</p>
+<p>Started: {result.start_time}</p>
+<p>Finished: {result.end_time}</p>
+<p>Duration: {result.duration_seconds:.1f}s</p>
+"""
+    if result.peak_wavelength_nm is not None:
+        details += f"<p>Peak wavelength: {result.peak_wavelength_nm:.1f} nm</p>"
+    if result.peak_intensity is not None:
+        details += f"<p>Peak intensity: {result.peak_intensity:.1f}</p>"
+    if result.spectrum_path:
+        details += f"<p>Spectrum file: {result.spectrum_path}</p>"
+    if result.image_path:
+        details += f"<p>Image file: {result.image_path}</p>"
+
+    return _page(f'<h1>{label} &ndash; {well}</h1>{details}<p><a href="/">&larr; back</a></p>')
 
 
 if __name__ == "__main__":

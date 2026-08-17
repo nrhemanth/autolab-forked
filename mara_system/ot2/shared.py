@@ -2,9 +2,7 @@
 
 Kept plain-dataclass and JSON-serializable (no datetime/Path objects) since
 Temporal serializes every activity/workflow argument and return value into
-workflow history. Shapes mirror the real Mara repo's mara.temporal.shared so
-the two stay easy to compare, minus the heater fields (this pipeline doesn't
-drive the IKA hotplate -- see mara_ot2.py / preflight_manual.py).
+workflow history. Shapes mirror the real Mara repo's mara.temporal.shared.
 """
 
 from __future__ import annotations
@@ -33,6 +31,11 @@ class BatchRunInput:
     samples: list[SampleRow]
     preflight_image_path: str = "preflight.jpg"
     poll_interval_seconds: float = 20.0
+    # All samples in a batch share one physical hotplate -- see
+    # ot2/timers.py::heater_setpoint. None skips heater activation entirely
+    # (OT2ActivateWorkflow/SmokeTestWorkflow both reuse BatchRunInput but
+    # don't set this -- heater activation is MaraBatchWorkflow-only).
+    heater_celsius: float | None = None
 
 
 @dataclass
@@ -82,12 +85,12 @@ class ListMarkersInput:
 
 @dataclass
 class SmokeTestInput:
-    """Input for SmokeTestWorkflow -- runs _robots/tests/mara_ot2_test.py
+    """Input for SmokeTestWorkflow -- runs robot_protocols/tests/mara_ot2_test.py
     (a no-labware OT2 protocol) through the same upload/approve/play gate
     MaraBatchWorkflow uses, then the Dobot's tests/dobot_test.py
     inline->external transfer and the Tsuru's tests/tsuru_test.py park
     sequence. samples_csv_path just needs mara_ot2_test.py's minimal
-    sample_id/temperature/anneal_min columns (e.g. _robots/home/sample.csv),
+    sample_id/temperature/anneal_min columns (e.g. robot_protocols/home/sample.csv),
     not the real batch CSV's full schema."""
 
     robot_url: str

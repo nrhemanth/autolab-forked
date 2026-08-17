@@ -23,7 +23,7 @@ from temporalio import activity
 
 from mara_system.models import StageResult
 from mara_system.dobot.dobot import DobotTransfer
-from mara_system._robots.tests import dobot_test
+from mara_system.robot_protocols.tests import dobot_test
 from mara_system.tsuru.activities import TsuruActivities
 
 # Wells where the Dobot's drop-off motion physically collides with the
@@ -105,7 +105,7 @@ class DobotActivities:
 
     @activity.defn(name="dobot_test_transfer")
     async def test_transfer(self, cell: str) -> StageResult:
-        """SmokeTestWorkflow only -- runs _robots/tests/dobot_test.py's
+        """SmokeTestWorkflow only -- runs robot_protocols/tests/dobot_test.py's
         inline->external pick-and-place directly against the persistent
         connection, using its inline_A1toD4.json/external_A1toD4.json
         waypoints. NOT covered by DANGER_WELLS/arm_lock coordination and

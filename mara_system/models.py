@@ -38,6 +38,23 @@ class StageResult:
 
 
 @dataclass
+class HeaterResult:
+    """Returned by activate_heater (mara_system.hotplate.activities) once the
+    IKA hotplate reaches its setpoint, or the activity gives up waiting --
+    see TEMPERATURE_TIMEOUT/TEMPERATURE_TOLERANCE_C there. `reached` is
+    False only for a real (live) call that timed out; simulated calls
+    always report reached=True after a short sleep, like the other robot
+    activities' _simulate_stage."""
+
+    target_celsius: float
+    reached_celsius: float
+    start_time: str
+    end_time: str
+    duration_seconds: float
+    reached: bool = True
+
+
+@dataclass
 class FilmTimings:
     synthesize_start: str | None = None
     synthesize_end: str | None = None

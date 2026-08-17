@@ -108,14 +108,14 @@ mara_system/
     activities.py DobotActivities (transfer_film, dobot_test_transfer)
     dobot.py      real Dobot E6 transfer (DobotTCP + waypoints.json)
     *.json        waypoints.json (production) + inline/external/characterize_A1toD4.json
-                    (dobot_test.py's separate fixture, see _robots/tests/ below)
+                    (dobot_test.py's separate fixture, see robot_protocols/tests/ below)
   tsuru/
     activities.py TsuruActivities (characterize_film, tsuru_test_park)
     tsuru_gantry.py real Tsuru positioning (tsuru_sdk)
     ocean_hdx.py    real PL spectrum capture (OceanDirect SDK)
     connection.py, tsuru.py -- pre-tsuru_sdk local copies, not imported by tsuru_gantry.py/
       ocean_hdx.py (those go through the external editable `tsuru_sdk` package instead)
-  _robots/  reference-only / not wired into the Temporal pipeline (underscore = internal)
+  robot_protocols/  reference-only / not wired into the Temporal pipeline (underscore = internal)
     protocols/mara_ot2.py  the actual OT-2 protocol file (uploaded to the robot, not imported here)
     protocols/tsuru_camera_scan.py   standalone camera-scan script (Tsuru gantry + USB webcam via
       OpenCV) -- not part of the Temporal pipeline, see "Standalone robot scripts" below
@@ -191,7 +191,7 @@ same HTTP API without real hardware):
 
 ```powershell
 $env:ROBOT_URL = "http://192.168.1.102:31950"
-uv run python -m mara_system.batch_starter mara_system/_robots/protocols/mara_ot2.py input\0724_batch_1.csv
+uv run python -m mara_system.batch_starter mara_system/robot_protocols/protocols/mara_ot2.py input\0724_batch_1.csv
 ```
 
 `samples_csv` needs `sample_id`, `temperature`, `anneal_min` columns
@@ -304,7 +304,7 @@ docstring).
 
 ## Standalone robot scripts
 
-Outside the three Temporal pipelines, `_robots/protocols/` and `_robots/tests/`
+Outside the three Temporal pipelines, `robot_protocols/protocols/` and `robot_protocols/tests/`
 hold a few scripts that drive hardware directly -- no worker, no workflow,
 no simulated mode. Useful for one-off characterization runs or bench smoke
 tests. All need `uv sync --extra hardware` first.
@@ -321,15 +321,28 @@ the Tsuru gantry, photographing each well with a USB webcam (OpenCV) and
 saving `{well}_{sample_id}.jpg` into an output dir:
 
 ```powershell
-uv run python -m mara_system._robots.protocols.tsuru_camera_scan Thinfilm_20 A1 D5 results\ samples.csv
+uv run python -m mara_system.robot_protocols.protocols.tsuru_camera_scan Thinfilm_20 A1 D5 results\ samples.csv
 ```
 
 `TSURU_PORT`/`CAMERA_INDEX`/`CAMERA_ZOOM` env vars override the gantry port,
 webcam index, and an optional zoom level; the trailing `samples.csv` is
 optional and only used to name files by sample ID instead of well.
 
-**Hardware smoke tests** (`_robots/tests/`) -- `dobot_test.py` (pick/place
+**Hardware smoke tests** (`robot_protocols/tests/`) -- `dobot_test.py` (pick/place
 between a cell's inline and external waypoints), `tsuru_test.py` (home then
 park the gantry), and `mara_ot2_test.py` (minimal OT-2 protocol for
 exercising `MaraBatchWorkflow` end-to-end without a full drop-cast run, see
 its docstring for upload instructions).
+
+Activate worker:
+
+```bash
+$env:MARA_LIVE_HARDWARE = "1"
+$env:DOBOT_IP = "192.168.1.106"
+$env:TSURU_PORT = "COM6"
+$env:TSURU_PLATE_TYPE = "Thinfilm_20"
+$env:TSURU_INTEGRATION_US = "500000"
+$env:MARA_RESULTS_DIR = "results"
+$env:MARA_CAMERA_LIVE = "1"
+uv run python -m mara_system.worker
+```

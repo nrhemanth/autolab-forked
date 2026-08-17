@@ -1,6 +1,5 @@
 """Pure, I/O-free helpers for reading sample data and interpreting TIMER_START
-markers. Ported from the real Mara repo's src/mara/timers.py (heater_setpoint
-dropped -- this pipeline doesn't drive the IKA hotplate).
+markers. Ported from the real Mara repo's src/mara/timers.py.
 """
 
 from __future__ import annotations
@@ -32,6 +31,19 @@ def read_sample_data(csv_path: Path) -> list[dict]:
         if col not in rows[0]:
             raise ValueError(f"{csv_path} is missing required column '{col}'")
     return rows
+
+
+def heater_setpoint(rows: list[dict]) -> float:
+    """All samples in a batch share one physical hotplate, so every row's
+    temperature must agree -- ported verbatim from the real Mara repo's
+    src/mara/timers.py. Called before starting a batch run (see
+    dashboard.py's /runs handler and MaraBatchWorkflow's heater activation)
+    so a CSV with inconsistent temperatures fails fast, before anything
+    physical happens."""
+    temps = {float(r["temperature"]) for r in rows}
+    if len(temps) > 1:
+        raise ValueError(f"batch CSV has inconsistent temperatures for one hotplate: {sorted(temps)}")
+    return temps.pop()
 
 
 def parse_timestamp(value: str) -> datetime:

@@ -16,8 +16,8 @@ columns - same shape as protocols/2D_mapbi3_perovskite_test.py's BATCH_CSV.
 Wells with no matching row are saved as just "{well}.jpg".
 
 Usage:
-    uv run python -m mara_system._robots.protocols.tsuru_camera_scan Thinfilm_20 A1 D5 results/ samples.csv
-    TSURU_PORT=COM5 CAMERA_INDEX=1 uv run python -m mara_system._robots.protocols.tsuru_camera_scan Thinfilm_20 A1 D5
+    uv run python -m mara_system.robot_protocols.protocols.characterize.tsuru_camera_scan Thinfilm_20 A1 D5 results/ samples.csv
+    TSURU_PORT=COM5 CAMERA_INDEX=1 uv run python -m mara_system.robot_protocols.protocols.characterize.tsuru_camera_scan Thinfilm_20 A1 D5
 
 CAMERA_ZOOM (optional) sets cv2.CAP_PROP_ZOOM after opening the camera - only
 takes effect if the camera exposes a UVC zoom control; fixed-lens webcams

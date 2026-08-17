@@ -12,8 +12,9 @@ gantry + Ocean HDX spectrometer (PL characterization). All code lives under
 There are **three independent pipelines**:
 
 - **`MaraBatchWorkflow`** (-> `PickupWorkflow` children) — the real thing.
-  Drives the actual OT-2 over HTTP for the whole plate in one continuous
-  run, polls for each film's `TIMER_START` anneal marker, and transfers +
+  Activates the IKA hotplate and waits for it to reach temperature, drives
+  the actual OT-2 over HTTP for the whole plate in one continuous run,
+  polls for each film's `TIMER_START` anneal marker, and transfers +
   characterizes it as it comes ready. Temporal replacement for the 3-step
   manual sequence (`preflight_manual.py` -> `safe_pickup.py` ->
   `pl_characterize.py`) from the real Mara repo.
@@ -80,19 +81,20 @@ uv run python -m mara_system.manual_status <run_id>
 ```
 
 Real batch pipeline — worker (defaults to simulated `transfer_film`/
-`characterize_film`; set `MARA_LIVE_HARDWARE=1` plus `DOBOT_IP`,
-`TSURU_PORT`, `TSURU_PLATE_TYPE`, `TSURU_INTEGRATION_US`,
-`MARA_RESULTS_DIR` to drive real robots. `camera_capture` stays simulated
-even under `MARA_LIVE_HARDWARE=1` unless you also set `MARA_CAMERA_LIVE=1`,
-plus optionally `CAMERA_INDEX`/`CAMERA_ZOOM` — there's no existing pipeline
-step that already needs the webcam live, so it's opt-in separately):
+`characterize_film`/`activate_heater`; set `MARA_LIVE_HARDWARE=1` plus
+`DOBOT_IP`, `TSURU_PORT`, `TSURU_PLATE_TYPE`, `TSURU_INTEGRATION_US`,
+`MARA_RESULTS_DIR`, `IKA_PORT` to drive real robots. `camera_capture` stays
+simulated even under `MARA_LIVE_HARDWARE=1` unless you also set
+`MARA_CAMERA_LIVE=1`, plus optionally `CAMERA_INDEX`/`CAMERA_ZOOM` — there's
+no existing pipeline step that already needs the webcam live, so it's
+opt-in separately):
 ```powershell
 uv run python -m mara_system.worker
 ```
 then, pointed at a real OT-2 or `mara-mock-robot` (from the real Mara repo)
 via `ROBOT_URL`:
 ```powershell
-uv run python -m mara_system.batch_starter mara_system/_robots/protocols/mara_ot2.py input\<batch>.csv
+uv run python -m mara_system.batch_starter mara_system/robot_protocols/protocols/mara_ot2.py input\<batch>.csv
 uv run python -m mara_system.batch_status <run_id>
 ```
 `mara_system.dashboard` (FastAPI, `uv run python -m mara_system.dashboard`
@@ -132,7 +134,7 @@ slow (Dobot) or actively wrong (Tsuru loses the Arduino's calibrated state;
 Ocean HDX would lose its captured background).
 
 **`TsuruActivities` has two other activities besides `characterize_film`,
-both ported from standalone `_robots/protocols/characterize/` scripts and
+both ported from standalone `robot_protocols/protocols/characterize/` scripts and
 sharing `arm_lock`/`characterize_film`'s DANGER_WELLS-adjacent collision
 coordination the same way:** `characterize_film_grid` (from
 `tsuru_pl_grid_scan.py`) does a 9-point 3x3 PL grid scan of one well instead
@@ -150,7 +152,7 @@ identical to what `characterize_film` already did).
 
 **Real pipeline has no per-well synthesize activity.** Unlike
 `FilmWorkflow`, `MaraBatchWorkflow` uploads and plays the whole OT-2
-protocol (`mara_system/_robots/protocols/mara_ot2.py`) as one continuous run via
+protocol (`mara_system/robot_protocols/protocols/mara_ot2.py`) as one continuous run via
 `upload_and_snap_preflight`/`start_confirmed_run`, then polls `list_new_markers` for each sample's
 `TIMER_START` command marker. As each marker fires and its `anneal_min`
 elapses, it spawns a `PickupWorkflow` child (transfer + characterize only —
@@ -164,15 +166,54 @@ minimal `sample_id,temperature,anneal_min`-only CSVs have no `film_num`
 column, so `build_sample_rows` falls back to parsing `sample_id` as the
 position for those).
 
+**Hotplate activation (`hotplate/`, `ot2/timers.py::heater_setpoint`, `MaraBatchWorkflow`):**
+ported from the real Mara repo's `start_heater_activity`, with one real
+difference -- that reference implementation just sets the setpoint and
+starts heating, fire-and-forget, before moving on to the OT-2 upload;
+`activate_heater` (`hotplate/activities.py`) additionally polls the IKA RCT
+5's actual measured temperature and blocks until it's within
+`TEMPERATURE_TOLERANCE_C` of the setpoint (raising `TimeoutError` after
+`TEMPERATURE_TIMEOUT_SECONDS`, 20 min, if it never gets there) -- the
+drop-cast can't start on a plate that isn't actually at temperature.
+`BatchRunInput.heater_celsius` (`ot2/shared.py`) is computed once via
+`heater_setpoint()`, which fails fast (before touching Temporal at all,
+same as the reference implementation) if a batch CSV's `temperature` column
+disagrees across rows, since every sample shares one physical hotplate.
+`heater_celsius` is `None` for `OT2ActivateWorkflow`/`SmokeTestWorkflow`
+(both reuse `BatchRunInput` but skip heater activation entirely --
+it's `MaraBatchWorkflow`-only). Also reachable standalone via
+`HeaterActivateWorkflow` (its own task queue, `HEATER_QUEUE`) -- e.g. the
+dashboard's "Activate heater" button, for preheating or testing
+independent of any batch run.
+
 **Dobot/Tsuru arm collision avoidance (`dobot/activities.py`, `tsuru/activities.py`, `worker.py`):**
 carried over from the Kamome rig this replaced — the probe rests near the
 A1 side of the plate, so a Dobot transfer into `DANGER_WELLS` (`A1`, `A2`,
-`B1`, `B2`) can physically hit it unless the gantry parks clear first
-(`TsuruCharacterize.park()`, which calls `tsuru_sdk.Tsuru.home()` — the SDK
-has no dedicated `park()`, and `home()` is what its own `HOME_POSITIONS`
-comment documents as clearing the probe for a robot arm). Unlike Kamome's
-`park(side)`, Tsuru's home position isn't directional, so there's no
-side argument anymore. `DobotActivities` and `TsuruActivities` share one
+`B1`, `B2`) can physically hit it unless the gantry parks clear first.
+**`TsuruCharacterize.home()` and `tsuru_sdk.Tsuru.home()` are two different
+positions, not aliases of each other — mixing them up caused a real
+near-collision on the bench.** `tsuru_sdk.Tsuru.home()` (the raw firmware
+`home` command) moves straight to the firmware's own hardcoded `(0, 0)`
+(`Tsuru_Firmware.ino`'s `homex = 0, homey = 0`) — a position that was never
+verified clear from an arbitrary well. `TsuruCharacterize.home()` instead
+sends the raw `park,home,{X},{Y}` command to
+`tsuru_sdk.config.HOME_POSITIONS["home"]` — a *different* point, actually
+measured safe on the physical rig — and is what `characterize()`,
+`characterize_grid()`, and `position_camera()` all route every well move
+through (home → well → home, not a direct path from wherever the gantry
+previously sat). `TsuruCharacterize.park()` is the separate, further step
+for full Dobot clearance: the same safe `home()` waypoint first, then the
+raw `park,park,0,0` command on to the true `(0, 0)` park position — via
+`robot_protocols/tests/tsuru_test.py`'s `park_sequence()`, since
+`tsuru_sdk.Tsuru` doesn't expose either step as a method of its own. `park()`
+is called only by `park_for_transfer` (before a Dobot transfer into
+`DANGER_WELLS`) — `characterize_film`/`characterize_film_grid`/
+`camera_capture` call `TsuruCharacterize.home()` (via
+`characterize()`/`characterize_grid()`/`position_camera()`), never `park()`
+directly, since they only need the safe waypoint, not the Dobot's full
+clearance. Unlike Kamome's `park(side)`, Tsuru's home/park positions aren't
+directional, so there's no side argument anymore. `DobotActivities` and
+`TsuruActivities` share one
 `asyncio.Lock` (`arm_lock`, constructed once in `worker.py`) so that a
 danger-well `transfer_film` call holds the lock across park + the whole
 transfer, and `characterize_film` can't move the gantry again until that
@@ -199,10 +240,18 @@ UI/CLI (`temporal workflow signal --workflow-id <run_id> --name approve_run
 terminal prompt to watch in the worker's own console for this gate. Both
 activities are called with `RetryPolicy(maximum_attempts=1)` deliberately —
 an auto-retry of the first would re-upload and re-snap from scratch, and of
-the second would risk double-playing a run. The Ocean HDX
-background-calibration prompt in `TsuruActivities.connect()` is unrelated
-and still a real blocking terminal prompt (it runs once at worker startup,
-outside any workflow).
+the second would risk double-playing a run. The Ocean HDX background
+capture used to be a blocking terminal `input()` prompt inside
+`TsuruActivities.connect()`; it's now its own `capture_background` activity
+(`CaptureBackgroundWorkflow`, `TSURU_QUEUE`), triggered on demand from the
+dashboard's "Capture background" button instead of blocking worker startup.
+`connect()` still opens the Ocean HDX session but no longer captures a
+background itself. The human action stays exactly as deliberate — cap the
+probe / block excitation, *then* trigger the capture — just confirmed by a
+button click instead of an Enter keypress. `characterize_film`/
+`characterize_film_grid` both refuse to run live (raise `RuntimeError`)
+until a background has been captured at least once (`self._wavelengths is
+None` is the guard).
 
 **`PickupWorkflow` waits `POST_TRANSFER_CHARACTERIZE_DELAY` (10 min, `workflows.py`)
 after `transfer_film` completes before starting `characterize_film`** — the
@@ -249,17 +298,22 @@ mara_system/
     activities.py DobotActivities (transfer_film, dobot_test_transfer)
     dobot.py      real Dobot E6 transfer (DobotTCP + waypoints.json)
     *.json        waypoints.json (production) + inline/external/characterize_A1toD4.json
-                    (dobot_test.py's separate fixture, see _robots/tests/)
+                    (dobot_test.py's separate fixture, see robot_protocols/tests/)
   tsuru/
-    activities.py TsuruActivities (characterize_film, characterize_film_grid,
-                    camera_capture, tsuru_test_park)
+    activities.py TsuruActivities (characterize_film, characterize_films,
+                    characterize_film_grid, camera_capture, capture_background,
+                    zero_gantry, tsuru_test_park)
     tsuru_gantry.py real Tsuru positioning (tsuru_sdk) + characterize_grid's scratch-PlateType math
     ocean_hdx.py    real PL spectrum capture (OceanDirect SDK) + OceanView .txt export
     camera.py       USB webcam capture for camera_capture (LiveFrameGrabber)
     connection.py, tsuru.py -- pre-tsuru_sdk local copies, not imported by tsuru_gantry.py/
       ocean_hdx.py (those go through the external editable `tsuru_sdk` package instead)
-  _robots/  reference-only / not wired into the pipeline (underscore = internal, don't import from
-            workflow/activity code)
+  hotplate/
+    activities.py HeaterActivities (activate_heater, deactivate_heater)
+    hp_rct5.py    real IKA RCT 5 hotplate control (raw pyserial, IKA NAMUR protocol)
+  robot_protocols/  reference-only / not wired into the pipeline (mostly standalone
+            scripts and fixtures -- don't import from workflow/activity code except
+            where noted below)
     protocols/mara_ot2.py       the actual OT-2 protocol file (uploaded to the robot, not imported here)
     protocols/kamome_gantry.py, tsuru_camera_scan.py, tsuru_pl_grid_scan.py -- standalone
       protocol/scan scripts, not used by the Temporal pipelines
@@ -267,7 +321,8 @@ mara_system/
     home/    standalone homing scripts + smoke-test fixture (ot2_home.py works as-is;
              dobot_home.py/kamome_home.py are reference-only and don't currently resolve)
     tests/   dobot_test.py/tsuru_test.py/mara_ot2_test.py -- SmokeTestWorkflow fixtures,
-             imported by dobot/activities.py and tsuru/activities.py despite living here
+             imported by dobot/activities.py, tsuru/activities.py, and
+             tsuru/tsuru_gantry.py (tsuru_test.py's park_sequence) despite living here
   ot2/
     runtime.py    CapyClient -- HTTP client for the OT-2's Opentrons API
     preflight.py  camera-snapshot save (snap_deck_photo) -- no prompt here, see approve_run below
@@ -281,8 +336,31 @@ mara_system/
 - `MARA_LIVE_HARDWARE` defaults to off. Nothing physical moves unless
   explicitly set.
 - The deck-confirm gate (`approve_run` signal, blocking `wait_condition` in
-  `MaraBatchWorkflow`) and the Ocean HDX background-calibration prompt
-  (blocking terminal `input()` in `TsuruActivities.connect()`) are both
-  real, deliberate human gates — not something to automate away. Sending
-  `approve_run(True)` without a human having actually checked the deck photo
-  defeats the whole point of the gate.
+  `MaraBatchWorkflow`), the Ocean HDX background capture (the
+  `capture_background` activity, triggered on demand via
+  `CaptureBackgroundWorkflow` — e.g. the dashboard's "Capture background"
+  button), and the gantry zero (the `zero_gantry` activity, via
+  `ZeroGantryWorkflow` — the dashboard's "Zero gantry" button) are all real,
+  deliberate human gates — not something to automate away. Sending
+  `approve_run(True)` without a human having actually checked the deck
+  photo, triggering `capture_background` without having actually capped the
+  probe first, or triggering `zero_gantry` without having actually pushed
+  the gantry by hand to its true hard-stop corner first, defeats the whole
+  point of the gate.
+- **The Tsuru gantry's coordinate system doesn't survive a worker
+  restart.** `tsuru_sdk.connection.TsuruConnection.open()` resets the
+  Arduino on every new serial connection (see its own `reset_delay`
+  docstring), which resets the firmware's stepper position counters to
+  wherever the gantry physically happens to be at that moment — not the
+  true, physically-measured origin. `zero_gantry`
+  (`TsuruCharacterize.zero()`, `tsuru/activities.py`) re-anchors it, but
+  only means anything if the gantry was manually pushed to its real
+  hard-stop corner (probe fully left, plate fully away from the motor)
+  immediately beforehand. `characterize_film`/`characterize_films`/
+  `characterize_film_grid`/`camera_capture`/`park_for_transfer` all call
+  `TsuruActivities._require_zeroed()` and refuse to run live until
+  `zero_gantry` has succeeded at least once against the *current* worker
+  session's connection — a zero from a previous session doesn't carry
+  over. This was the real root cause behind a recurring "home moves to the
+  wrong place" bug that looked at first like a Python/coordinate bug but
+  wasn't.

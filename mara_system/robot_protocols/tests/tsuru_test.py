@@ -14,7 +14,7 @@ session instead of opening a second one on the same COM port). Running this
 file directly opens its own connection instead.
 
 Usage:
-    uv run python -m mara_system._robots.tests.tsuru_test
+    uv run python -m mara_system.robot_protocols.tests.tsuru_test
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Starts a SmokeTestWorkflow run: plays _robots/tests/mara_ot2_test.py on
+"""Starts a SmokeTestWorkflow run: plays robot_protocols/tests/mara_ot2_test.py on
 the real OT-2 (upload + preflight-confirm + play, same gate
 batch_starter.py uses), then runs the Dobot's tests/dobot_test.py
 inline->external transfer and the Tsuru's tests/tsuru_test.py park
@@ -11,7 +11,7 @@ Usage:
 
 cell is the Dobot test waypoint pair to use (default A1; see
 inline_A1toD4.json/external_A1toD4.json for valid cells). Always uses
-_robots/tests/mara_ot2_test.py and _robots/home/sample.csv -- unlike
+robot_protocols/tests/mara_ot2_test.py and robot_protocols/home/sample.csv -- unlike
 batch_starter.py, this isn't meant to run arbitrary protocols/CSVs.
 
 Requires the worker (mara_system.worker) already running. After uploading

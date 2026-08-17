@@ -17,12 +17,20 @@ set:
     TSURU_PLATE_TYPE=Thinfilm_20
     TSURU_INTEGRATION_US=500000   (Ocean HDX integration time, microseconds)
     MARA_RESULTS_DIR=results      (where PL spectra + summaries get written)
+    IKA_PORT=COM4                 (default shown; the IKA RCT 5 hotplate's serial port)
 
 Set MARA_SKIP_OCEAN_HDX=1 to drive the Tsuru gantry (and Dobot) for real
 while leaving the Ocean HDX spectrometer untouched entirely -- no connect(),
-no background-calibration prompt, no spectrum capture -- for testing when
-the spectrometer isn't physically attached. characterize_film still moves
-the gantry to the well but returns a StageResult with no spectrum/peak data.
+no background capture, no spectrum capture -- for testing when the
+spectrometer isn't physically attached. characterize_film still moves the
+gantry to the well but returns a StageResult with no spectrum/peak data.
+
+Set MARA_SKIP_HEATER=1 to drive Dobot/Tsuru/camera for real while leaving
+the IKA hotplate untouched entirely -- no connect(), activate_heater runs
+simulated (same as MARA_LIVE_HARDWARE off) -- for testing everything else
+when the hotplate/its serial adapter isn't working or isn't physically
+attached. MaraBatchWorkflow still calls activate_heater as normal; it just
+completes instantly against a fake setpoint instead of a real one.
 
 synthesize_film always runs as a simulation -- it's only used by the older
 fully-simulated MaraRunWorkflow/FilmWorkflow demo path. A real batch run
@@ -53,19 +61,32 @@ from temporalio.worker import Worker
 
 from mara_system.activities import synthesize_film
 from mara_system.dobot.activities import DobotActivities
+from mara_system.hotplate.activities import HeaterActivities
 from mara_system.tsuru.activities import TsuruActivities
 from mara_system.ot2.activities import get_run_status, list_new_markers, start_confirmed_run, upload_and_snap_preflight
 from mara_system.workflows import (
     DOBOT_QUEUE,
+    HEATER_QUEUE,
     OT2_QUEUE,
     TSURU_QUEUE,
+    CameraCaptureMultiWorkflow,
+    CameraCaptureWorkflow,
+    CaptureBackgroundWorkflow,
+    CharacterizeFilmGridWorkflow,
+    CharacterizeFilmsWorkflow,
+    CharacterizeFilmWorkflow,
     FilmWorkflow,
+    HeaterActivateWorkflow,
     ManualFilmWorkflow,
     ManualRunWorkflow,
     MaraBatchWorkflow,
     MaraRunWorkflow,
+    OT2ActivateWorkflow,
+    ParkGantryWorkflow,
     PickupWorkflow,
     SmokeTestWorkflow,
+    TransferFilmWorkflow,
+    ZeroGantryWorkflow,
 )
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
@@ -81,12 +102,17 @@ RESULTS_DIR = Path(os.environ.get("MARA_RESULTS_DIR", "results"))
 # the Tsuru gantry (and Dobot) for real -- for testing when the
 # spectrometer isn't physically attached.
 SKIP_OCEAN_HDX = os.environ.get("MARA_SKIP_OCEAN_HDX", "0") == "1"
+# Set to skip the IKA hotplate specifically (no connect(), activate_heater
+# runs simulated) while still driving Dobot/Tsuru/camera for real -- for
+# testing when the hotplate/its serial adapter isn't working or attached.
+SKIP_HEATER = os.environ.get("MARA_SKIP_HEATER", "0") == "1"
 # camera_capture only drives a real USB webcam when explicitly opted into --
 # unlike the spectrometer, there's no existing pipeline step that already
 # needs it live, so it defaults off even under MARA_LIVE_HARDWARE.
 CAMERA_LIVE = os.environ.get("MARA_CAMERA_LIVE", "0") == "1"
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
 CAMERA_ZOOM = float(os.environ["CAMERA_ZOOM"]) if "CAMERA_ZOOM" in os.environ else None
+IKA_PORT = os.environ.get("IKA_PORT", "COM4")
 
 
 async def main() -> None:
@@ -116,9 +142,11 @@ async def main() -> None:
         camera_zoom=CAMERA_ZOOM,
     )
     dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE, tsuru=tsuru_activities, arm_lock=arm_lock)
+    heater_activities = HeaterActivities(port=IKA_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
 
     dobot_activities.connect()
-    tsuru_activities.connect()  # in live mode, blocks on the one-time background-calibration prompt
+    tsuru_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
+    heater_activities.connect()
     try:
         with ThreadPoolExecutor(max_workers=10) as ot2_pool:
             orchestration_worker = Worker(
@@ -132,6 +160,17 @@ async def main() -> None:
                     ManualRunWorkflow,
                     ManualFilmWorkflow,
                     SmokeTestWorkflow,
+                    OT2ActivateWorkflow,
+                    TransferFilmWorkflow,
+                    CharacterizeFilmWorkflow,
+                    CharacterizeFilmsWorkflow,
+                    CharacterizeFilmGridWorkflow,
+                    CameraCaptureWorkflow,
+                    CameraCaptureMultiWorkflow,
+                    CaptureBackgroundWorkflow,
+                    HeaterActivateWorkflow,
+                    ZeroGantryWorkflow,
+                    ParkGantryWorkflow,
                 ],
             )
             ot2_worker = Worker(
@@ -156,20 +195,38 @@ async def main() -> None:
             tsuru_worker = Worker(
                 client,
                 task_queue=TSURU_QUEUE,
-                activities=[tsuru_activities.characterize_film, tsuru_activities.test_park],
+                activities=[
+                    tsuru_activities.characterize_film,
+                    tsuru_activities.characterize_films,
+                    tsuru_activities.characterize_film_grid,
+                    tsuru_activities.camera_capture,
+                    tsuru_activities.camera_captures,
+                    tsuru_activities.capture_background,
+                    tsuru_activities.zero_gantry,
+                    tsuru_activities.park_gantry,
+                    tsuru_activities.test_park,
+                ],
+                max_concurrent_activities=1,
+            )
+            heater_worker = Worker(
+                client,
+                task_queue=HEATER_QUEUE,
+                activities=[heater_activities.activate_heater, heater_activities.deactivate_heater],
                 max_concurrent_activities=1,
             )
 
-            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru.")
+            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru, Heater.")
             await asyncio.gather(
                 orchestration_worker.run(),
                 ot2_worker.run(),
                 dobot_worker.run(),
                 tsuru_worker.run(),
+                heater_worker.run(),
             )
     finally:
         dobot_activities.close()
         tsuru_activities.close()
+        heater_activities.close()
 
 
 if __name__ == "__main__":

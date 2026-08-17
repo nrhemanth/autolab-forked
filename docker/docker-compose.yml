@@ -87,9 +87,31 @@ services:
       - TEMPORAL_ADDRESS=temporal:7233
       - MARA_UPLOAD_DIR=/app/uploads
       - MARA_UPLOAD_DIR_FOR_WORKER=${MARA_HOST_UPLOAD_DIR}
-      - ROBOT_URL=${ROBOT_URL:-http://192.168.1.101:31950}
+      - ROBOT_URL=${ROBOT_URL:-http://192.168.1.102:31950}
     ports:
       - 8001:8001
+    volumes:
+      - ${MARA_HOST_UPLOAD_DIR}:/app/uploads
+    networks:
+      - temporal-network
+  # Second dashboard container, side by side with `dashboard` above on a
+  # different host port -- points at a separately-tagged image
+  # (mara-dashboard:manual-controls, built by hand with `docker build`, not
+  # by compose) so trying it out never rebuilds/retags whatever `dashboard`
+  # is currently pointing at. Remove this service once its changes have been
+  # folded into `dashboard` for good.
+  dashboard-manual:
+    container_name: mara-dashboard-manual
+    image: mara-dashboard:manual-controls
+    depends_on:
+      - temporal
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - MARA_UPLOAD_DIR=/app/uploads
+      - MARA_UPLOAD_DIR_FOR_WORKER=${MARA_HOST_UPLOAD_DIR}
+      - ROBOT_URL=${ROBOT_URL:-http://192.168.1.102:31950}
+    ports:
+      - 8002:8001
     volumes:
       - ${MARA_HOST_UPLOAD_DIR}:/app/uploads
     networks:

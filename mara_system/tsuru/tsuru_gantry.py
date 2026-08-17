@@ -15,7 +15,9 @@ from tsuru_sdk import Mode, Tsuru
 from tsuru_sdk import config as tsuru_config
 from tsuru_sdk.config import PLATE_TYPES, PlateType, ProbeOffset
 from tsuru_sdk.connection import TsuruConnection
-from tsuru_sdk.tsuru import _well_row_col
+from tsuru_sdk.tsuru import _well_row_col, iter_wells
+
+from mara_system.robot_protocols.tests.tsuru_test import park_sequence
 
 DEFAULT_PORT = "COM6"
 DEFAULT_PLATE_TYPE = "Thinfilm_20"
@@ -45,7 +47,7 @@ class TsuruCharacterize:
 
     def close(self) -> None:
         if self._gantry is not None:
-            self._gantry.home()
+            self.home()
             self._gantry.disconnect()
             self._gantry = None
 
@@ -59,12 +61,63 @@ class TsuruCharacterize:
     def characterize(self, well: str) -> None:
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
+        # Always route through home first -- a direct move straight to an
+        # arbitrary well from wherever the gantry previously sat was
+        # clipping the rig. Caller (activities.py) calls home() again after
+        # capturing the spectrum, completing the home -> well -> home trip;
+        # not split out here since the caller needs to read the spectrometer
+        # while still at the well, before that return move.
+        self.home()
         self._gantry.move_to_well(Mode.PL, self.plate_type, well)
+
+    def move_to_well(self, well: str) -> None:
+        """Move directly to `well`'s calibrated PL position -- no leading
+        home(), unlike characterize(). Only safe when the caller already
+        knows a direct move from wherever the gantry currently sits won't
+        clip anything -- e.g. well-to-well within one multi-well
+        characterize_films sweep, confirmed physically safe on this rig
+        (unlike an arbitrary previous position, which characterize()'s own
+        home-first behavior exists to guard against)."""
+        if self._gantry is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        self._gantry.move_to_well(Mode.PL, self.plate_type, well)
+
+    def home(self) -> None:
+        """Move to the physically-verified-safe waypoint
+        (tsuru_sdk.config.HOME_POSITIONS["home"], "measured on the physical
+        rig" per that module's own comment) -- NOT tsuru_sdk.Tsuru's raw
+        "home" firmware command (tsuru_sdk.Tsuru.home()). That command moves
+        straight to the firmware's own hardcoded (0, 0)
+        (Tsuru_Firmware.ino's `homex = 0, homey = 0`), a position that has
+        never been verified clear from an arbitrary well -- confirmed the
+        hard way when a live characterize_film run moving straight there
+        nearly collided and the gantry had to be powered off. Sends the
+        same raw "park,home,{X},{Y}" command park_sequence()'s first leg
+        uses (tsuru_sdk.Tsuru doesn't expose this as a method of its own),
+        landing at HOME_POSITIONS["home"] instead of the firmware's (0, 0)."""
+        if self._gantry is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        home_x, home_y = tsuru_config.HOME_POSITIONS["home"]
+        self._gantry.conn.send(f"park,home,{home_x},{home_y}")
+        self._gantry.conn.read_until("At park: home")
 
     def position_camera(self, well: str) -> None:
         """Move the probe/gantry to `well`'s calibrated camera position,
         for camera_capture -- unlike characterize()'s PL position, this uses
         Mode.CAMERA's own PLATE_OFFSETS anchor (see tsuru_sdk/config.py)."""
+        if self._gantry is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        self.home()
+        self._gantry.move_to_well(Mode.CAMERA, self.plate_type, well)
+
+    def move_to_well_camera(self, well: str) -> None:
+        """Move directly to `well`'s calibrated camera position -- no
+        leading home(), unlike position_camera(). Only safe when the
+        caller already knows a direct move from wherever the gantry
+        currently sits won't clip anything -- e.g. well-to-well within one
+        multi-well camera_captures sweep, confirmed physically safe on
+        this rig under camera positioning too (same confirmation PL's
+        move_to_well already had)."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         self._gantry.move_to_well(Mode.CAMERA, self.plate_type, well)
@@ -82,7 +135,8 @@ class TsuruCharacterize:
         tsuru_sdk.config.PLATE_TYPES under GRID_KEY, paired with a matching
         scratch PLATE_OFFSETS["PL"] entry, algebraically placed so the grid's
         center well lands exactly on the real well's calibrated PL center --
-        then scanned with the ordinary Tsuru.scan_plate()."""
+        then walked point by point in characterize_grid()'s own move_to_well()
+        loop."""
         plate = PLATE_TYPES[self.plate_type]
         offset = tsuru_config.PLATE_OFFSETS[self.plate_type]["PL"]
         well_row, well_col = _well_row_col(well)
@@ -113,6 +167,16 @@ class TsuruCharacterize:
         gantry has arrived and settled -- point_label is "1".."9" (str).
         Caller is responsible for capturing/saving a spectrum inside it.
 
+        Walks the 9 points with our own loop over move_to_well() rather than
+        tsuru_sdk.Tsuru.scan_plate() -- scan_plate() (and by extension this
+        method, before this rewrite) has never actually been exercised
+        against real hardware anywhere in the Tsuru repo; only the single-
+        call move_to_well() primitive it would loop has (testing/
+        move_to_well.py sends the identical move_well wire command). Same
+        well order (iter_wells' serpentine 1>2>3>6>5>4>7>8>9) and per-point
+        callback timing scan_plate's on_well gave us, just without routing
+        through that untested wrapper.
+
         Sign caveat: this assumes +Y (as sent to move_well) is physically
         "toward row A" / "up" on the bench, matching the assumption behind
         PLATE_OFFSETS' own offset_y calibration. That's unverified
@@ -123,27 +187,57 @@ class TsuruCharacterize:
             raise RuntimeError("Not connected - call connect() first.")
         self._register_grid_plate_type(well)
 
-        def _on_grid_well(grid_well: str) -> None:
+        # home -> [9-point scan] -> home, same as characterize() -- home is a
+        # required waypoint before the grid traversal starts, and again once
+        # it's done.
+        self.home()
+        for grid_well in iter_wells("A1", "C3"):
+            self._gantry.move_to_well(Mode.PL, GRID_KEY, grid_well)
             on_point(str(GRID_POINT_LABEL[grid_well]))
             time.sleep(GRID_SETTLE_SECONDS)
-
-        self._gantry.scan_plate(Mode.PL, GRID_KEY, "A1", "C3", on_well=_on_grid_well)
+        self.home()
 
     def park(self) -> None:
-        """Move the probe out of the way so the Dobot can drop off a film
-        without colliding with it. tsuru_sdk.Tsuru has no dedicated park()
-        (only a raw "park,park,0,0" serial command used by testing/park.py,
-        not exposed on the Tsuru class) -- home() is what tsuru_sdk/config.py
-        itself documents as clearing the probe head for a robot arm, so it's
-        reused here instead of adding a new method to the sibling SDK."""
+        """Move the probe fully out of the way -- e.g. so the Dobot can drop
+        off a film without colliding with it -- via the real two-step park
+        sequence: first to the verified-safe HOME_POSITIONS["home"] waypoint
+        (same "park,home,{X},{Y}" this class's own home() sends), then on to
+        the true x=0,y=0 park position, via
+        robot_protocols/tests/tsuru_test.py's park_sequence(). Does NOT call
+        tsuru_sdk.Tsuru's raw home() command first -- that goes straight to
+        the firmware's own hardcoded (0, 0)
+        (Tsuru_Firmware.ino's `homex = 0, homey = 0`), which is a different,
+        unverified position that risked a real collision when tried
+        directly from a well (see home()'s own docstring); adding it here
+        would just reintroduce that same unsafe direct jump before the
+        actually-safe staged sequence even started."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
-        self._gantry.home()
+        park_sequence(self._gantry.conn)
+
+    def zero(self) -> None:
+        """Re-anchors the firmware's coordinate origin at wherever the
+        gantry physically is right now -- no motion at all, just tells the
+        steppers "position 0 is here" (Tsuru_Firmware.ino's zeroPosition()).
+        Only call this immediately after physically pushing the gantry by
+        hand to its true hard-stop corner (probe fully left, plate fully
+        away from the motor) -- calling it anywhere else silently makes
+        every subsequent absolute-coordinate move (home/park/well/grid
+        point) wrong. Every new serial connection resets the Arduino (see
+        tsuru_sdk.connection.TsuruConnection.open's reset_delay), which
+        resets the stepper position counters too -- so this needs to be
+        redone once per worker session, not once ever. Sends the raw
+        "zero" command directly since tsuru_sdk.Tsuru doesn't expose it as
+        a method of its own."""
+        if self._gantry is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        self._gantry.conn.send("zero")
+        self._gantry.conn.read_until("Zeroed")
 
     @property
     def connection(self) -> TsuruConnection:
         """The raw serial connection, for callers that need commands
-        tsuru_sdk.Tsuru doesn't expose (e.g. _robots/tests/tsuru_test.py's
+        tsuru_sdk.Tsuru doesn't expose (e.g. robot_protocols/tests/tsuru_test.py's
         raw park sequence) without opening a second connection on the same
         port."""
         if self._gantry is None:

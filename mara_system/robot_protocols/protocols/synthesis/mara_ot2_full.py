@@ -71,7 +71,7 @@ GRID_Y_OFFSET = None   # mm from anchor's A1 in Y; None = center on GRID_PITCH
 GRID_Z_OFFSET = -11.5   # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
 HOVER_HEIGHT = 1.5     # mm above each spot to hover at for a visual check
 
-DROPCAST_Z_OFFSET = 2 # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
+DROPCAST_Z_OFFSET = 0 # mm added to the heater-top Z (80 mm, set in set_film_plate_16) Set at -13.0 when glass + holder
 
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
@@ -83,7 +83,7 @@ RUN_MIXING = True
 RUN_DROP_CASTING = True
 
 # Well plate starting column
-START_INDEX = 0  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
+START_INDEX = 10  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
 
 # Sample batch data (sample_id, film_num, film_well, well, anneal_time,
 # temperature, PbI2_vol, MAI_vol, BAAc_vol, PbI2_ratio, MAI_ratio, BAAc_ratio)
@@ -120,10 +120,12 @@ def add_parameters(parameters: protocol_api.ParameterContext) -> None:
     parameters.add_csv_file(
         variable_name="batch_csv",
         display_name="Batch CSV",
-        description=(
-            "sample_id,film_num,film_well,well,anneal_time,temperature,"
-            "PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio"
-        ),
+        # Opentrons rejects any CSV parameter description over 100
+        # characters (ParameterNameError) -- the full column list
+        # (sample_id,film_num,film_well,well,anneal_time,temperature,
+        # PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio) is 115
+        # characters, so this is a shortened human-readable summary instead.
+        description="CSV with sample_id, well, anneal_time, temperature, and precursor volumes/ratios per film.",
     )
 
 

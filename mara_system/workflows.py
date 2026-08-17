@@ -24,7 +24,7 @@ Three independent entry points:
     per-well progress next to the automated runs.
 
 SmokeTestWorkflow is a fourth, standalone entry point (no children): a
-quick real-hardware sanity check wired straight to _robots/tests/ -- plays
+quick real-hardware sanity check wired straight to robot_protocols/tests/ -- plays
 mara_ot2_test.py, then dobot_test.py's inline->external transfer, then
 tsuru_test.py's park sequence, once each.
 """
@@ -39,7 +39,7 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError
 
 with workflow.unsafe.imports_passed_through():
-    from mara_system.models import FilmState, FilmStatus, StageResult, all_wells
+    from mara_system.models import FilmState, FilmStatus, HeaterResult, StageResult, all_wells
     from mara_system.ot2.shared import (
         BatchRunInput,
         ListMarkersInput,
@@ -60,6 +60,7 @@ with workflow.unsafe.imports_passed_through():
 OT2_QUEUE = "mara-ot2"
 DOBOT_QUEUE = "mara-dobot"
 TSURU_QUEUE = "mara-tsuru"
+HEATER_QUEUE = "mara-heater"
 
 ACTIVITY_TIMEOUT = timedelta(minutes=10)
 TERMINAL_RUN_STATUSES = {"stopped", "failed", "succeeded"}
@@ -68,12 +69,21 @@ TERMINAL_RUN_STATUSES = {"stopped", "failed", "succeeded"}
 # simulated demo timing -- that path stays fast (seconds) as a quick sanity
 # check of the Temporal wiring, not a physical-timing simulation.
 POST_TRANSFER_CHARACTERIZE_DELAY = timedelta(minutes=10)
+# Longer than hotplate/activities.py's own internal TEMPERATURE_TIMEOUT_SECONDS
+# (20 min) so that activity's own clear TimeoutError message is what
+# surfaces on a stuck heater, not a generic Temporal activity timeout.
+HEATER_ACTIVATE_TIMEOUT = timedelta(minutes=25)
 
 
-async def _transfer_and_characterize(well: str, state: FilmState, *, post_transfer_delay: timedelta = timedelta()) -> None:
+async def _transfer_and_characterize(
+    well: str, state: FilmState, *, post_transfer_delay: timedelta = timedelta(), sample_id: str | None = None
+) -> None:
     """Shared by FilmWorkflow (after its own synthesize stage) and
     PickupWorkflow (whose synthesis already happened as part of the real
-    OT2 run) -- everything from "pick up the film" onward is identical."""
+    OT2 run) -- everything from "pick up the film" onward is identical.
+    sample_id is optional and purely for naming characterize_film's saved
+    spectrum files ("{well}-{sample_id}.csv"/".txt") -- FilmWorkflow's
+    simulated demo wells have no real sample_id, so it stays None there."""
     state.status = FilmStatus.TRANSFERRING
     transfer: StageResult = await workflow.execute_activity(
         "transfer_film",
@@ -91,7 +101,7 @@ async def _transfer_and_characterize(well: str, state: FilmState, *, post_transf
     state.status = FilmStatus.CHARACTERIZING
     char: StageResult = await workflow.execute_activity(
         "characterize_film",
-        well,
+        args=[well, sample_id],
         task_queue=TSURU_QUEUE,
         result_type=StageResult,
         start_to_close_timeout=ACTIVITY_TIMEOUT,
@@ -160,16 +170,20 @@ class MaraRunWorkflow:
 @workflow.defn
 class PickupWorkflow:
     """One film that's already synthesized (by the real OT2 run) and is now
-    ready for pickup: transfer off the film plate, then characterize."""
+    ready for pickup: transfer off the film plate, then characterize.
+    sample_id is optional and purely for naming characterize_film's saved
+    spectrum files -- see _transfer_and_characterize's docstring."""
 
     def __init__(self) -> None:
         self._state: FilmState | None = None
 
     @workflow.run
-    async def run(self, well: str) -> FilmState:
+    async def run(self, well: str, sample_id: str | None = None) -> FilmState:
         state = FilmState(well=well)
         self._state = state
-        await _transfer_and_characterize(well, state, post_transfer_delay=POST_TRANSFER_CHARACTERIZE_DELAY)
+        await _transfer_and_characterize(
+            well, state, post_transfer_delay=POST_TRANSFER_CHARACTERIZE_DELAY, sample_id=sample_id
+        )
         return state
 
     @workflow.query
@@ -179,14 +193,18 @@ class PickupWorkflow:
 
 @workflow.defn
 class MaraBatchWorkflow:
-    """Real end-to-end batch: upload + preflight-confirm + play the real OT2
-    protocol, poll its run for TIMER_START markers, and for each sample's
-    anneal timer as it fires, spawn a PickupWorkflow child to transfer +
-    characterize that well. Ported/adapted from the real Mara repo's
-    FilmAnnealWorkflow -- same polling shape, minus the heater step (this
-    pipeline doesn't drive the IKA hotplate), and notify_pickup_activity's
-    print/beep stub replaced with a real transfer+characterize child
-    workflow, exactly as that stub's own docstring anticipated.
+    """Real end-to-end batch: activate the hotplate + wait for it to reach
+    temperature, upload + preflight-confirm + play the real OT2 protocol,
+    poll its run for TIMER_START markers, and for each sample's anneal timer
+    as it fires, spawn a PickupWorkflow child to transfer + characterize
+    that well. Ported/adapted from the real Mara repo's FilmAnnealWorkflow
+    -- same polling shape and heater-first ordering (the reference
+    implementation only sets the setpoint and starts heating, fire-and-
+    forget, before moving on; this one also waits for the plate to actually
+    reach temperature first -- see hotplate/activities.py's activate_heater)
+    -- and notify_pickup_activity's print/beep stub replaced with a real
+    transfer+characterize child workflow, exactly as that stub's own
+    docstring anticipated.
 
     The deck-confirm gate is a workflow-level pause (wait_condition on
     approve_run), not a blocking terminal prompt: after the deck photo is
@@ -205,6 +223,10 @@ class MaraBatchWorkflow:
         # sample that has no query of its own before its child workflow
         # starts -- see the samples() query below.
         self._marker_fired_at: dict[str, str] = {}
+        # None if this batch's BatchRunInput.heater_celsius was None --
+        # heater activation is skipped entirely in that case (see run()).
+        self._heater_target: float | None = None
+        self._heater_result: HeaterResult | None = None
 
     @workflow.signal
     def approve_run(self, approved: bool) -> None:
@@ -212,6 +234,8 @@ class MaraBatchWorkflow:
 
     @workflow.query
     def status(self) -> dict:
+        if self._heater_target is not None and self._heater_result is None:
+            return {"stage": "heating", "heater_celsius": self._heater_target}
         if self._preflight is None:
             return {"stage": "uploading"}
         if self._approval is None:
@@ -238,6 +262,16 @@ class MaraBatchWorkflow:
     @workflow.run
     async def run(self, input: BatchRunInput) -> list[FilmState]:
         self._samples = input.samples
+
+        if input.heater_celsius is not None:
+            self._heater_target = input.heater_celsius
+            self._heater_result = await workflow.execute_activity(
+                "activate_heater",
+                input.heater_celsius,
+                task_queue=HEATER_QUEUE,
+                result_type=HeaterResult,
+                start_to_close_timeout=HEATER_ACTIVATE_TIMEOUT,
+            )
 
         self._preflight = await workflow.execute_activity(
             "upload_and_snap_preflight",
@@ -288,7 +322,7 @@ class MaraBatchWorkflow:
             well = well_by_sample[sample_id]
             handle = await workflow.start_child_workflow(
                 PickupWorkflow.run,
-                well,
+                args=[well, sample_id],
                 id=f"pickup-{well}-{workflow.info().workflow_id}",
                 task_queue=workflow.info().task_queue,
             )
@@ -338,9 +372,338 @@ class MaraBatchWorkflow:
 
 
 @workflow.defn
+class OT2ActivateWorkflow:
+    """Runs just the OT2 half of MaraBatchWorkflow: upload the given
+    protocol + CSV, wait for a human to approve the deck photo, play the
+    run, then poll until it reaches a terminal status -- tracking each
+    sample's TIMER_START marker along the way so a dashboard can show
+    per-sample drop status ("dropped" once the OT2 has synthesized/released
+    that film onto the plate). Unlike MaraBatchWorkflow, that's as far as
+    the tracking goes: no anneal countdown and no PickupWorkflow children --
+    for manually activating a protocol without committing to tracking the
+    whole pickup pipeline. Same deck-confirm gate and single-attempt retry
+    policy on the upload/play activities as MaraBatchWorkflow, for the same
+    reasons."""
+
+    def __init__(self) -> None:
+        self._preflight: PreflightHandle | None = None
+        self._approval: bool | None = None
+        self._run_status: str | None = None
+        self._samples: list[SampleRow] = []
+        # sample_id -> the TIMER_START marker's fired_at once seen -- same
+        # shape as MaraBatchWorkflow._marker_fired_at, just without the
+        # anneal-countdown/PickupWorkflow-spawning that dict also drives there.
+        self._marker_fired_at: dict[str, str] = {}
+
+    @workflow.signal
+    def approve_run(self, approved: bool) -> None:
+        self._approval = approved
+
+    @workflow.query
+    def status(self) -> dict:
+        if self._preflight is None:
+            return {"stage": "uploading"}
+        if self._approval is None:
+            return {"stage": "awaiting_approval", "image_path": self._preflight.image_path}
+        if self._run_status is None or self._run_status not in TERMINAL_RUN_STATUSES:
+            return {"stage": "running", "run_status": self._run_status}
+        return {"stage": "done", "run_status": self._run_status}
+
+    @workflow.query
+    def samples(self) -> list[dict]:
+        """Per-sample_id drop status: which well it's assigned to (see
+        MaraBatchWorkflow.samples for the film_id -> well mapping), whether
+        its TIMER_START marker has fired yet, and -- once it has -- when its
+        anneal window ends (fired_at + anneal_min) so a human knows when to
+        physically pick that film up. This workflow still doesn't spawn a
+        PickupWorkflow to act on that timing itself; pickup_at is exposed
+        for display only."""
+        return [
+            {
+                "sample_id": s.sample_id,
+                "well": all_wells()[s.film_id - 1],
+                "dropped": s.sample_id in self._marker_fired_at,
+                "fired_at": self._marker_fired_at.get(s.sample_id),
+                "pickup_at": (
+                    (parse_timestamp(fired_at) + timedelta(minutes=s.anneal_min)).isoformat()
+                    if (fired_at := self._marker_fired_at.get(s.sample_id)) is not None
+                    else None
+                ),
+            }
+            for s in self._samples
+        ]
+
+    @workflow.run
+    async def run(self, input: BatchRunInput) -> str:
+        self._samples = input.samples
+
+        self._preflight = await workflow.execute_activity(
+            "upload_and_snap_preflight",
+            input,
+            task_queue=OT2_QUEUE,
+            result_type=PreflightHandle,
+            start_to_close_timeout=timedelta(minutes=5),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+
+        await workflow.wait_condition(lambda: self._approval is not None)
+        if not self._approval:
+            raise ApplicationError("preflight not confirmed; aborting activation", non_retryable=True)
+
+        run_handle: RunHandle = await workflow.execute_activity(
+            "start_confirmed_run",
+            StartRunInput(
+                robot_url=input.robot_url,
+                protocol_id=self._preflight.protocol_id,
+                batch_csv_file_id=self._preflight.batch_csv_file_id,
+            ),
+            task_queue=OT2_QUEUE,
+            result_type=RunHandle,
+            start_to_close_timeout=timedelta(minutes=30),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+
+        cursor = 0
+
+        async def poll_markers() -> None:
+            nonlocal cursor
+            page: MarkerPage = await workflow.execute_activity(
+                "list_new_markers",
+                ListMarkersInput(robot_url=input.robot_url, run_id=run_handle.run_id, cursor=cursor),
+                task_queue=OT2_QUEUE,
+                result_type=MarkerPage,
+                start_to_close_timeout=timedelta(seconds=15),
+                retry_policy=RetryPolicy(maximum_attempts=10),
+            )
+            cursor = page.next_cursor
+            for marker in page.markers:
+                self._marker_fired_at.setdefault(marker.sample_id, marker.fired_at)
+
+        self._run_status = "unknown"
+        while self._run_status not in TERMINAL_RUN_STATUSES:
+            await poll_markers()
+            self._run_status = await workflow.execute_activity(
+                "get_run_status",
+                RunStatusInput(robot_url=input.robot_url, run_id=run_handle.run_id),
+                task_queue=OT2_QUEUE,
+                result_type=str,
+                start_to_close_timeout=timedelta(seconds=15),
+                retry_policy=RetryPolicy(maximum_attempts=10),
+            )
+            if self._run_status not in TERMINAL_RUN_STATUSES:
+                await asyncio.sleep(input.poll_interval_seconds)
+
+        # One last poll to catch any marker whose command resolved between
+        # the second-to-last check and the run going terminal.
+        await poll_markers()
+        return self._run_status
+
+
+@workflow.defn
+class HeaterActivateWorkflow:
+    """One-shot manual IKA hotplate activation, triggered directly from the
+    dashboard: sets the setpoint, starts heating, and waits until the plate
+    reaches that temperature (see hotplate/activities.py's activate_heater).
+    Independent of any batch run -- e.g. for preheating the plate before
+    starting one, or general standalone heater control/testing."""
+
+    @workflow.run
+    async def run(self, celsius: float) -> HeaterResult:
+        return await workflow.execute_activity(
+            "activate_heater",
+            celsius,
+            task_queue=HEATER_QUEUE,
+            result_type=HeaterResult,
+            start_to_close_timeout=HEATER_ACTIVATE_TIMEOUT,
+        )
+
+
+@workflow.defn
+class TransferFilmWorkflow:
+    """One-shot manual Dobot transfer of a single well, triggered directly
+    from the dashboard -- not part of FilmWorkflow/PickupWorkflow's
+    synthesize-then-transfer-then-characterize sequence."""
+
+    @workflow.run
+    async def run(self, well: str) -> StageResult:
+        return await workflow.execute_activity(
+            "transfer_film",
+            well,
+            task_queue=DOBOT_QUEUE,
+            result_type=StageResult,
+            start_to_close_timeout=ACTIVITY_TIMEOUT,
+        )
+
+
+@workflow.defn
+class CharacterizeFilmWorkflow:
+    """One-shot manual Tsuru/Ocean HDX PL characterization of a single well.
+    sample_id is optional and purely for naming the saved spectrum file
+    ("{well}-{sample_id}.csv"/".txt" instead of just "{well}.csv"/".txt") --
+    see CameraCaptureWorkflow's own docstring for the same pattern."""
+
+    @workflow.run
+    async def run(self, well: str, sample_id: str | None = None) -> StageResult:
+        return await workflow.execute_activity(
+            "characterize_film",
+            args=[well, sample_id],
+            task_queue=TSURU_QUEUE,
+            result_type=StageResult,
+            start_to_close_timeout=ACTIVITY_TIMEOUT,
+        )
+
+
+@workflow.defn
+class CharacterizeFilmsWorkflow:
+    """One-shot manual Tsuru/Ocean HDX PL characterization of several wells
+    in one continuous sweep, e.g. A1 then A2 -- triggered from the
+    dashboard's multi-select well picker. Single characterize_films
+    activity call (not a loop of characterize_film's per-well calls): home
+    once, move directly well-to-well with no home in between (confirmed
+    physically safe on this rig for direct well-to-well moves -- see
+    characterize_films's own docstring), then home once at the end.
+    Timeout scales with well count since it's all one activity call now."""
+
+    @workflow.run
+    async def run(self, wells: list[str], sample_id: str | None = None) -> list[StageResult]:
+        return await workflow.execute_activity(
+            "characterize_films",
+            args=[wells, sample_id],
+            task_queue=TSURU_QUEUE,
+            result_type=list[StageResult],
+            start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells), 1),
+        )
+
+
+@workflow.defn
+class CharacterizeFilmGridWorkflow:
+    """One-shot manual 9-point 3x3 PL grid scan of one or more wells --
+    what the dashboard's "Characterize PL" button actually drives now
+    (switched from the single-point characterize_films sweep). Each well
+    gets its own independent characterize_film_grid activity call (full
+    home -> 9-point scan -> home), looped rather than chained well-to-well
+    like CharacterizeFilmsWorkflow's single-point sweep -- direct
+    well-to-well has only been confirmed safe for regular single-point
+    characterize, not specifically verified after a full grid scan.
+    Timeout is generous per well (9 points, not 1)."""
+
+    @workflow.run
+    async def run(self, wells: list[str], sample_id: str | None = None) -> list[StageResult]:
+        results: list[StageResult] = []
+        for well in wells:
+            well_results = await workflow.execute_activity(
+                "characterize_film_grid",
+                args=[well, sample_id],
+                task_queue=TSURU_QUEUE,
+                result_type=list[StageResult],
+                start_to_close_timeout=ACTIVITY_TIMEOUT * 3,
+            )
+            results.extend(well_results)
+        return results
+
+
+@workflow.defn
+class CaptureBackgroundWorkflow:
+    """One-shot manual Ocean HDX background/dark-spectrum capture, triggered
+    directly from the dashboard once a human has physically capped the
+    probe -- replaces what used to be a blocking terminal input() prompt in
+    TsuruActivities.connect(). Must succeed at least once before any live
+    characterize_film/characterize_film_grid call (both refuse otherwise)."""
+
+    @workflow.run
+    async def run(self) -> str:
+        return await workflow.execute_activity(
+            "capture_background",
+            task_queue=TSURU_QUEUE,
+            result_type=str,
+            start_to_close_timeout=ACTIVITY_TIMEOUT,
+        )
+
+
+@workflow.defn
+class ZeroGantryWorkflow:
+    """One-shot manual gantry zero, triggered directly from the dashboard
+    once a human has physically pushed the gantry by hand to its true
+    hard-stop corner (probe fully left, plate fully away from the motor --
+    see TsuruCharacterize.zero()'s own docstring). Every new serial
+    connection resets the Arduino (and with it, its stepper position
+    counters), so this must be redone once per worker session --
+    camera_capture/camera_captures/park_for_transfer/park_gantry all refuse
+    to run live until this has succeeded at least once this session
+    (characterize_film/characterize_films/characterize_film_grid don't
+    guard on it -- see TsuruActivities._require_zeroed's docstring)."""
+
+    @workflow.run
+    async def run(self) -> str:
+        return await workflow.execute_activity(
+            "zero_gantry",
+            task_queue=TSURU_QUEUE,
+            result_type=str,
+            start_to_close_timeout=ACTIVITY_TIMEOUT,
+        )
+
+
+@workflow.defn
+class ParkGantryWorkflow:
+    """One-shot manual gantry park, triggered directly from the dashboard --
+    moves the gantry clear via the same two-step sequence
+    park_for_transfer uses (home waypoint, then true (0, 0) park), without
+    an actual Dobot transfer attached. Requires zero_gantry to have
+    succeeded this session first, same as park_for_transfer."""
+
+    @workflow.run
+    async def run(self) -> str:
+        return await workflow.execute_activity(
+            "park_gantry",
+            task_queue=TSURU_QUEUE,
+            result_type=str,
+            start_to_close_timeout=ACTIVITY_TIMEOUT,
+        )
+
+
+@workflow.defn
+class CameraCaptureWorkflow:
+    """One-shot manual Tsuru camera photo of a single well. sample_id is
+    optional and purely for naming the saved file ("{well}-{sample_id}.jpg"
+    instead of just "{well}.jpg") -- see camera_capture's own docstring."""
+
+    @workflow.run
+    async def run(self, well: str, sample_id: str | None = None) -> StageResult:
+        return await workflow.execute_activity(
+            "camera_capture",
+            args=[well, sample_id],
+            task_queue=TSURU_QUEUE,
+            result_type=StageResult,
+            start_to_close_timeout=ACTIVITY_TIMEOUT,
+        )
+
+
+@workflow.defn
+class CameraCaptureMultiWorkflow:
+    """One-shot manual USB webcam photo of several wells in one continuous
+    sweep, e.g. A1 then A2 -- triggered from the dashboard's multi-select
+    well picker. Single camera_captures activity call (not a loop of
+    camera_capture's per-well calls): home once, move directly well-to-well
+    with no home in between (confirmed physically safe on this rig under
+    camera positioning too, same as characterize_films's PL confirmation),
+    then home once at the end. Timeout scales with well count since it's
+    all one activity call now."""
+
+    @workflow.run
+    async def run(self, wells: list[str], sample_id: str | None = None) -> list[StageResult]:
+        return await workflow.execute_activity(
+            "camera_captures",
+            args=[wells, sample_id],
+            task_queue=TSURU_QUEUE,
+            result_type=list[StageResult],
+            start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells), 1),
+        )
+
+
+@workflow.defn
 class SmokeTestWorkflow:
     """End-to-end real-hardware smoke test, wired straight to
-    _robots/tests/: plays mara_ot2_test.py (a no-labware OT2 protocol that
+    robot_protocols/tests/: plays mara_ot2_test.py (a no-labware OT2 protocol that
     just homes and emits one TIMER_START marker per sample row -- see that
     file's docstring) through the same upload/approve/play gate
     MaraBatchWorkflow uses, then runs the Dobot's dobot_test.py
