@@ -26,10 +26,22 @@ class FilmStatus(str, Enum):
     # AWAITING_CHARACTERIZATION_TRANSFER are the two states that don't exist
     # in the single-hotplate pipelines.
     ANNEALING_EXTERNAL = "annealing_external"
+    # TwoStepFilmWorkflow only: set for POST_ANNEAL_COOLDOWN (workflows.py)
+    # right after the film's moved back to the internal hotplate, before it
+    # waits for a human to move it to the characterization plate -- gives it
+    # time to cool off the external heater before anyone touches it.
+    COOLING = "cooling"
     AWAITING_CHARACTERIZATION_TRANSFER = "awaiting_characterization_transfer"
+    # PickupWorkflow only: set once the Dobot's transferred the film onto the
+    # characterization plate, while it waits for a human to click
+    # "Characterize" (mark_characterize_ready) confirming the film is
+    # actually prepared there -- grid PL characterization starts
+    # CHARACTERIZE_START_DELAY after that click, not immediately. See
+    # PickupWorkflow's own docstring.
+    AWAITING_CHARACTERIZE_CONFIRM = "awaiting_characterize_confirm"
     # Set once a well's PL read is done but before the batch-level camera
     # sweep (gated on the lights_on signal) has run for it -- see
-    # TwoStepSynthesisWorkflow.run().
+    # MaraBatchWorkflow.run()/TwoStepSynthesisWorkflow.run().
     AWAITING_CAMERA = "awaiting_camera"
 
 
@@ -98,6 +110,11 @@ class FilmTimings:
     characterization_transfer_at: str | None = None
     camera_start: str | None = None
     camera_end: str | None = None
+    # PickupWorkflow only: when a human clicked "Characterize"
+    # (mark_characterize_ready) confirming the film is prepared on the
+    # characterization plate -- grid PL characterization itself starts
+    # CHARACTERIZE_START_DELAY later, not at this timestamp.
+    characterize_confirmed_at: str | None = None
 
     def duration(self, start_key: str, end_key: str) -> float | None:
         start = getattr(self, start_key)
