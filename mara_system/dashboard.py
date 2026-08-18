@@ -47,6 +47,7 @@ from mara_system.workflows import (
     CameraCaptureMultiWorkflow,
     CaptureBackgroundWorkflow,
     CharacterizeFilmGridWorkflow,
+    ExternalHeaterActivateWorkflow,
     HeaterActivateWorkflow,
     MaraBatchWorkflow,
     OT2ActivateWorkflow,
@@ -65,12 +66,20 @@ ORCHESTRATION_QUEUE = "mara-orchestration"
 # TwoStepSynthesisWorkflow only: how long to wait after a film's
 # internal_transfer_end (moved off the external annealing heater back onto
 # the internal hotplate) before the dashboard's "Moved to char plate" button
-# appears. Every well's PL characterize_film call happens right after a
+# appears. Every well's PL characterize_film_grid call happens right after a
 # human clicks that button, so gating it on a fixed post-transfer delay
 # (rather than showing it the instant the transfer lands) keeps that delay
 # consistent well-to-well instead of depending on how quickly a human
 # happens to notice and click.
 CHARACTERIZE_READY_DELAY = timedelta(minutes=5)
+# MaraBatchWorkflow/PickupWorkflow only: unlike CHARACTERIZE_READY_DELAY
+# above, this doesn't gate when the "Characterize" button appears (it shows
+# as soon as transfer_film lands) -- it's how long PickupWorkflow itself
+# waits after a human clicks it (mark_characterize_ready) before grid PL
+# characterization actually starts, mirrored here just to compute the
+# "starts in ..." countdown shown after the click. Must match
+# workflows.py's CHARACTERIZE_START_DELAY.
+CHARACTERIZE_START_DELAY = timedelta(minutes=5)
 
 STAGE_COLORS = {
     "pending": "#9aa1b2",
@@ -84,6 +93,8 @@ STAGE_COLORS = {
     "annealing_external": "#c98a1e",
     "awaiting_characterization_transfer": "#7c5cbf",
     "awaiting_camera": "#3f6fae",
+    # MaraBatchWorkflow/PickupWorkflow only.
+    "awaiting_characterize_confirm": "#7c5cbf",
 }
 
 UPLOAD_DIR = Path(os.environ.get("MARA_UPLOAD_DIR", "uploads"))
@@ -91,6 +102,10 @@ UPLOAD_DIR = Path(os.environ.get("MARA_UPLOAD_DIR", "uploads"))
 # Defaults to UPLOAD_DIR itself (today's same-filesystem case).
 UPLOAD_DIR_FOR_WORKER = Path(os.environ.get("MARA_UPLOAD_DIR_FOR_WORKER", UPLOAD_DIR))
 DEFAULT_PROTOCOL_PATH = "mara_system/robot_protocols/protocols/"
+# TwoStepSynthesisWorkflow uploads and plays these as two separate OT2 runs
+# -- see its own docstring.
+DEFAULT_FORMULATE_PROTOCOL_PATH = "mara_system/robot_protocols/protocols/synthesis/mara_formulate.py"
+DEFAULT_DROP_CAST_PROTOCOL_PATH = "mara_system/robot_protocols/protocols/synthesis/mara_drop_cast.py"
 DEFAULT_ROBOT_URL = os.environ.get("ROBOT_URL", "http://192.168.1.102:31950")
 
 
@@ -161,8 +176,10 @@ def _fmt_clock(seconds: float) -> str:
 
 async def _sample_states(client: Client, run_id: str) -> list[dict]:
     """One entry per sample_id -- its well, current stage, anneal countdown
-    (while annealing), and PL peak data (once characterized). Base data
-    (well, anneal_min, whether/when its TIMER_START marker fired) comes from
+    (while annealing), characterize-start countdown (once the "Characterize"
+    button's been clicked -- see characterize_start_remaining_seconds below),
+    and PL peak data (once characterized). Base data (well, anneal_min,
+    whether/when its TIMER_START marker fired) comes from
     MaraBatchWorkflow.samples(); once a sample's timer has fired, its
     PickupWorkflow child (queried by well, same pattern batch_status.py
     already uses) fills in the transfer/characterize detail once that child
@@ -181,6 +198,7 @@ async def _sample_states(client: Client, run_id: str) -> list[dict]:
             "well": s["well"],
             "stage": "pending",
             "remaining_seconds": None,
+            "characterize_start_remaining_seconds": None,
             "peak_wavelength_nm": None,
             "peak_intensity": None,
         }
@@ -198,12 +216,17 @@ async def _sample_states(client: Client, run_id: str) -> list[dict]:
                 state["stage"] = film_state.get("status") or "annealing"
                 state["peak_wavelength_nm"] = film_state.get("peak_wavelength_nm")
                 state["peak_intensity"] = film_state.get("peak_intensity")
+                if state["stage"] == "awaiting_characterize_confirm":
+                    confirmed_at = (film_state.get("timings") or {}).get("characterize_confirmed_at")
+                    if confirmed_at is not None:
+                        starts_at = parse_timestamp(confirmed_at) + CHARACTERIZE_START_DELAY
+                        state["characterize_start_remaining_seconds"] = max(0.0, (starts_at - now).total_seconds())
 
         states.append(state)
     return states
 
 
-def _render_samples(states: list[dict]) -> str:
+def _render_samples(run_id: str, states: list[dict]) -> str:
     by_well = {s["well"]: s for s in states}
     cells = []
     for row in "ABCD":
@@ -215,22 +238,37 @@ def _render_samples(states: list[dict]) -> str:
                 continue
             color = STAGE_COLORS.get(s["stage"], "#999")
             glow = " active-glow" if s["stage"] in ("transferring", "characterizing") else ""
-            timer = (
-                f'<div class="well-timer">{_fmt_clock(s["remaining_seconds"])}</div>'
-                if s["stage"] == "annealing" and s["remaining_seconds"] is not None
-                else ""
-            )
+            if s["stage"] == "annealing" and s["remaining_seconds"] is not None:
+                timer = f'<div class="well-timer">{_fmt_clock(s["remaining_seconds"])}</div>'
+            elif s["stage"] == "awaiting_characterize_confirm" and s["characterize_start_remaining_seconds"] is not None:
+                timer = f'<div class="well-timer">starts in {_fmt_clock(s["characterize_start_remaining_seconds"])}</div>'
+            else:
+                timer = ""
             cells.append(f"""<div class="well{glow}" style="--stage-color:{color}">
 <div class="well-id">{well}</div>
 <div class="well-sample">{s["sample_id"]}</div>
 <div class="well-stage">{s["stage"]}</div>
 {timer}</div>""")
 
-    legend_stages = ["pending", "annealing", "transferring", "characterizing", "done", "failed"]
+    legend_stages = [
+        "pending", "annealing", "transferring", "awaiting_characterize_confirm",
+        "characterizing", "awaiting_camera", "done", "failed",
+    ]
     legend = "".join(
-        f'<span class="legend-item"><span class="legend-swatch" style="background:{STAGE_COLORS[stage]}"></span>{stage}</span>'
+        f'<span class="legend-item"><span class="legend-swatch" style="background:{STAGE_COLORS.get(stage, "#999")}"></span>{stage}</span>'
         for stage in legend_stages
     )
+
+    def _action_cell(s: dict) -> str:
+        if s["stage"] != "awaiting_characterize_confirm":
+            return "-"
+        remaining = s["characterize_start_remaining_seconds"]
+        if remaining is not None:
+            return f'<span class="stage">starts in {_fmt_clock(remaining)}</span>'
+        return (
+            f'<form method="post" action="/runs/{run_id}/{s["well"]}/mark-characterize">'
+            f'<button>Characterize</button></form>'
+        )
 
     table_rows = "".join(
         f"""<tr>
@@ -239,6 +277,7 @@ def _render_samples(states: list[dict]) -> str:
 <td>{_fmt_clock(s["remaining_seconds"]) if s["remaining_seconds"] is not None else "-"}</td>
 <td>{f"{s['peak_wavelength_nm']:.1f}" if s["peak_wavelength_nm"] is not None else "-"}</td>
 <td>{f"{s['peak_intensity']:.1f}" if s["peak_intensity"] is not None else "-"}</td>
+<td>{_action_cell(s)}</td>
 </tr>"""
         for s in sorted(states, key=lambda s: s["sample_id"])
     )
@@ -248,7 +287,7 @@ def _render_samples(states: list[dict]) -> str:
 <div class="plate">{"".join(cells)}</div>
 <div class="legend">{legend}</div>
 <table>
-<tr><th>Sample ID</th><th>Well</th><th>Stage</th><th>Anneal left</th><th>Peak (nm)</th><th>Peak (int)</th></tr>
+<tr><th>Sample ID</th><th>Well</th><th>Stage</th><th>Anneal left</th><th>Peak (nm)</th><th>Peak (int)</th><th>Action</th></tr>
 {table_rows}
 </table>
 """
@@ -410,14 +449,18 @@ column -- the run won't upload/play until it's actually reached that temperature
 {runs_table}
 
 <h1>Start a two-step synthesis run</h1>
-<p>Dropcasts the whole plate same as above, but anneals every film on a separate
-external heater instead of in place -- see workflows.py's TwoStepSynthesisWorkflow
+<p>Uploads and plays two separate OT2 runs -- mara_formulate.py to fill/mix the
+precursor plate, then mara_drop_cast.py to hot drop-cast off it -- each with
+its own deck-confirm photo, and anneals every film on a separate external
+heater instead of in place -- see workflows.py's TwoStepSynthesisWorkflow
 docstring. The external heater is the same physical "{{well}}_external" Dobot
 position transfer_film already uses.</p>
 <form method="post" action="/twostep/runs" enctype="multipart/form-data">
   <label>Batch CSV<input type="file" name="csv_file" accept=".csv" required></label>
-  <label>Protocol path (on the worker's machine)
-    <input type="text" name="protocol_path" value="{DEFAULT_PROTOCOL_PATH}" required></label>
+  <label>Formulate protocol path (on the worker's machine)
+    <input type="text" name="protocol_path" value="{DEFAULT_FORMULATE_PROTOCOL_PATH}" required></label>
+  <label>Drop-cast protocol path (on the worker's machine)
+    <input type="text" name="drop_cast_protocol_path" value="{DEFAULT_DROP_CAST_PROTOCOL_PATH}" required></label>
   <label>Robot URL
     <input type="text" name="robot_url" value="{DEFAULT_ROBOT_URL}" required></label>
   <button type="submit">Start run</button>
@@ -460,13 +503,23 @@ into the rig by hand. Requires zero gantry to have succeeded this worker session
 </form>
 
 <h2>Manual heater setup</h2>
-<p>Sets the IKA hotplate's setpoint, starts heating, and waits until it actually
-reaches that temperature -- independent of any batch run, e.g. for preheating
+<p>Sets the internal/deck IKA hotplate's setpoint, starts heating, and waits until it
+actually reaches that temperature -- independent of any batch run, e.g. for preheating
 the plate ahead of time.</p>
 <form method="post" action="/manual/heater">
   <label>Target temperature (C)
     <input type="number" name="celsius" step="0.1" min="0" placeholder="e.g. 150" required></label>
   <button type="submit">Activate heater</button>
+</form>
+
+<h2>Manual external heater setup</h2>
+<p>Same as above, but for the separate external annealing IKA hotplate
+TwoStepSynthesisWorkflow uses -- its own physical device on its own serial port,
+independent of any batch run, e.g. for preheating it ahead of time.</p>
+<form method="post" action="/manual/heater-external">
+  <label>Target temperature (C)
+    <input type="number" name="celsius" step="0.1" min="0" placeholder="e.g. 150" required></label>
+  <button type="submit">Activate external heater</button>
 </form>
 
 <h2>Ocean HDX calibration</h2>
@@ -574,15 +627,19 @@ async def run_status(run_id: str) -> HTMLResponse:
 <form method="post" action="/runs/{run_id}/approve" style="display:inline"><button>Approve</button></form>
 <form method="post" action="/runs/{run_id}/reject" style="display:inline"><button>Reject</button></form>
 """
+    elif stage == "awaiting_lights":
+        body += f"""
+<p>Every well's PL read is done. <strong>Turn the light on</strong>, then:</p>
+<form method="post" action="/runs/{run_id}/lights-on"><button>Confirm lights on</button></form>
+"""
     else:
         body += '<p><a href="/">&larr; back</a></p>'
 
     sample_states = await _sample_states(client, run_id)
     if sample_states:
-        body += _render_samples(sample_states)
+        body += _render_samples(run_id, sample_states)
 
-    still_in_progress = any(s["stage"] not in ("done", "failed") for s in sample_states)
-    if stage in ("running", "uploading") or (stage != "awaiting_approval" and still_in_progress):
+    if stage not in ("awaiting_approval", "awaiting_lights", "done"):
         body += '<script>setTimeout(() => location.reload(), 5000)</script>'
 
     return _page(body)
@@ -622,10 +679,42 @@ async def reject(run_id: str):
     return await _send_approval(run_id, False)
 
 
+@app.post("/runs/{run_id}/lights-on")
+async def lights_on(run_id: str):
+    """Only click this once the light is actually physically on -- see
+    MaraBatchWorkflow's confirm_lights_on signal docstring. Every well's
+    camera_capture activity runs right after this fires."""
+    client: Client = app.state.client
+    try:
+        await client.get_workflow_handle(run_id).signal("confirm_lights_on")
+    except Exception as exc:
+        return _page(f'<h1>{run_id}</h1><p>Could not send signal: {exc}</p>'
+                     f'<p><a href="/runs/{run_id}">&larr; back</a></p>')
+    return RedirectResponse(f"/runs/{run_id}", status_code=303)
+
+
+@app.post("/runs/{run_id}/{well}/mark-characterize")
+async def mark_characterize(run_id: str, well: str):
+    """Only click this once the film has actually been confirmed prepared
+    on the characterization plate -- see PickupWorkflow's
+    mark_characterize_ready signal docstring. Grid PL characterization
+    starts CHARACTERIZE_START_DELAY after this fires."""
+    if well not in all_wells():
+        return HTMLResponse("Unknown well.", status_code=400)
+    client: Client = app.state.client
+    try:
+        await client.get_workflow_handle(f"pickup-{well}-{run_id}").signal("mark_characterize_ready")
+    except Exception as exc:
+        return _page(f'<h1>{run_id}</h1><p>Could not send signal for {well}: {exc}</p>'
+                     f'<p><a href="/runs/{run_id}">&larr; back</a></p>')
+    return RedirectResponse(f"/runs/{run_id}", status_code=303)
+
+
 @app.post("/twostep/runs")
 async def create_twostep_run(
     csv_file: UploadFile,
     protocol_path: str = Form(...),
+    drop_cast_protocol_path: str = Form(...),
     robot_url: str = Form(...),
 ):
     run_id = f"mara-twostep-{uuid.uuid4().hex[:8]}"
@@ -645,6 +734,7 @@ async def create_twostep_run(
         samples_csv_path=str(UPLOAD_DIR_FOR_WORKER / filename),  # what the worker should open
         samples=samples,
         heater_celsius=heater_celsius,
+        drop_cast_protocol_path=drop_cast_protocol_path,
     )
 
     client: Client = app.state.client
@@ -947,6 +1037,34 @@ async def manual_heater(celsius: float = Form(...)) -> HTMLResponse:
 <p>Duration: {result.duration_seconds:.1f}s</p>
 """
     return _page(f'<h1>Activate heater</h1>{details}<p><a href="/">&larr; back</a></p>')
+
+
+@app.post("/manual/heater-external", response_class=HTMLResponse)
+async def manual_heater_external(celsius: float = Form(...)) -> HTMLResponse:
+    """Same as manual_heater above, but for the separate external annealing
+    IKA hotplate (its own serial connection -- see worker.py's
+    IKA_EXTERNAL_PORT) instead of the internal/deck one."""
+    run_id = f"manual-heater-external-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        result = await client.execute_workflow(
+            ExternalHeaterActivateWorkflow.run,
+            celsius,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Activate external heater</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    details = f"""
+<p>Target: {result.target_celsius:.1f} C</p>
+<p>Reached: {result.reached_celsius:.1f} C</p>
+<p>Started: {result.start_time}</p>
+<p>Finished: {result.end_time}</p>
+<p>Duration: {result.duration_seconds:.1f}s</p>
+"""
+    return _page(f'<h1>Activate external heater</h1>{details}<p><a href="/">&larr; back</a></p>')
 
 
 @app.post("/manual/characterize", response_class=HTMLResponse)

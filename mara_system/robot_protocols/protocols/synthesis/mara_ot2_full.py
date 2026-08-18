@@ -62,6 +62,18 @@ DROP_VOL     = 5  # how much to deposit on the substrate
 # Number of mix strokes applied to each column during Step 2 mixing.
 MIX_CYCLES = 20
 
+# How long (seconds) the pipette arm holds position over each freshly
+# dropped spot before moving on to the next one -- keeps the OT2 fully
+# clear so the Dobot can reach in and transfer that film to the external
+# anneal heater without a collision. The two-step workflow
+# (workflows.py's TwoStepSynthesisWorkflow) starts that transfer
+# TRANSFER_START_DELAY (50s) after this drop's TIMER_START marker (fired
+# right when the drop lands, see drop_cast_single); the transfer itself
+# takes ~30s (7s to pick up, ~11s to drop off at the external heater, the
+# rest is travel), so it lands well inside this 100s window with margin
+# on both ends.
+HOT_CAST_SECONDS = 100
+
 # Film-plate drop-cast grid, tuned via dropcast_position.py's position-check script.
 GRID_COLS = 4          # spots across (X) per row
 GRID_ROWS = 4          # spots deep (Y), within the film plate's own footprint
@@ -80,7 +92,7 @@ RUN_TRANSFER_PBI2 = False
 RUN_TRANSFER_MAI = False
 RUN_TRANSFER_BAAC = False       
 RUN_MIXING = False
-RUN_DROP_CASTING = False
+RUN_DROP_CASTING = True
 
 # Well plate starting column
 START_INDEX = 0  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
@@ -328,7 +340,7 @@ class Quasi2DProtocol:
         film_ids: list,
         tiprack,
         volume: float = 10,
-        hover_seconds: float = 3,
+        hot_cast_seconds: float = HOT_CAST_SECONDS,
         sample_ids: list = None,
         anneal_mins: list = None,
     ) -> None:
@@ -339,16 +351,21 @@ class Quasi2DProtocol:
         lands. A tip is only picked up when source_wells moves to a
         different well than the previous drop -- consecutive drops sharing
         the same source well reuse the same tip instead of picking a fresh
-        one each time. Hovers over each spot for hover_seconds after
-        dispensing so the drop has time to settle before the pipette moves on.
+        one each time. Holds position over each spot for hot_cast_seconds
+        right after dispensing -- both letting the drop settle and, for real
+        batch runs, keeping the pipette arm out of the Dobot's way for its
+        hot-cast transfer (see HOT_CAST_SECONDS).
 
         If sample_ids/anneal_mins are given (one entry per source well, same
-        order), right after each sample's drop is dispensed this:
+        order), immediately after each sample's drop is dispensed -- before
+        the hot_cast_seconds hold, so the marker's timestamp actually marks
+        the moment the drop landed, not when the hold ends -- this:
           1. starts a local background pickup timer (print-only; only visible
              when running via opentrons_execute with a terminal attached), and
           2. calls protocol.comment() with a TIMER_START marker, which IS
              visible remotely -- it shows up in this run's command list via
              the Opentrons HTTP API, which is how preruns/preflight_films.py
+             (and, for the two-step pipeline, TwoStepSynthesisWorkflow)
              computes each sample's pickup time from the instrument PC."""
         if len(film_ids) != len(source_wells):
             raise ValueError(f"film_ids must match source_wells length ({len(source_wells)}), got {len(film_ids)}")
@@ -376,11 +393,12 @@ class Quasi2DProtocol:
             self.pip20.aspirate(volume, well)
             self.pip20.move_to(location)
             self.pip20.dispense(volume)
-            protocol.delay(seconds=hover_seconds)
 
             if sample_ids is not None and anneal_mins is not None:
                 add_material(sample_ids[i], anneal_mins[i])
                 protocol.comment(f"TIMER_START sample={sample_ids[i]} anneal_min={anneal_mins[i]}")
+
+            protocol.delay(seconds=hot_cast_seconds)
 
         if current_well is not None:
             self.pip20.drop_tip()

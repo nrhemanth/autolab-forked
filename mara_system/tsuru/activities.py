@@ -518,15 +518,23 @@ class TsuruActivities:
         )
 
     @activity.defn(name="camera_captures")
-    async def camera_captures(self, wells: list[str], sample_id: str | None = None) -> list[StageResult]:
-        """Photographs several wells in one continuous sweep: home once,
-        then move directly well-to-well (no home in between -- confirmed
-        physically safe on this rig for direct well-to-well moves under
-        camera positioning, same as characterize_films's PL confirmation),
-        then home once at the end. sample_id, if given, is shared across
-        every well's saved file the same way camera_capture's is -- not
-        very meaningful across different wells/samples, but kept for
-        parity."""
+    async def camera_captures(
+        self, wells: list[str], sample_ids: list[str | None] | None = None
+    ) -> list[StageResult]:
+        """Photographs several wells in one continuous sweep: park, then
+        home, then move directly well-to-well (no home in between --
+        confirmed physically safe on this rig for direct well-to-well moves
+        under camera positioning, same as characterize_films's PL
+        confirmation), then home and park again once every well is done --
+        leaving the gantry fully clear at the end, the same safe state
+        park_for_transfer leaves it in before a Dobot transfer. sample_ids,
+        if given, is matched positionally to `wells` so each well's saved
+        file keeps its own real sample_id -- e.g. MaraBatchWorkflow/
+        TwoStepSynthesisWorkflow's batch-level camera sweep, which know each
+        well's actual sample_id from the run's CSV, unlike the dashboard's
+        ad hoc multi-well picker (CameraCaptureMultiWorkflow) which only
+        ever has one shared sample_id (or none) for the whole selection."""
+        ids = sample_ids if sample_ids is not None else [None] * len(wells)
         if not self.live or self._camera is None:
             return [await _simulate_stage(well, "Tsuru-camera", 1, 3, "photographed") for well in wells]
         self._require_zeroed()
@@ -534,8 +542,9 @@ class TsuruActivities:
         results: list[StageResult] = []
 
         def _do() -> None:
+            self._gantry.park()
             self._gantry.home()
-            for well in wells:
+            for well, sample_id in zip(wells, ids):
                 start = datetime.now(timezone.utc)
                 activity.logger.info(f"[Tsuru-camera] starting {well}")
                 self._gantry.move_to_well_camera(well)
@@ -557,6 +566,7 @@ class TsuruActivities:
                     image_path=str(image_path),
                 ))
             self._gantry.home()
+            self._gantry.park()
 
         # Shared with DobotActivities.transfer_film, same as camera_capture.
         async with self._arm_lock:

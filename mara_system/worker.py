@@ -19,7 +19,10 @@ set:
     TSURU_PLATE_TYPE=Thinfilm_20
     TSURU_INTEGRATION_US=500000   (Ocean HDX integration time, microseconds)
     MARA_RESULTS_DIR=results      (where PL spectra + summaries get written)
-    IKA_PORT=COM4                 (default shown; the IKA RCT 5 hotplate's serial port)
+    IKA_PORT=COM8                 (default shown; the internal/deck IKA RCT 5's serial port)
+    IKA_EXTERNAL_PORT=COM9        (default shown; the separate external annealing IKA RCT 5's
+                                   serial port, used by TwoStepSynthesisWorkflow only -- see
+                                   workflows.py's EXTERNAL_HEATER_QUEUE)
 
 Set MARA_SKIP_OCEAN_HDX=1 to drive the Tsuru gantry (and Dobot) for real
 while leaving the Ocean HDX spectrometer untouched entirely -- no connect(),
@@ -28,10 +31,11 @@ spectrometer isn't physically attached. characterize_film still moves the
 gantry to the well but returns a StageResult with no spectrum/peak data.
 
 Set MARA_SKIP_HEATER=1 to drive Dobot/Tsuru/camera for real while leaving
-the IKA hotplate untouched entirely -- no connect(), activate_heater runs
-simulated (same as MARA_LIVE_HARDWARE off) -- for testing everything else
-when the hotplate/its serial adapter isn't working or isn't physically
-attached. MaraBatchWorkflow still calls activate_heater as normal; it just
+both IKA hotplates (internal and external) untouched entirely -- no
+connect(), activate_heater runs simulated on both (same as MARA_LIVE_HARDWARE
+off) -- for testing everything else when the hotplates/their serial adapters
+aren't working or aren't physically attached. MaraBatchWorkflow/
+TwoStepSynthesisWorkflow still call activate_heater as normal; it just
 completes instantly against a fake setpoint instead of a real one.
 
 synthesize_film always runs as a simulation -- it's only used by the older
@@ -68,6 +72,7 @@ from mara_system.tsuru.activities import TsuruActivities
 from mara_system.ot2.activities import get_run_status, list_new_markers, start_confirmed_run, upload_and_snap_preflight
 from mara_system.workflows import (
     DOBOT_QUEUE,
+    EXTERNAL_HEATER_QUEUE,
     HEATER_QUEUE,
     OT2_QUEUE,
     TSURU_QUEUE,
@@ -77,6 +82,7 @@ from mara_system.workflows import (
     CharacterizeFilmGridWorkflow,
     CharacterizeFilmsWorkflow,
     CharacterizeFilmWorkflow,
+    ExternalHeaterActivateWorkflow,
     FilmWorkflow,
     HeaterActivateWorkflow,
     ManualFilmWorkflow,
@@ -120,7 +126,8 @@ SKIP_HEATER = os.environ.get("MARA_SKIP_HEATER", "0") == "1"
 CAMERA_LIVE = os.environ.get("MARA_CAMERA_LIVE", "0") == "1"
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
 CAMERA_ZOOM = float(os.environ["CAMERA_ZOOM"]) if "CAMERA_ZOOM" in os.environ else None
-IKA_PORT = os.environ.get("IKA_PORT", "COM4")
+IKA_PORT = os.environ.get("IKA_PORT", "COM8")
+IKA_EXTERNAL_PORT = os.environ.get("IKA_EXTERNAL_PORT", "COM9")
 
 
 async def main() -> None:
@@ -153,10 +160,16 @@ async def main() -> None:
     )
     dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE)
     heater_activities = HeaterActivities(port=IKA_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
+    # Second, physically separate IKA RCT 5 -- the external annealing heater
+    # TwoStepSynthesisWorkflow drives on EXTERNAL_HEATER_QUEUE. Same
+    # HeaterActivities class, its own serial connection/port, gated by the
+    # same live/skip flags as the internal one.
+    external_heater_activities = HeaterActivities(port=IKA_EXTERNAL_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
 
     dobot_activities.connect()
     tsuru_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
     heater_activities.connect()
+    external_heater_activities.connect()
     try:
         with ThreadPoolExecutor(max_workers=10) as ot2_pool:
             orchestration_worker = Worker(
@@ -185,6 +198,7 @@ async def main() -> None:
                     CameraCaptureMultiWorkflow,
                     CaptureBackgroundWorkflow,
                     HeaterActivateWorkflow,
+                    ExternalHeaterActivateWorkflow,
                     ZeroGantryWorkflow,
                     ParkGantryWorkflow,
                 ],
@@ -232,22 +246,36 @@ async def main() -> None:
             heater_worker = Worker(
                 client,
                 task_queue=HEATER_QUEUE,
-                activities=[heater_activities.activate_heater, heater_activities.deactivate_heater],
+                activities=[
+                    heater_activities.activate_heater,
+                    heater_activities.deactivate_heater,
+                ],
+                max_concurrent_activities=1,
+            )
+            external_heater_worker = Worker(
+                client,
+                task_queue=EXTERNAL_HEATER_QUEUE,
+                activities=[
+                    external_heater_activities.activate_heater,
+                    external_heater_activities.deactivate_heater,
+                ],
                 max_concurrent_activities=1,
             )
 
-            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru, Heater.")
+            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru, Heater (internal), Heater (external).")
             await asyncio.gather(
                 orchestration_worker.run(),
                 ot2_worker.run(),
                 dobot_worker.run(),
                 tsuru_worker.run(),
                 heater_worker.run(),
+                external_heater_worker.run(),
             )
     finally:
         dobot_activities.close()
         tsuru_activities.close()
         heater_activities.close()
+        external_heater_activities.close()
 
 
 if __name__ == "__main__":

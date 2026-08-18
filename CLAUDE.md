@@ -83,7 +83,10 @@ uv run python -m mara_system.manual_status <run_id>
 Real batch pipeline — worker (defaults to simulated `transfer_film`/
 `characterize_film`/`activate_heater`; set `MARA_LIVE_HARDWARE=1` plus
 `DOBOT_IP`, `TSURU_PORT`, `TSURU_PLATE_TYPE`, `TSURU_INTEGRATION_US`,
-`MARA_RESULTS_DIR`, `IKA_PORT` to drive real robots. `camera_capture` stays
+`MARA_RESULTS_DIR`, `IKA_PORT` (internal/deck hotplate) and, for
+`TwoStepSynthesisWorkflow` only, `IKA_EXTERNAL_PORT` (the separate external
+annealing hotplate — a second, physically distinct IKA RCT 5) to drive real
+robots. `camera_capture` stays
 simulated even under `MARA_LIVE_HARDWARE=1` unless you also set
 `MARA_CAMERA_LIVE=1`, plus optionally `CAMERA_INDEX`/`CAMERA_ZOOM` — there's
 no existing pipeline step that already needs the webcam live, so it's
@@ -186,6 +189,72 @@ it's `MaraBatchWorkflow`-only). Also reachable standalone via
 dashboard's "Activate heater" button, for preheating or testing
 independent of any batch run.
 
+**Two physical hotplates, two independent `HeaterActivities`/task queues
+(`hotplate/activities.py`, `worker.py`, `workflows.py`):** the internal/deck
+hotplate (`HEATER_QUEUE`, `IKA_PORT`) and, for `TwoStepSynthesisWorkflow`
+only, a second, physically separate external annealing hotplate
+(`EXTERNAL_HEATER_QUEUE`, `IKA_EXTERNAL_PORT`) — same `HeaterActivities`
+class and `activate_heater`/`deactivate_heater` activity names on both, just
+two `Worker`s each holding their own serial connection, matching the
+one-queue-per-physical-device pattern every other robot already uses.
+`TwoStepSynthesisWorkflow.run()` activates both concurrently
+(`asyncio.gather`) to the same `input.heater_celsius` setpoint before the
+first OT-2 upload — there's no separate CSV column for the external heater's
+own target, since both are assumed to anneal at the same temperature. Each
+gets turned off automatically at a different point, as soon as it's true
+that nothing further needs it hot for the batch: `HEATER_QUEUE` right after
+every sample has been drop-cast *and* transferred out to the external heater
+(the internal deck plate is empty at that point), `EXTERNAL_HEATER_QUEUE`
+the instant the *last* sample's own `transfer_from_external_heater` leg
+completes — not after that well's remaining cooldown/characterization, which
+could still take a while and has a human signal in the middle of it. Also
+reachable standalone via `ExternalHeaterActivateWorkflow` -- e.g. the
+dashboard's "Activate external heater" button — same rationale as
+`HeaterActivateWorkflow`. `MaraBatchWorkflow`/`PickupWorkflow` (annealing
+happens in place on the deck, no external heater involved) only ever touch
+`HEATER_QUEUE`.
+
+**`TwoStepSynthesisWorkflow` plays two separate OT-2 protocols in
+sequence, each behind its own deck-confirm gate:**
+`mara_formulate.py` (`robot_protocols/protocols/synthesis/`) fills and mixes
+the precursor `plate_96` — no film plate, no drop-casting — then
+`mara_drop_cast.py` reads that same physical `plate_96` (left in place
+between runs) and hot drop-casts the film plate, longest `anneal_min` first.
+Splitting them exists so the Dobot can start transferring films while the
+second run is still mid-plate — the CSV row schema (and therefore the CSV
+itself) is shared and parsed identically, independently, by both files, same
+self-contained-protocol-file philosophy as every other file under
+`robot_protocols/protocols/`. `BatchRunInput.protocol_path`/
+`preflight_image_path` are `mara_formulate.py`'s upload; the new
+`drop_cast_protocol_path`/`drop_cast_preflight_image_path` fields are
+`mara_drop_cast.py`'s — both fields are `None`/unused by every other
+workflow that reuses `BatchRunInput`. Each of the two runs gets its own
+`approve_run` signal (the second reuses the same signal name — `self._approval`
+is reset to `None`, along with `self._preflight`, right after the first run
+goes terminal, so the dashboard's generic `awaiting_approval` stage/photo/
+approve-reject buttons correctly re-fire for the second run's own photo
+without any dashboard-side changes).
+
+**Hot-cast timing (`mara_drop_cast.py`, `workflows.py`'s
+`TwoStepSynthesisWorkflow`):** the Dobot has to pick up each film while the
+drop is still wet, so it can't wait for the whole drop-cast run to finish.
+`mara_drop_cast.py`'s `drop_cast_single` fires each sample's `TIMER_START`
+marker immediately after dispensing (before its own `HOT_CAST_SECONDS`, 100s,
+hold — long enough that the OT-2 pipette arm stays fully clear of the Dobot's
+own ~30s transfer motion), and `TwoStepSynthesisWorkflow.run()` polls those
+markers the same way `MaraBatchWorkflow` does, scheduling each well's
+`transfer_to_external_heater` call `TRANSFER_START_DELAY` (50s) after its own
+marker — concurrently across wells, not serially after the whole run
+finishes. The original longest-anneal-first scheduling guarantee is
+preserved for free since it's baked into `mara_drop_cast.py`'s own drop
+order; `DOBOT_QUEUE`'s `max_concurrent_activities=1` still serializes the
+actual transfers regardless of how many `TRANSFER_START_DELAY` windows land
+at once. Each film then separately waits out its own anneal timer before
+`transfer_from_external_heater` moves it back to the internal hotplate to
+cool for `POST_ANNEAL_COOLDOWN` (5 min) — handled inside the
+`TwoStepFilmWorkflow` child now, not the parent, since the parent's job ends
+once the transfer *back* itself is scheduled and done.
+
 **Dobot/Tsuru arm collision avoidance (`dobot/activities.py`, `tsuru/activities.py`, `worker.py`):**
 carried over from the Kamome rig this replaced — the probe rests near the
 A1 side of the plate, so a Dobot transfer into `DANGER_WELLS` (`A1`, `A2`,
@@ -253,13 +322,31 @@ button click instead of an Enter keypress. `characterize_film`/
 until a background has been captured at least once (`self._wavelengths is
 None` is the guard).
 
-**`PickupWorkflow` waits `POST_TRANSFER_CHARACTERIZE_DELAY` (10 min, `workflows.py`)
-after `transfer_film` completes before starting `characterize_film`** — the
-real film needs to settle on the characterization plate first. This only
-applies to the real pipeline: `_transfer_and_characterize`'s
-`post_transfer_delay` parameter defaults to zero, and `FilmWorkflow` (the
-simulated demo path) doesn't pass it, so the demo stays fast (seconds) as a
-quick sanity check rather than a physical-timing simulation.
+**`PickupWorkflow` doesn't characterize immediately after `transfer_film`
+completes** — after the Dobot moves the film onto the characterization
+plate, it waits for a human to click "Characterize"
+(`mark_characterize_ready`, e.g. the dashboard's button) confirming the film
+is actually prepared there, then waits `CHARACTERIZE_START_DELAY` (5 min,
+`workflows.py`) after that click before running a real grid PL scan
+(`characterize_film_grid`, 9-point 3x3 — collapsed to one representative
+result via `_summarize_characterize_grid`, which picks the point with the
+strongest signal rather than assuming the center point). This only applies
+to the real pipeline: `FilmWorkflow` (the simulated demo path) still uses
+`_transfer_and_characterize`'s original immediate single-point
+`characterize_film` call with no human-in-the-loop confirm step, so the demo
+stays fast (seconds) as a quick sanity check rather than a physical-timing
+simulation. `PickupWorkflow` itself stops at `FilmStatus.AWAITING_CAMERA`
+once its PL read is done, not `DONE` — once every well's PL read is done,
+`MaraBatchWorkflow` calls `park_gantry` then `zero_gantry` (real hardware
+moves, run back-to-back with no human check in between — this specific
+`zero_gantry` call trusts that `park_gantry`'s landing spot *is* the true
+hard-stop corner, unlike the dashboard's standalone `ZeroGantryWorkflow`,
+which is only ever triggered after a human has actually pushed the gantry
+there by hand), then waits for a human to signal `confirm_lights_on` before
+running the real `camera_captures` sweep activity once for the whole batch
+(same gate/shape and `park_gantry`+`zero_gantry` step as
+`TwoStepSynthesisWorkflow`'s own camera sweep, see below), before marking
+each film `DONE`.
 
 **`ManualFilmWorkflow` has no activities at all** — it's advanced purely by
 signals (`mark_synthesized`, `mark_pl_characterized`,

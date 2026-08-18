@@ -354,3 +354,13 @@ uv run python -m mara_system.two_step_starter mara_system/robot_protocols/protoc
 uv run python -m mara_system.two_step_status <run_id>
 
 ```
+
+## datalab beholder
+
+Will watch the results directory and upload to datalab. Can be restarted with:
+
+```
+.\datalab-beholder-windows-amd64.exe start
+```
+
+provided the exe is in this directory. It will read `config.yaml`.

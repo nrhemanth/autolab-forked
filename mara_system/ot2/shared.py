@@ -36,6 +36,16 @@ class BatchRunInput:
     # (OT2ActivateWorkflow/SmokeTestWorkflow both reuse BatchRunInput but
     # don't set this -- heater activation is MaraBatchWorkflow-only).
     heater_celsius: float | None = None
+    # TwoStepSynthesisWorkflow only: the two-step pipeline uploads and plays
+    # two separate OT2 protocols in sequence -- mara_formulate.py (via the
+    # protocol_path/preflight_image_path fields above) first, then
+    # mara_drop_cast.py (via these two) -- each with its own deck-confirm
+    # photo and approve_run gate, since the deck physically changes between
+    # them (fresh tips, film plate loaded). Both read the same
+    # samples_csv_path. None for every other workflow that reuses
+    # BatchRunInput, which only ever plays one protocol.
+    drop_cast_protocol_path: str | None = None
+    drop_cast_preflight_image_path: str = "preflight_drop_cast.jpg"
 
 
 @dataclass

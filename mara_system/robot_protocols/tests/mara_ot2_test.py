@@ -5,23 +5,23 @@ labware; just homes the gantry, then mocks a drop-cast pass over the
 uploaded batch_csv using mara_ot2.py's real batch CSV schema (sample_id,
 film_num, film_well, well, anneal_time, temperature, PbI2_vol, MAI_vol,
 BAAc_vol, PbI2_ratio, MAI_ratio, BAAc_ratio -- see
-mara_ot2_full.py::_load_sample_data_from_csv/FALLBACK_BATCH_CSV) -- the same
+mara_drop_cast.py::_load_sample_data_from_csv/FALLBACK_BATCH_CSV) -- the same
 real CSV batch_starter.py/two_step_starter.py already read to build each
 SampleRow, not the older minimal sample_id/temperature/anneal_min-only
 schema this fixture used to accept.
 
-Processes samples longest anneal_time first (same order mara_ot2_full.py's
+Processes samples longest anneal_time first (same order mara_drop_cast.py's
 real RUN_DROP_CASTING branch and TwoStepSynthesisWorkflow's external-heater
 transfer loop use, see workflows.py). For each sample: a "drop-casting"
 comment naming both its sample_id and its film_well (the actual plate
 position that will need picking up), a DROP_CAST_DELAY_SECONDS wait
-standing in for the real per-drop dwell (hover_seconds in
-mara_ot2_full.py::Quasi2DProtocol.drop_cast_single -- no pipette actually
-moves or drops anything), a TIMER_START marker (consumed by
-MaraBatchWorkflow's anneal-timer polling so a real PickupWorkflow child
-fires shortly after upload instead of waiting through a full mara_ot2.py
-run -- harmless but unused by TwoStepSynthesisWorkflow, which only waits on
-the run's overall status, not per-sample markers), and a "pickup due"
+standing in for the real per-drop dwell (hot_cast_seconds in
+mara_drop_cast.py::Quasi2DProtocol.drop_cast_single -- no pipette actually
+moves or drops anything), a TIMER_START marker (consumed by both
+MaraBatchWorkflow's and TwoStepSynthesisWorkflow's own marker-polling loops
+so a real PickupWorkflow child, or TwoStepSynthesisWorkflow's
+transfer_to_external_heater scheduling, fires shortly after upload instead
+of waiting through a full real drop-cast run), and a "pickup due"
 comment plus a running "N/total films drop-cast" status comment -- so the
 run's command list shows, live, which film is being "drop-cast" and which
 one needs picking up next once its own anneal_time elapses.
@@ -35,10 +35,10 @@ from opentrons.protocol_api import RuntimeParameterRequiredError, ParameterConte
 requirements = {"robotType": "OT-2", "apiLevel": "2.20"}
 
 # Stand-in for the per-drop hover/dwell time in the real protocol (see
-# hover_seconds in mara_ot2_full.py::drop_cast_single) -- no drop is actually cast.
+# hot_cast_seconds in mara_drop_cast.py::drop_cast_single) -- no drop is actually cast.
 DROP_CAST_DELAY_SECONDS = 1
 
-# Same real batch CSV schema as mara_ot2_full.py's FALLBACK_BATCH_CSV -- only
+# Same real batch CSV schema as mara_drop_cast.py's FALLBACK_BATCH_CSV -- only
 # used during parameter-less protocol analysis (e.g. right after upload,
 # before a CSV is selected), never during an actual run.
 FALLBACK_BATCH_CSV = """sample_id,film_num,film_well,well,anneal_time,temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
@@ -86,7 +86,7 @@ def run(protocol):
     rows = _load_sample_rows(batch_csv_text)
     protocol.comment(f"Loaded {len(rows)} samples from CSV")
 
-    # Longest anneal_time first -- mirrors mara_ot2_full.py's real drop-cast
+    # Longest anneal_time first -- mirrors mara_drop_cast.py's real drop-cast
     # order and TwoStepSynthesisWorkflow's external-heater transfer order
     # (see that workflow's docstring), even though nothing physical is cast
     # here.
