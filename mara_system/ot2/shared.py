@@ -60,6 +60,15 @@ class StartRunInput:
     robot_url: str
     protocol_id: str
     batch_csv_file_id: str
+    # mara_drop_cast.py only: which film (1-16, row-major A1..D4) this
+    # particular run should drop-cast -- see that protocol's own
+    # target_film_id runtime parameter. TwoStepSynthesisWorkflow uploads
+    # mara_drop_cast.py once (one protocol_id/batch_csv_file_id, one
+    # deck-confirm gate) but creates+plays a separate run per film, each
+    # with a different target_film_id here -- the OT-2 only allows one
+    # active run at a time, so these plays are inherently sequential. None
+    # for every other protocol, which doesn't declare this parameter at all.
+    run_time_parameters: dict[str, object] | None = None
 
 
 @dataclass

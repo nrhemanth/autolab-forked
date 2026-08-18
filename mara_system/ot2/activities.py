@@ -70,14 +70,21 @@ def upload_and_snap_preflight(input: BatchRunInput) -> PreflightHandle:
 
 @activity.defn(name="start_confirmed_run")
 def start_confirmed_run(input: StartRunInput) -> RunHandle:
-    """Create + play the run for an already-uploaded, human-approved
-    protocol, pointing its batch_csv runtime parameter at the CSV uploaded
-    in upload_and_snap_preflight. Don't let Temporal auto-retry this --
-    retrying "play" after an ambiguous failure risks double-playing a run.
+    """Create + play a run for an already-uploaded, human-approved protocol,
+    pointing its batch_csv runtime parameter at the CSV uploaded in
+    upload_and_snap_preflight, plus any value parameters (e.g.
+    mara_drop_cast.py's target_film_id -- see StartRunInput.run_time_parameters)
+    the caller passes. Safe to call more than once against the same
+    protocol_id/batch_csv_file_id with different run_time_parameters --
+    TwoStepSynthesisWorkflow does exactly that, once per film, since the
+    OT-2 only allows one active run at a time. Don't let Temporal auto-retry
+    this -- retrying "play" after an ambiguous failure risks double-playing
+    a run.
     """
     with MaraClient(input.robot_url) as Mara:
         run = Mara.create_run(
             input.protocol_id,
+            run_time_parameters=input.run_time_parameters,
             run_time_parameter_files={BATCH_CSV_PARAMETER_NAME: input.batch_csv_file_id},
         )
         Mara.run_action(run.id, "play")

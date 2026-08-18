@@ -575,17 +575,22 @@ class TwoStepFilmWorkflow:
     itself. This child only owns what's left after that: cooling, the
     human-in-the-loop characterization-plate move, and PL characterization.
 
-    Waits POST_ANNEAL_COOLDOWN so the film isn't handled hot right off the
-    internal hotplate, then waits for a human to signal
-    mark_moved_to_characterization once they've moved it onto the
-    characterization plate by hand (that leg isn't automated yet), then runs
-    a real grid PL characterize_film_grid scan (9-point 3x3, collapsed to one
-    representative StageResult via _summarize_characterize_grid -- same as
-    PickupWorkflow). Stops there at FilmStatus.AWAITING_CAMERA -- the
-    batch-level camera sweep (gated on a human turning the light on, once
-    every well's PL read is done) is TwoStepSynthesisWorkflow's job, not this
-    workflow's, since it happens once for the whole batch rather than per
-    well.
+    Prompts a human immediately (FilmStatus.AWAITING_CHARACTERIZATION_TRANSFER)
+    to move it onto the characterization plate by hand (that leg isn't
+    automated yet) -- not delayed behind any cooldown, since walking over and
+    physically moving it takes real time on its own. Once they signal
+    mark_moved_to_characterization, still waits out whatever's left of
+    POST_ANNEAL_COOLDOWN (5 min) counted from when the film actually left the
+    external heater (internal_transfer.end_time), in case they responded
+    faster than that -- so PL characterization always starts at least
+    POST_ANNEAL_COOLDOWN after the anneal ended, never right off the human
+    signal alone. Then runs a real grid PL characterize_film_grid scan
+    (9-point 3x3, collapsed to one representative StageResult via
+    _summarize_characterize_grid -- same as PickupWorkflow). Stops there at
+    FilmStatus.AWAITING_CAMERA -- the batch-level camera sweep (gated on a
+    human turning the light on, once every well's PL read is done) is
+    TwoStepSynthesisWorkflow's job, not this workflow's, since it happens
+    once for the whole batch rather than per well.
     """
 
     def __init__(self) -> None:
@@ -622,12 +627,19 @@ class TwoStepFilmWorkflow:
         state.timings.internal_transfer_start = internal_transfer.start_time
         state.timings.internal_transfer_end = internal_transfer.end_time
 
-        state.status = FilmStatus.COOLING
-        await asyncio.sleep(POST_ANNEAL_COOLDOWN.total_seconds())
-
         state.status = FilmStatus.AWAITING_CHARACTERIZATION_TRANSFER
         await workflow.wait_condition(lambda: self._moved_to_characterization)
         state.timings.characterization_transfer_at = workflow.now().isoformat()
+
+        # Guarantee at least POST_ANNEAL_COOLDOWN since the film actually
+        # left the external heater, even though the human's own response
+        # time above often already covers most or all of it -- only wait
+        # out whatever's left, if any.
+        cooldown_deadline = parse_timestamp(internal_transfer.end_time) + POST_ANNEAL_COOLDOWN
+        remaining = (cooldown_deadline - workflow.now()).total_seconds()
+        if remaining > 0:
+            state.status = FilmStatus.COOLING
+            await asyncio.sleep(remaining)
 
         state.status = FilmStatus.CHARACTERIZING
         grid: list[StageResult] = await workflow.execute_activity(
@@ -662,32 +674,28 @@ class TwoStepSynthesisWorkflow:
       1. mara_formulate.py (input.protocol_path) -- fills + mixes plate_96
          with precursor. No film plate, no drop-casting.
       2. mara_drop_cast.py (input.drop_cast_protocol_path) -- reads that
-         same plate_96 (left in place from step 1) and hot drop-casts the
-         whole film plate, longest anneal_min first.
+         same plate_96 (left in place from step 1) and hot drop-casts one
+         film per run, longest anneal_min first.
 
-    The Dobot has to reach in and pick up each film hot -- while the drop is
-    still wet -- so transferring can't wait for the whole drop-cast run to
-    finish. Instead this workflow polls for each sample's TIMER_START marker
-    the same way MaraBatchWorkflow does (mara_drop_cast.py fires one right
-    as it dispenses each drop -- see drop_cast_single), and schedules that
-    well's transfer_to_external_heater call TRANSFER_START_DELAY after its
-    own marker (starting that film's anneal timer), concurrently with every
-    other well's. Drop-casting and transferring-out happen interleaved
-    rather than as two separate serial phases; the longest-anneal-first
-    ordering guarantee is preserved because it's baked into the drop order
-    itself (see mara_drop_cast.py's run()); DOBOT_QUEUE's own
-    max_concurrent_activities=1 still serializes the actual transfers one at
-    a time regardless of how many TRANSFER_START_DELAY windows land at once.
-    mara_drop_cast.py's own HOT_CAST_SECONDS then holds the OT2 pipette arm
-    still around each drop for long enough that the Dobot's transfer never
-    has to compete with it for space -- see that constant's docstring for
-    the full timing breakdown.
+    mara_drop_cast.py is uploaded once (one deck-confirm gate for the whole
+    plate), but each film gets its own create+play of that same uploaded
+    protocol -- its target_film_id runtime parameter picks which one --
+    rather than one continuous run looping through every well itself, since
+    the Dobot has to reach in and pick up each film hot, while the drop is
+    still wet. The OT-2 only allows one active run at a time, so these plays
+    are strictly sequential: this workflow waits for each film's own run to
+    go fully terminal (including its own HOT_CAST_SECONDS hold and
+    drop_tip -- see drop_cast_single) before creating the next film's run.
+    Within each film's run, though, this workflow polls for its single
+    TIMER_START marker (fired the instant that drop lands) and schedules its
+    transfer_to_external_heater call TRANSFER_START_DELAY later as a
+    background task -- concurrent with the *next* film's OT-2 run, since
+    Dobot is a separate device/queue -- starting that film's anneal timer
+    without blocking the drop-cast loop on it.
 
-    Once every sample has been transferred out to the external heater (the
-    drop-cast run itself has gone terminal AND every marker's own
-    TRANSFER_START_DELAY + transfer_to_external_heater has completed), the
-    internal/deck hotplate (HEATER_QUEUE) is turned off -- nothing is left
-    on it. Each sample then separately waits out its own anneal timer,
+    Once every film has been drop-cast and transferred out to the external
+    heater, the internal/deck hotplate (HEATER_QUEUE) is turned off -- nothing
+    is left on it. Each sample then separately waits out its own anneal timer,
     confirms transfer_from_external_heater, and -- the instant every sample
     has been transferred back off the external heater -- that heater
     (EXTERNAL_HEATER_QUEUE, its own physical IKA RCT 5, see worker.py's
@@ -735,9 +743,10 @@ class TwoStepSynthesisWorkflow:
         # "awaiting_approval" branches serve the drop-cast run's own gate
         # too.
         self._formulate_done = False
-        # True once the drop-cast run (step 2) has gone terminal AND every
-        # sample has been transferred out to the external heater -- the
-        # point at which the internal hotplate gets turned off.
+        # True once every film's own drop-cast run (step 2, one run per
+        # film) has gone terminal AND every sample has been transferred out
+        # to the external heater -- the point at which the internal
+        # hotplate gets turned off.
         self._drop_cast_done = False
         self._run_status: str | None = None
         # sample_id -> its TIMER_START marker's fired_at once seen -- same
@@ -938,37 +947,32 @@ class TwoStepSynthesisWorkflow:
         if not self._approval:
             raise ApplicationError("drop-cast preflight not confirmed; aborting run", non_retryable=True)
 
-        run_handle: RunHandle = await workflow.execute_activity(
-            "start_confirmed_run",
-            StartRunInput(
-                robot_url=input.robot_url,
-                protocol_id=self._preflight.protocol_id,
-                batch_csv_file_id=self._preflight.batch_csv_file_id,
-            ),
-            task_queue=OT2_QUEUE,
-            result_type=RunHandle,
-            start_to_close_timeout=timedelta(minutes=30),
-            retry_policy=RetryPolicy(maximum_attempts=1),
-        )
-
-        # TIMER_START markers fire as mara_drop_cast.py dispenses each drop
-        # (see that file's drop_cast_single) -- same marker-polling shape as
-        # MaraBatchWorkflow.run(), except the delayed action here is the
-        # Dobot's transfer_to_external_heater call (TRANSFER_START_DELAY
-        # after the drop, starting that sample's own anneal timer), not an
-        # anneal-timer completion. This has to run concurrently with the OT2
-        # drop-cast, not after it finishes -- see the class docstring for
-        # why -- so this loop keeps polling until both the run has gone
-        # terminal AND every sample's transfer-out has been scheduled.
+        # mara_drop_cast.py only ever drop-casts ONE film per run (its own
+        # target_film_id runtime parameter -- see that file's own
+        # add_parameters/run()) -- there's no single continuous run looping
+        # through the whole plate anymore. The OT-2 only allows one active
+        # run at a time, so this can't be a concurrent per-film loop the way
+        # the Dobot's own transfer scheduling below is: each film's
+        # start_confirmed_run has to wait for the *previous* film's run to
+        # go fully terminal (including its own HOT_CAST_SECONDS hold and
+        # drop_tip) before it can even be created. Longest anneal_min first,
+        # same ordering guarantee the old single-run design got for free
+        # from mara_drop_cast.py's own internal sort -- enforced here
+        # instead now that each film is its own separate run.
+        samples_by_anneal = sorted(input.samples, key=lambda s: s.anneal_min, reverse=True)
         well_by_sample = {s.sample_id: all_wells()[s.film_id - 1] for s in input.samples}
-        anneal_by_sample = {s.sample_id: s.anneal_min for s in input.samples}
-        seen: set[str] = set()
         cast_pending: list[asyncio.Task] = []
         results: dict[str, FilmState] = {}
 
         async def cast_and_transfer_out(
             sample_id: str, fired_at: str, well: str, anneal_min: float
         ) -> tuple[str, str, float, StageResult]:
+            # Runs as a background task, concurrently with the OT-2 loop
+            # below moving on to the next film -- Dobot is a separate
+            # device/queue, and each film's own OT-2 run already blocks for
+            # the full HOT_CAST_SECONDS after dispensing (see
+            # mara_drop_cast.py's drop_cast_single), so by the time the next
+            # film's run is even created this one's transfer is long done.
             fire_at = parse_timestamp(fired_at) + TRANSFER_START_DELAY
             delay = (fire_at - workflow.now()).total_seconds()
             if delay > 0:
@@ -986,6 +990,66 @@ class TwoStepSynthesisWorkflow:
             )
             self._ext_transferred[well] = ext_transfer
             return sample_id, well, anneal_min, ext_transfer
+
+        for sample in samples_by_anneal:
+            well = well_by_sample[sample.sample_id]
+            run_handle: RunHandle = await workflow.execute_activity(
+                "start_confirmed_run",
+                StartRunInput(
+                    robot_url=input.robot_url,
+                    protocol_id=self._preflight.protocol_id,
+                    batch_csv_file_id=self._preflight.batch_csv_file_id,
+                    run_time_parameters={"target_film_id": sample.film_id},
+                ),
+                task_queue=OT2_QUEUE,
+                result_type=RunHandle,
+                start_to_close_timeout=timedelta(minutes=30),
+                retry_policy=RetryPolicy(maximum_attempts=1),
+            )
+
+            # Poll this film's own run (a fresh command list/cursor, since
+            # it's a new run_id) for its single TIMER_START marker -- fired
+            # the instant drop_cast_single dispenses (see that method's own
+            # docstring) -- and keep polling status until the run itself
+            # goes terminal, since the OT-2 can't accept the next film's
+            # run until this one is.
+            marker_fired_at: str | None = None
+            cursor = 0
+            run_terminal = False
+            while marker_fired_at is None or not run_terminal:
+                if marker_fired_at is None:
+                    page: MarkerPage = await workflow.execute_activity(
+                        "list_new_markers",
+                        ListMarkersInput(robot_url=input.robot_url, run_id=run_handle.run_id, cursor=cursor),
+                        task_queue=OT2_QUEUE,
+                        result_type=MarkerPage,
+                        start_to_close_timeout=timedelta(seconds=15),
+                        retry_policy=RetryPolicy(maximum_attempts=10),
+                    )
+                    cursor = page.next_cursor
+                    for marker in page.markers:
+                        if marker.sample_id == sample.sample_id:
+                            marker_fired_at = marker.fired_at
+                            self._marker_fired_at[sample.sample_id] = marker.fired_at
+                            cast_pending.append(
+                                asyncio.create_task(
+                                    cast_and_transfer_out(sample.sample_id, marker.fired_at, well, sample.anneal_min)
+                                )
+                            )
+                            break
+
+                self._run_status = await workflow.execute_activity(
+                    "get_run_status",
+                    RunStatusInput(robot_url=input.robot_url, run_id=run_handle.run_id),
+                    task_queue=OT2_QUEUE,
+                    result_type=str,
+                    start_to_close_timeout=timedelta(seconds=15),
+                    retry_policy=RetryPolicy(maximum_attempts=10),
+                )
+                run_terminal = self._run_status in TERMINAL_RUN_STATUSES
+
+                if marker_fired_at is None or not run_terminal:
+                    await asyncio.sleep(input.poll_interval_seconds)
 
         async def anneal_and_finish(sample_id: str, well: str, anneal_min: float, ext_transfer: StageResult) -> None:
             anneal_start = parse_timestamp(ext_transfer.end_time)
@@ -1012,7 +1076,7 @@ class TwoStepSynthesisWorkflow:
             if (
                 self._external_heater_result is not None
                 and not self._ext_heater_off
-                and len(self._int_transferred) == len(anneal_by_sample)
+                and len(self._int_transferred) == len(input.samples)
             ):
                 # The last sample just came off the external heater -- for
                 # safety, turn it off the instant that's true rather than
@@ -1032,48 +1096,6 @@ class TwoStepSynthesisWorkflow:
                 task_queue=workflow.info().task_queue,
             )
             results[well] = await handle
-
-        self._run_status = "unknown"
-        cursor = 0
-        run_terminal = False
-        while not run_terminal or len(seen) < len(anneal_by_sample):
-            page: MarkerPage = await workflow.execute_activity(
-                "list_new_markers",
-                ListMarkersInput(robot_url=input.robot_url, run_id=run_handle.run_id, cursor=cursor),
-                task_queue=OT2_QUEUE,
-                result_type=MarkerPage,
-                start_to_close_timeout=timedelta(seconds=15),
-                retry_policy=RetryPolicy(maximum_attempts=10),
-            )
-            cursor = page.next_cursor
-            for marker in page.markers:
-                if marker.sample_id in seen:
-                    continue
-                if marker.sample_id not in anneal_by_sample:
-                    workflow.logger.warning(f"TIMER_START for unknown sample {marker.sample_id!r}, skipping")
-                    seen.add(marker.sample_id)
-                    continue
-                seen.add(marker.sample_id)
-                self._marker_fired_at[marker.sample_id] = marker.fired_at
-                well = well_by_sample[marker.sample_id]
-                cast_pending.append(
-                    asyncio.create_task(
-                        cast_and_transfer_out(marker.sample_id, marker.fired_at, well, anneal_by_sample[marker.sample_id])
-                    )
-                )
-
-            if not run_terminal:
-                self._run_status = await workflow.execute_activity(
-                    "get_run_status",
-                    RunStatusInput(robot_url=input.robot_url, run_id=run_handle.run_id),
-                    task_queue=OT2_QUEUE,
-                    result_type=str,
-                    start_to_close_timeout=timedelta(seconds=15),
-                    retry_policy=RetryPolicy(maximum_attempts=10),
-                )
-                run_terminal = self._run_status in TERMINAL_RUN_STATUSES
-
-            await asyncio.sleep(input.poll_interval_seconds)
 
         cast_results = list(await asyncio.gather(*cast_pending)) if cast_pending else []
         self._drop_cast_done = True
