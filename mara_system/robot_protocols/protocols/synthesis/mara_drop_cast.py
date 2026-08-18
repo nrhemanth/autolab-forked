@@ -105,7 +105,14 @@ def add_parameters(parameters: protocol_api.ParameterContext) -> None:
     in the Opentrons App/touchscreen at run setup (or via
     two_step_starter.py/MaraClient.upload_data_file + create_run's
     run_time_parameter_files, see mara_system/ot2/activities.py). Requires
-    apiLevel >= 2.20 (this file declares 2.27)."""
+    apiLevel >= 2.20 (this file declares 2.27).
+
+    Also registers target_film_id -- this run only ever drop-casts ONE
+    film-plate position (1-16, row-major A1..D4, same numbering
+    set_film_plate_16 uses), not the whole plate; see run()'s own comment.
+    The two-step workflow re-uploads and re-plays this same protocol once
+    per film, passing a different target_film_id each time via
+    run_time_parameter_values (see ot2/activities.py)."""
     parameters.add_csv_file(
         variable_name="batch_csv",
         display_name="Batch CSV",
@@ -115,6 +122,14 @@ def add_parameters(parameters: protocol_api.ParameterContext) -> None:
         # PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio) is 115
         # characters, so this is a shortened human-readable summary instead.
         description="CSV with sample_id, well, anneal_time, temperature, and precursor volumes/ratios per film.",
+    )
+    parameters.add_int(
+        variable_name="target_film_id",
+        display_name="Target film ID",
+        description="Which film-plate position (1-16, row-major A1..D4) to drop-cast this run.",
+        default=1,
+        minimum=1,
+        maximum=16,
     )
 
 
@@ -435,10 +450,25 @@ def run(protocol):
         raise ValueError(msg)
     protocol.comment(f"Loaded {len(samples)} samples from CSV")
 
+    # This run only drop-casts ONE film -- target_film_id picks which one
+    # (see add_parameters). The full CSV is still loaded/validated above
+    # (and wells_in_order/dest_wells still computed for the whole batch
+    # below) because the *source* precursor well a film draws from, and
+    # that well's position in plate_96, both depend on every other sample's
+    # well assignment too -- not just this one film's own row.
+    try:
+        target = next(s for s in samples if s.film_id == protocol.params.target_film_id)
+    except StopIteration:
+        raise ValueError(
+            f"No sample with film_num={protocol.params.target_film_id} in the batch CSV "
+            f"(valid film_num values: {sorted(s.film_id for s in samples)})"
+        )
+    protocol.comment(f"Targeting film {protocol.params.target_film_id} (sample {target.sample_id})")
+
     # Group samples by source well ("A1", "A2", ...) -- each unique well was
     # already filled with precursor and mixed once by mara_formulate.py's own
-    # run; drop-cast draws repeatedly from that same physical well for every
-    # sample assigned to it.
+    # run; drop-cast draws repeatedly from that same physical well across
+    # separate runs, one per film.
     wells_in_order = group_samples_by_well(samples)
     is_valid, msg = validate_wells_fit_column(len(wells_in_order), start_index=START_INDEX)
     if not is_valid:
@@ -446,23 +476,21 @@ def run(protocol):
 
     n_wells = len(wells_in_order)
     dest_wells = film._get_wells(plate_96, START_INDEX)[:n_wells]
+    well_to_dest = dict(zip(wells_in_order, dest_wells))
 
     protocol.comment("=== Starting Hot Drop-Cast Protocol ===")
     if RUN_DROP_CASTING:
-        # Process longest anneal_min first (so the slowest-annealing films go
-        # down soonest), but each sample still lands in its own film_ID spot
-        # on the plate regardless of processing order. Each sample draws from
-        # its group's physical dest well, e.g. every sample with well="A4"
-        # draws from the same mixed precursor well.
-        samples_by_anneal = sorted(samples, key=lambda s: s.anneal_min, reverse=True)
-        well_to_dest = dict(zip(wells_in_order, dest_wells))
-        source_wells = [well_to_dest[s.well] for s in samples_by_anneal]
-        film_ids = [s.film_id for s in samples_by_anneal]
-        sample_ids = [s.sample_id for s in samples_by_anneal]
-        anneal_mins = [s.anneal_min for s in samples_by_anneal]
-        film.drop_cast_single(protocol, source_wells, film_wells, film_ids, tiprack_20, volume=DROP_VOL,
-                               sample_ids=sample_ids, anneal_mins=anneal_mins)
-        protocol.comment("Drop casting completed!")
+        film.drop_cast_single(
+            protocol,
+            [well_to_dest[target.well]],
+            film_wells,
+            [target.film_id],
+            tiprack_20,
+            volume=DROP_VOL,
+            sample_ids=[target.sample_id],
+            anneal_mins=[target.anneal_min],
+        )
+        protocol.comment(f"Drop casting film {target.film_id} completed!")
     else:
         protocol.comment("Skipped drop casting")
 

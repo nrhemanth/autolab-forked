@@ -220,40 +220,67 @@ sequence, each behind its own deck-confirm gate:**
 the precursor `plate_96` — no film plate, no drop-casting — then
 `mara_drop_cast.py` reads that same physical `plate_96` (left in place
 between runs) and hot drop-casts the film plate, longest `anneal_min` first.
-Splitting them exists so the Dobot can start transferring films while the
-second run is still mid-plate — the CSV row schema (and therefore the CSV
+Splitting them exists so the Dobot can start transferring films while
+drop-casting is still mid-plate — the CSV row schema (and therefore the CSV
 itself) is shared and parsed identically, independently, by both files, same
 self-contained-protocol-file philosophy as every other file under
 `robot_protocols/protocols/`. `BatchRunInput.protocol_path`/
 `preflight_image_path` are `mara_formulate.py`'s upload; the new
 `drop_cast_protocol_path`/`drop_cast_preflight_image_path` fields are
 `mara_drop_cast.py`'s — both fields are `None`/unused by every other
-workflow that reuses `BatchRunInput`. Each of the two runs gets its own
+workflow that reuses `BatchRunInput`. Each of the two protocols gets its own
 `approve_run` signal (the second reuses the same signal name — `self._approval`
 is reset to `None`, along with `self._preflight`, right after the first run
 goes terminal, so the dashboard's generic `awaiting_approval` stage/photo/
-approve-reject buttons correctly re-fire for the second run's own photo
-without any dashboard-side changes).
+approve-reject buttons correctly re-fire for the second protocol's own photo
+without any dashboard-side changes) — one gate total for `mara_drop_cast.py`
+covering the whole plate, not one per film (see below).
+
+**`mara_drop_cast.py` drop-casts exactly one film per OT-2 run, not the
+whole plate in one continuous run:** its `target_film_id` runtime parameter
+(1-16, row-major `A1`..`D4`, same numbering `set_film_plate_16` uses) picks
+which; the full batch CSV is still loaded/validated every run (a film's
+source precursor well, and that well's position in `plate_96`, both depend
+on every other sample's own well assignment), but only the targeted film
+actually gets drop-cast. `TwoStepSynthesisWorkflow.run()` uploads
+`mara_drop_cast.py` once (one `protocol_id`/`batch_csv_file_id`, one
+deck-confirm gate for the whole plate), then loops `start_confirmed_run`
+once per film, longest `anneal_min` first (enforced by the loop's own sort
+now, not baked into a single run's internal drop order the way it used to
+be) — passing a different `target_film_id` via
+`StartRunInput.run_time_parameters` each time. This loop is strictly
+sequential, not concurrent: the OT-2 only allows one active run at a time
+(`RunAlreadyActive`, `ot2/runtime.py::get_current_run`), so each film's
+`start_confirmed_run` call waits for the *previous* film's run to go fully
+terminal — including its own `HOT_CAST_SECONDS` hold and `drop_tip` — before
+it can even be created.
 
 **Hot-cast timing (`mara_drop_cast.py`, `workflows.py`'s
 `TwoStepSynthesisWorkflow`):** the Dobot has to pick up each film while the
-drop is still wet, so it can't wait for the whole drop-cast run to finish.
-`mara_drop_cast.py`'s `drop_cast_single` fires each sample's `TIMER_START`
-marker immediately after dispensing (before its own `HOT_CAST_SECONDS`, 100s,
-hold — long enough that the OT-2 pipette arm stays fully clear of the Dobot's
-own ~30s transfer motion), and `TwoStepSynthesisWorkflow.run()` polls those
-markers the same way `MaraBatchWorkflow` does, scheduling each well's
-`transfer_to_external_heater` call `TRANSFER_START_DELAY` (50s) after its own
-marker — concurrently across wells, not serially after the whole run
-finishes. The original longest-anneal-first scheduling guarantee is
-preserved for free since it's baked into `mara_drop_cast.py`'s own drop
-order; `DOBOT_QUEUE`'s `max_concurrent_activities=1` still serializes the
-actual transfers regardless of how many `TRANSFER_START_DELAY` windows land
-at once. Each film then separately waits out its own anneal timer before
-`transfer_from_external_heater` moves it back to the internal hotplate to
-cool for `POST_ANNEAL_COOLDOWN` (5 min) — handled inside the
-`TwoStepFilmWorkflow` child now, not the parent, since the parent's job ends
-once the transfer *back* itself is scheduled and done.
+drop is still wet, so transferring can't wait for that film's own OT-2 run
+to finish, let alone the rest of the plate. `mara_drop_cast.py`'s
+`drop_cast_single` fires the sample's `TIMER_START` marker immediately after
+dispensing (before its own `HOT_CAST_SECONDS`, 100s, hold — long enough that
+the OT-2 pipette arm stays fully clear of the Dobot's own ~30s transfer
+motion), and within each film's per-film loop iteration
+`TwoStepSynthesisWorkflow.run()` polls that run's own marker (a fresh
+command list/cursor, since it's a new `run_id` each time), then schedules
+`transfer_to_external_heater` `TRANSFER_START_DELAY` (50s) after it as a
+background `asyncio.Task` — concurrent with the *next* film's OT-2 run being
+created and played, since Dobot is a separate device/queue, not something
+the drop-cast loop blocks on. `DOBOT_QUEUE`'s `max_concurrent_activities=1`
+still serializes the actual transfers regardless of how many
+`TRANSFER_START_DELAY` windows land at once (in practice they rarely
+overlap, since each film's own OT-2 run already outlasts one Dobot transfer
+on its own). Each film then separately waits out its own anneal timer
+before `transfer_from_external_heater` moves it back to the internal
+hotplate — handled inside the `TwoStepSynthesisWorkflow` parent now, not the
+child, so the parent alone can tell once every film is off the external
+heater and turn that heater off automatically. The `TwoStepFilmWorkflow`
+child that takes over from there prompts a human to move the film to the
+characterization plate immediately (not delayed behind any wait), then
+still enforces `POST_ANNEAL_COOLDOWN` (5 min) counted from when the film
+actually left the external heater, whichever finishes later.
 
 **Dobot/Tsuru arm collision avoidance (`dobot/activities.py`, `tsuru/activities.py`, `worker.py`):**
 carried over from the Kamome rig this replaced — the probe rests near the
