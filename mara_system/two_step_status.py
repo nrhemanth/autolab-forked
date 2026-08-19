@@ -61,7 +61,7 @@ async def main() -> None:
 
     print(
         f"{'Well':<6}{'Status':<32}{'ExtXfer(s)':>11}{'Anneal(s)':>11}"
-        f"{'IntXfer(s)':>11}{'Char(s)':>9}{'Camera(s)':>10}{'Peak(nm)':>10}{'Peak(int)':>11}"
+        f"{'CharXfer(s)':>12}{'Char(s)':>9}{'Camera(s)':>10}{'Peak(nm)':>10}{'Peak(int)':>11}"
     )
     for well in all_wells():
         if final_by_well is not None and well in final_by_well:
@@ -82,7 +82,7 @@ async def main() -> None:
             f"{state['status']:<32}"
             f"{_fmt(_duration(timings, 'ext_heater_transfer_start', 'ext_heater_transfer_end')):>11}"
             f"{_fmt(_duration(timings, 'anneal_start', 'anneal_end')):>11}"
-            f"{_fmt(_duration(timings, 'internal_transfer_start', 'internal_transfer_end')):>11}"
+            f"{_fmt(_duration(timings, 'characterization_transfer_start', 'characterization_transfer_end')):>12}"
             f"{_fmt(_duration(timings, 'characterize_start', 'characterize_end')):>9}"
             f"{_fmt(_duration(timings, 'camera_start', 'camera_end')):>10}"
             f"{_fmt(peak_wavelength):>10}"

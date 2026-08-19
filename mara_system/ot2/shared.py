@@ -8,6 +8,7 @@ workflow history. Shapes mirror the real Mara repo's mara.temporal.shared.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from mara_system.models import StageResult
 
@@ -35,6 +36,10 @@ class BatchRunInput:
     # ot2/timers.py::heater_setpoint. None skips heater activation entirely
     # (OT2ActivateWorkflow/SmokeTestWorkflow both reuse BatchRunInput but
     # don't set this -- heater activation is MaraBatchWorkflow-only).
+    # For TwoStepSynthesisWorkflow specifically, this is the internal/deck
+    # hotplate's setpoint (the CSV's hotcast_temperature column, via
+    # ot2/timers.py::hotcast_heater_setpoint) -- see external_heater_celsius
+    # below for the separate external one.
     heater_celsius: float | None = None
     # TwoStepSynthesisWorkflow only: the two-step pipeline uploads and plays
     # two separate OT2 protocols in sequence -- mara_formulate.py (via the
@@ -46,6 +51,14 @@ class BatchRunInput:
     # BatchRunInput, which only ever plays one protocol.
     drop_cast_protocol_path: str | None = None
     drop_cast_preflight_image_path: str = "preflight_drop_cast.jpg"
+    # TwoStepSynthesisWorkflow only: the external anneal hotplate's own
+    # setpoint (the CSV's anneal_temperature column, via
+    # ot2/timers.py::anneal_heater_setpoint) -- independent from
+    # heater_celsius above, since the two-step pipeline drives two physically
+    # separate IKA RCT 5s at two different temperatures. None for every
+    # other workflow that reuses BatchRunInput, which only ever has one
+    # hotplate.
+    external_heater_celsius: float | None = None
 
 
 @dataclass
@@ -68,7 +81,7 @@ class StartRunInput:
     # with a different target_film_id here -- the OT-2 only allows one
     # active run at a time, so these plays are inherently sequential. None
     # for every other protocol, which doesn't declare this parameter at all.
-    run_time_parameters: dict[str, object] | None = None
+    run_time_parameters: dict[str, Any] | None = None
 
 
 @dataclass

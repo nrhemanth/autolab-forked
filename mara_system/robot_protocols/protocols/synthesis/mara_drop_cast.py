@@ -2,9 +2,6 @@ import csv
 from typing import List, Dict, Any, Tuple
 from dataclasses import dataclass
 from io import StringIO
-from datetime import datetime, timedelta
-import time
-import threading
 
 from opentrons.protocol_api import RuntimeParameterRequiredError
 from opentrons import protocol_api
@@ -19,17 +16,15 @@ from opentrons.types import Point
 # Drop-casting volumes (µL)
 DROP_VOL = 5  # how much to deposit on the substrate
 
-# How long (seconds) the pipette arm holds position over each freshly
-# dropped spot before moving on to the next one -- keeps the OT2 fully
-# clear so the Dobot can reach in and transfer that film to the external
-# anneal heater without a collision. The two-step workflow
-# (workflows.py's TwoStepSynthesisWorkflow) starts that transfer
-# TRANSFER_START_DELAY (50s) after this drop's TIMER_START marker (fired
-# right when the drop lands, see drop_cast_single); the transfer itself
-# takes ~30s (7s to pick up, ~11s to drop off at the external heater, the
-# rest is travel), so it lands well inside this 100s window with margin
-# on both ends.
-HOT_CAST_SECONDS = 100
+# How long (seconds) the pipette arm holds position over the freshly
+# dropped spot before moving on -- keeps the OT2 fully clear so the Dobot
+# can reach in and transfer that film to the external anneal heater
+# without a collision. The two-step workflow (workflows.py's
+# TwoStepSynthesisWorkflow) waits for this run to go fully terminal
+# (including this hold and the subsequent drop_tip), then waits
+# TRANSFER_START_DELAY before transferring -- the hold itself just needs
+# to outlast the drop settling, not the whole transfer.
+HOT_CAST_SECONDS = 1
 
 # Film-plate drop-cast grid, tuned via dropcast_position.py's position-check script.
 GRID_COLS = 4          # spots across (X) per row
@@ -45,55 +40,33 @@ DROPCAST_Z_OFFSET = 1.8 # mm added to the heater-top Z (80 mm, set in set_film_p
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
 # from, so these booleans are the only way to skip a step there.
-RUN_DROP_CASTING = False
+RUN_DROP_CASTING = True
 
 # Well plate starting column -- must match mara_formulate.py's own
 # START_INDEX, since this file reads precursor out of the same plate_96
 # column that run mixed.
-START_INDEX = 0  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
+START_INDEX = 2  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
 
 # Sample batch data (sample_id, film_num, film_well, well, anneal_time,
-# temperature, PbI2_vol, MAI_vol, BAAc_vol, PbI2_ratio, MAI_ratio, BAAc_ratio)
-# comes from a CSV runtime parameter (see add_parameters below) instead of a
-# pasted-in string -- pick a CSV in the Opentrons App/touchscreen at run
-# setup, or point two_step_starter.py at one (it uploads it automatically).
-# This is the same CSV mara_formulate.py's own run reads -- see
-# workflows.py's TwoStepSynthesisWorkflow docstring for the full sequence.
+# anneal_temperature, hotcast_temperature, PbI2_vol, MAI_vol, BAAc_vol,
+# PbI2_ratio, MAI_ratio, BAAc_ratio) comes from a CSV runtime parameter (see
+# add_parameters below) instead of a pasted-in string -- pick a CSV in the
+# Opentrons App/touchscreen at run setup, or point two_step_starter.py at
+# one (it uploads it automatically). anneal_temperature/hotcast_temperature
+# are two independent setpoints -- the external anneal hotplate's target and
+# the internal/deck hotplate's target, respectively (see
+# ot2/timers.py::anneal_heater_setpoint/hotcast_heater_setpoint, read by
+# TwoStepSynthesisWorkflow before either OT2 upload -- this file's own run()
+# doesn't set either itself). This is the same CSV mara_formulate.py's own
+# run reads -- see workflows.py's TwoStepSynthesisWorkflow docstring for the
+# full sequence.
 # FALLBACK_BATCH_CSV is only ever read during parameter-less protocol
 # analysis (e.g. right after upload, before a CSV is selected) -- see run()
 # and the CSVParameter docs' RuntimeParameterRequiredError pattern. It is
 # never used for an actual run.
-FALLBACK_BATCH_CSV = """sample_id,film_num,film_well,well,anneal_time,temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
-FALLBACK,1,A1,A9,5,150,60.0,120.0,120.0,1.0,2.0,2.0
+FALLBACK_BATCH_CSV = """sample_id,film_num,film_well,well,anneal_time,anneal_temperature,hotcast_temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
+FALLBACK,1,A1,A9,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
 """
-
-
-# ---------------------------------------------------------------------------
-# Pickup timer -- inlined here (rather than imported from mara.utils) so this
-# protocol file has no dependency on the rest of the repo being installed.
-# Only tracks wall-clock time in this local Python process, so it's only
-# meaningful when running via opentrons_execute with a terminal attached --
-# not when uploaded through the Opentrons App.
-# ---------------------------------------------------------------------------
-active_timers = {}
-
-class TimerThread(threading.Thread):
-    def __init__(self, material_id, duration_min):
-        super().__init__()
-        self.material_id = material_id
-        self.duration = timedelta(minutes=duration_min)
-        self.start_time = datetime.now()
-        self.end_time = self.start_time + self.duration
-
-    def run(self):
-        time.sleep(self.duration.total_seconds())
-        print(f"[{datetime.now().strftime('%H:%M:%S')}] Material {self.material_id} is done!")
-
-def add_material(material_id, duration_min):
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Timer started for {material_id} ({duration_min} min)")
-    thread = TimerThread(material_id, duration_min)
-    active_timers[material_id] = thread
-    thread.start()
 
 
 # Opentrons API version requirements
@@ -118,10 +91,11 @@ def add_parameters(parameters: protocol_api.ParameterContext) -> None:
         display_name="Batch CSV",
         # Opentrons rejects any CSV parameter description over 100
         # characters (ParameterNameError) -- the full column list
-        # (sample_id,film_num,film_well,well,anneal_time,temperature,
-        # PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio) is 115
-        # characters, so this is a shortened human-readable summary instead.
-        description="CSV with sample_id, well, anneal_time, temperature, and precursor volumes/ratios per film.",
+        # (sample_id,film_num,film_well,well,anneal_time,anneal_temperature,
+        # hotcast_temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,
+        # BAAc_ratio) is well over 100 characters, so this is a shortened
+        # human-readable summary instead.
+        description="CSV with sample_id, well, anneal_time, anneal/hotcast temperature, and precursor volumes/ratios.",
     )
     parameters.add_int(
         variable_name="target_film_id",
@@ -131,26 +105,37 @@ def add_parameters(parameters: protocol_api.ParameterContext) -> None:
         minimum=1,
         maximum=16,
     )
+    parameters.add_int(
+        variable_name="tip_index",
+        display_name="Tip index",
+        description="Which tiprack_20 tip (1-96) this run picks up, in column-major order: A1,B1,...,H1,A2,...,H2,...",
+        default=1,
+        minimum=1,
+        maximum=96,
+    )
 
 
 def _load_sample_data_from_csv(csv_text: str) -> List[Dict[str, Any]]:
     """Parse the batch CSV (ID, film_num, film_well, well, anneal_time,
-    temperature, PbI2_vol, MAI_vol, BAAc_vol, ...) into SampleParameters'
-    shape. film_well (e.g. "A1") is just film_num's human-readable equivalent
-    under set_film_plate_16's row-major numbering -- film_num is what's
-    actually used as the film_wells lookup key, film_well is ignored.
-    vol_PbI2/vol_BAAc/vol_MAI aren't used by this file's own run() (they only
-    matter to mara_formulate.py's own copy of this same parser), but are
-    parsed and validated here too since both files read the identical CSV
-    independently -- see the module docstring's no-shared-dependency
-    rationale."""
+    anneal_temperature, hotcast_temperature, PbI2_vol, MAI_vol, BAAc_vol,
+    ...) into SampleParameters' shape. film_well (e.g. "A1") is just
+    film_num's human-readable equivalent under set_film_plate_16's row-major
+    numbering -- film_num is what's actually used as the film_wells lookup
+    key, film_well is ignored. vol_PbI2/vol_BAAc/vol_MAI/anneal_temperature/
+    hotcast_temperature aren't used by this file's own run() (the two
+    temperatures only matter to TwoStepSynthesisWorkflow's own heater
+    activation, and the volumes to mara_formulate.py's own copy of this same
+    parser), but are parsed and validated here too since both files read the
+    identical CSV independently -- see the module docstring's
+    no-shared-dependency rationale."""
     reader = csv.DictReader(StringIO(csv_text))
     return [
         {
             "sample_id": row["sample_id"],
             "film_id": int(row["film_num"]),
             "well": row["well"],
-            "temperature": float(row["temperature"]),
+            "anneal_temperature": float(row["anneal_temperature"]),
+            "hotcast_temperature": float(row["hotcast_temperature"]),
             "anneal_min": float(row["anneal_time"]),
             "vol_PbI2": float(row["PbI2_vol"]),
             "vol_BAAc": float(row["BAAc_vol"]),
@@ -169,7 +154,8 @@ class SampleParameters:
     vol_PbI2: float  # not used by this file's own run() -- kept so the CSV row shape/validation matches mara_formulate.py's, which does use it
     vol_BAAc: float
     vol_MAI: float
-    temperature: float  # Temperature in °C
+    anneal_temperature: float  # External anneal hotplate target, °C -- not used by this file's own run(), see TwoStepSynthesisWorkflow
+    hotcast_temperature: float  # Internal/deck hotplate target, °C -- see anneal_temperature
     anneal_min: float  # How long after drop-casting this sample can be picked up, in minutes
 
 #--- Functions for sample parameter validation and conversion ---#
@@ -182,7 +168,8 @@ def validate_sample_parameters(samples: List[SampleParameters]) -> Tuple[bool, s
         vol_pbi2 = sample.vol_PbI2
         vol_baac = sample.vol_BAAc
         vol_mai = sample.vol_MAI
-        temp = sample.temperature
+        anneal_temp = sample.anneal_temperature
+        hotcast_temp = sample.hotcast_temperature
         sid = sample.sample_id
         anneal_min = sample.anneal_min
 
@@ -192,8 +179,10 @@ def validate_sample_parameters(samples: List[SampleParameters]) -> Tuple[bool, s
             return False, f"Sample {sid}: vol_BAAc must be 0-290 µL, got {vol_baac}"
         if vol_mai < 0 or vol_mai > 290:
             return False, f"Sample {sid}: vol_MAI must be 0-290 µL, got {vol_mai}"
-        if temp < 0 or temp > 150:
-            return False, f"Sample {sid}: temperature must be 0-150°C, got {temp}"
+        if anneal_temp < 0 or anneal_temp > 150:
+            return False, f"Sample {sid}: anneal_temperature must be 0-150°C, got {anneal_temp}"
+        if hotcast_temp < 0 or hotcast_temp > 150:
+            return False, f"Sample {sid}: hotcast_temperature must be 0-150°C, got {hotcast_temp}"
         if anneal_min < 0 or anneal_min > 60:
             return False, f"Sample {sid}: anneal_min must be 0-60 min, got {anneal_min}"
         if sample.film_id < 1:
@@ -208,12 +197,20 @@ def validate_sample_parameters(samples: List[SampleParameters]) -> Tuple[bool, s
 
 
 def validate_wells_fit_column(n_wells: int, start_index: int = 0) -> Tuple[bool, str]:
-    """Validate that the unique source wells fit in one plate_96 column (8
-    rows) starting at start_index."""
+    """Validate that the unique source wells fit in plate_96, spanning as
+    many consecutive 8-row columns starting at start_index as needed --
+    up to 2 columns (16 wells), since a batch can range from every film
+    sharing one well up to every one of the 16 films having its own."""
     if start_index < 0 or start_index > 11:
         return False, f"START_INDEX must be 0-11, got {start_index}"
-    if n_wells <= 0 or n_wells > 8:
-        return False, f"Need 1-8 unique source wells to fit in one plate_96 column, got {n_wells}"
+    if n_wells <= 0 or n_wells > 16:
+        return False, f"Need 1-16 unique source wells (max 2 plate_96 columns), got {n_wells}"
+    columns_needed = (n_wells + 7) // 8
+    if start_index + columns_needed > 12:
+        return False, (
+            f"{n_wells} unique source wells need {columns_needed} plate_96 column(s) "
+            f"starting at column {start_index + 1}, but only {12 - start_index} remain"
+        )
     return True, "wells fit"
 
 
@@ -235,14 +232,37 @@ class Quasi2DProtocol:
         """Return the target wells (one plate column) at the given index."""
         return plate.columns()[index]
 
-    def _get_tips_config(self, n, tiprack):
+    def _get_wells_multi(self, plate, start_index: int, n_wells: int) -> list:
+        """Return n_wells destination wells, spanning as many consecutive
+        plate_96 columns (8 rows each) starting at start_index as needed --
+        e.g. 13 wells starting at column 0 returns all 8 wells of column 0
+        plus the first 5 of column 1."""
+        wells: list = []
+        col = start_index
+        while len(wells) < n_wells:
+            wells.extend(self._get_wells(plate, col))
+            col += 1
+        return wells[:n_wells]
+
+    def _get_tips_config(self, n, tiprack, start_row: str = "A"):
         """Return tip pickup configuration based on number of tips.
-        start nozzle: H1
+        n=1 (SINGLE) always engages the H1 physical channel/nozzle -- the
+        only one that's geometrically clear on this rig -- regardless of
+        `start_row` (unused in this branch). Despite the fixed nozzle,
+        pick_up_tip() still needs an *explicit* target Well -- confirmed on
+        the real bench: relying on the pipette's own tip-presence sensing to
+        "fall through" to the next available tip with no explicit well
+        passed did not work live, it grabbed every tip under the gang
+        instead of just one. Passing an explicit well works correctly
+        though, and isn't restricted to row H -- pick_up_tip(tiprack["B1"])
+        with the nozzle fixed at H1 still picks up exactly the one tip at
+        B1, confirmed live -- see drop_cast_single_well for how tip_index
+        picks that well.
         Possible end nozzles are: G1, F1, E1, D1, C1, B1 | 2, 3, 4, 5, 6, 7
 
         """
         if n == 1:
-            return {"style": SINGLE, "start": "H1", "tip_racks": [tiprack]}
+             return {"style": SINGLE, "start": "H1", "tip_racks": [tiprack]}
         elif n == 2:
              return {"style": PARTIAL_COLUMN, "start": "H1", "end": "G1", "tip_racks": [tiprack]}
         elif n == 3:
@@ -257,77 +277,72 @@ class Quasi2DProtocol:
             return {"style": PARTIAL_COLUMN, "start": "H1", "end": "B1", "tip_racks": [tiprack]}
         else:
             raise ValueError(f"Unsupported batch size for tip configuration: {n}")
+        
+    def drop_cast_single_well(
+            self,
+            protocol,
+            source_well,
+            film_wells,
+            film_id,
+            tiprack,
+            tip_index: int,
+            volume: float = 10,
+            hot_cast_seconds: float = HOT_CAST_SECONDS,
+            sample_id=None,
+            anneal_min=None,
+            hotcast_temperature=None,
+        ) -> None:
 
-    def drop_cast_single(
-        self,
-        protocol,
-        source_wells: list,
-        film_wells: Dict[int, Any],
-        film_ids: list,
-        tiprack,
-        volume: float = 10,
-        hot_cast_seconds: float = HOT_CAST_SECONDS,
-        sample_ids: list = None,
-        anneal_mins: list = None,
-    ) -> None:
-        """Drop cast one film-plate spot at a time. film_ids gives each drop's
-        target spot explicitly (the sample's film_ID from the batch CSV) -- the
-        order of source_wells/film_ids controls execution order (e.g.
-        longest anneal_min first), independent of where each drop physically
-        lands. A tip is only picked up when source_wells moves to a
-        different well than the previous drop -- consecutive drops sharing
-        the same source well reuse the same tip instead of picking a fresh
-        one each time. Holds position over each spot for hot_cast_seconds
-        right after dispensing -- both letting the drop settle and, for real
-        batch runs, keeping the pipette arm out of the Dobot's way for its
-        hot-cast transfer (see HOT_CAST_SECONDS).
+        if film_id not in film_wells:
+            raise ValueError(
+                f"film_ID {film_id} not found on the film plate grid"
+            )
 
-        If sample_ids/anneal_mins are given (one entry per source well, same
-        order), immediately after each sample's drop is dispensed -- before
-        the hot_cast_seconds hold, so the marker's timestamp actually marks
-        the moment the drop landed, not when the hold ends -- this:
-          1. starts a local background pickup timer (print-only; only visible
-             when running via opentrons_execute with a terminal attached), and
-          2. calls protocol.comment() with a TIMER_START marker, which IS
-             visible remotely -- it shows up in this run's command list via
-             the Opentrons HTTP API, which is how preruns/preflight_films.py
-             (and, for the two-step pipeline, TwoStepSynthesisWorkflow)
-             computes each sample's pickup time from the instrument PC."""
-        if len(film_ids) != len(source_wells):
-            raise ValueError(f"film_ids must match source_wells length ({len(source_wells)}), got {len(film_ids)}")
-        missing = sorted(set(film_ids) - set(film_wells.keys()))
-        if missing:
-            raise ValueError(f"film_ID(s) {missing} not found on the film plate grid (valid: {sorted(film_wells.keys())})")
-        if sample_ids is not None and len(sample_ids) != len(source_wells):
-            raise ValueError(f"sample_ids must have {len(source_wells)} items, got {len(sample_ids)}")
-        if anneal_mins is not None and len(anneal_mins) != len(source_wells):
-            raise ValueError(f"anneal_mins must have {len(source_wells)} items, got {len(anneal_mins)}")
+        anchor, (ox, oy, oz) = film_wells[film_id]
+        location = anchor.top(z=oz).move(Point(ox, oy, 0))
+
+        # Each film's drop-cast plays as its own separate OT2 run (see
+        # TwoStepSynthesisWorkflow's per-film target_film_id loop), so
+        # Opentrons' own tip tracking can't be trusted across films -- it
+        # resets on every fresh run. tip_index (1-96, passed in by
+        # TwoStepSynthesisWorkflow) picks the exact tip deterministically,
+        # in ROW-major order across the whole tiprack_20: A1, A2, A3, ...,
+        # A12, B1, B2, ..., B12, and so on. The nozzle itself is always
+        # configured to the single physical H1 channel (see
+        # _get_tips_config) -- that's the only one geometrically clear on
+        # this rig -- and pick_up_tip() takes the *actual* tip location,
+        # any row included; confirmed live that pick_up_tip(tiprack["B1"])
+        # correctly grabs the B1 tip even with the nozzle fixed at H1.
+        # Order has to be row-major, NOT column-major (stepping down all 8
+        # rows of one column before moving to the next) -- confirmed live
+        # that column-major picks up tips in twos (e.g. B1 then D1),
+        # skipping every other row. This matches a documented Opentrons
+        # 8-channel quirk: with only one nozzle active, the other seven
+        # empty nozzles can cling to still-present tips elsewhere in that
+        # same physical column; Opentrons' own docs recommend picking up
+        # tips row-by-row instead of column-by-column for exactly this
+        # reason (see partial_tip_pickup docs).
+        row_index = (tip_index - 1) // 12   # 0=A, 1=B, ..., 7=H
+        col_index = (tip_index - 1) % 12    # 0-indexed tiprack column
+        tip_well = tiprack.columns()[col_index][row_index]
 
         self.pip20.configure_nozzle_layout(**self._get_tips_config(1, tiprack))
+        self.pip20.pick_up_tip(tip_well)
 
-        current_well = None
-        for i, (well, film_id) in enumerate(zip(source_wells, film_ids)):
-            anchor, (ox, oy, oz) = film_wells[film_id]
-            location = anchor.top(z=oz).move(Point(ox, oy, 0))
+        self.pip20.aspirate(volume, source_well)
+        self.pip20.move_to(location)
+        self.pip20.dispense(volume)
 
-            if well is not current_well:
-                if current_well is not None:
-                    self.pip20.drop_tip()
-                self.pip20.pick_up_tip()
-                current_well = well
+        if sample_id is not None and anneal_min is not None:
+            protocol.comment(
+                f"TIMER_START sample={sample_id} anneal_min={anneal_min} "
+                f"hotcast_temperature={hotcast_temperature}"
+            )
 
-            self.pip20.aspirate(volume, well)
-            self.pip20.move_to(location)
-            self.pip20.dispense(volume)
+        protocol.delay(seconds=hot_cast_seconds)
 
-            if sample_ids is not None and anneal_mins is not None:
-                add_material(sample_ids[i], anneal_mins[i])
-                protocol.comment(f"TIMER_START sample={sample_ids[i]} anneal_min={anneal_mins[i]}")
+        self.pip20.drop_tip()
 
-            protocol.delay(seconds=hot_cast_seconds)
-
-        if current_well is not None:
-            self.pip20.drop_tip()
 
     def test_film_plate_positions(
         self,
@@ -475,20 +490,22 @@ def run(protocol):
         raise ValueError(msg)
 
     n_wells = len(wells_in_order)
-    dest_wells = film._get_wells(plate_96, START_INDEX)[:n_wells]
+    dest_wells = film._get_wells_multi(plate_96, START_INDEX, n_wells)
     well_to_dest = dict(zip(wells_in_order, dest_wells))
 
     protocol.comment("=== Starting Hot Drop-Cast Protocol ===")
     if RUN_DROP_CASTING:
-        film.drop_cast_single(
+        film.drop_cast_single_well(
             protocol,
-            [well_to_dest[target.well]],
+            well_to_dest[target.well],
             film_wells,
-            [target.film_id],
+            target.film_id,
             tiprack_20,
+            tip_index=protocol.params.tip_index,
             volume=DROP_VOL,
-            sample_ids=[target.sample_id],
-            anneal_mins=[target.anneal_min],
+            sample_id=target.sample_id,
+            anneal_min=target.anneal_min,
+            hotcast_temperature=target.hotcast_temperature,
         )
         protocol.comment(f"Drop casting film {target.film_id} completed!")
     else:

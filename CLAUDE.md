@@ -173,11 +173,16 @@ position for those).
 ported from the real Mara repo's `start_heater_activity`, with one real
 difference -- that reference implementation just sets the setpoint and
 starts heating, fire-and-forget, before moving on to the OT-2 upload;
-`activate_heater` (`hotplate/activities.py`) additionally polls the IKA RCT
-5's actual measured temperature and blocks until it's within
-`TEMPERATURE_TOLERANCE_C` of the setpoint (raising `TimeoutError` after
-`TEMPERATURE_TIMEOUT_SECONDS`, 20 min, if it never gets there) -- the
-drop-cast can't start on a plate that isn't actually at temperature.
+`activate_heater` (`hotplate/activities.py`) additionally blocks for a fixed
+`HEATER_WARMUP_SECONDS` (5 min) after `start_heating()` before letting the
+drop-cast proceed. This used to poll the IKA RCT 5's own measured
+temperature (`IN_PV_1`) until it read within a tolerance of the setpoint,
+raising `TimeoutError` if it never got there -- dropped 2026-08-19 after a
+real run showed `IN_PV_1` stuck reporting 0.0 C on both hotplates the whole
+time even though their own front panels correctly read at setpoint, so that
+readback isn't trustworthy on this hardware. `reached`/`reached_celsius` on
+the returned `HeaterResult` are therefore always `True`/`target_celsius` now
+-- there's no live reading behind them to disagree.
 `BatchRunInput.heater_celsius` (`ot2/shared.py`) is computed once via
 `heater_setpoint()`, which fails fast (before touching Temporal at all,
 same as the reference implementation) if a batch CSV's `temperature` column
@@ -198,16 +203,20 @@ class and `activate_heater`/`deactivate_heater` activity names on both, just
 two `Worker`s each holding their own serial connection, matching the
 one-queue-per-physical-device pattern every other robot already uses.
 `TwoStepSynthesisWorkflow.run()` activates both concurrently
-(`asyncio.gather`) to the same `input.heater_celsius` setpoint before the
-first OT-2 upload — there's no separate CSV column for the external heater's
-own target, since both are assumed to anneal at the same temperature. Each
+(`asyncio.gather`) before the first OT-2 upload, each to its own
+independent setpoint from the batch CSV — `input.heater_celsius`
+(`hotcast_temperature` column, internal/deck hotplate) and
+`input.external_heater_celsius` (`anneal_temperature` column, external
+hotplate), read via `ot2/timers.py::hotcast_heater_setpoint`/
+`anneal_heater_setpoint` — since drop-casting and annealing don't
+necessarily happen at the same temperature. Each hotplate
 gets turned off automatically at a different point, as soon as it's true
 that nothing further needs it hot for the batch: `HEATER_QUEUE` right after
 every sample has been drop-cast *and* transferred out to the external heater
 (the internal deck plate is empty at that point), `EXTERNAL_HEATER_QUEUE`
-the instant the *last* sample's own `transfer_from_external_heater` leg
+the instant the *last* sample's own `transfer_to_characterization` leg
 completes — not after that well's remaining cooldown/characterization, which
-could still take a while and has a human signal in the middle of it. Also
+could still take a while. Also
 reachable standalone via `ExternalHeaterActivateWorkflow` -- e.g. the
 dashboard's "Activate external heater" button — same rationale as
 `HeaterActivateWorkflow`. `MaraBatchWorkflow`/`PickupWorkflow` (annealing
@@ -256,31 +265,46 @@ terminal — including its own `HOT_CAST_SECONDS` hold and `drop_tip` — before
 it can even be created.
 
 **Hot-cast timing (`mara_drop_cast.py`, `workflows.py`'s
-`TwoStepSynthesisWorkflow`):** the Dobot has to pick up each film while the
-drop is still wet, so transferring can't wait for that film's own OT-2 run
-to finish, let alone the rest of the plate. `mara_drop_cast.py`'s
-`drop_cast_single` fires the sample's `TIMER_START` marker immediately after
-dispensing (before its own `HOT_CAST_SECONDS`, 100s, hold — long enough that
-the OT-2 pipette arm stays fully clear of the Dobot's own ~30s transfer
-motion), and within each film's per-film loop iteration
-`TwoStepSynthesisWorkflow.run()` polls that run's own marker (a fresh
-command list/cursor, since it's a new `run_id` each time), then schedules
-`transfer_to_external_heater` `TRANSFER_START_DELAY` (50s) after it as a
-background `asyncio.Task` — concurrent with the *next* film's OT-2 run being
-created and played, since Dobot is a separate device/queue, not something
-the drop-cast loop blocks on. `DOBOT_QUEUE`'s `max_concurrent_activities=1`
-still serializes the actual transfers regardless of how many
-`TRANSFER_START_DELAY` windows land at once (in practice they rarely
-overlap, since each film's own OT-2 run already outlasts one Dobot transfer
-on its own). Each film then separately waits out its own anneal timer
-before `transfer_from_external_heater` moves it back to the internal
-hotplate — handled inside the `TwoStepSynthesisWorkflow` parent now, not the
+`TwoStepSynthesisWorkflow`):** unlike the real-time-critical `PickupWorkflow`
+pickup, the Dobot transfer here only starts once a film's own drop-cast run
+is *completely* done — not mid-run. Within each film's per-film loop
+iteration, `TwoStepSynthesisWorkflow.run()` polls that run's own
+`TIMER_START` marker (a fresh command list/cursor, since it's a new `run_id`
+each time — `mara_drop_cast.py`'s `drop_cast_single` fires it immediately
+after dispensing, before its own `HOT_CAST_SECONDS`, 100s, hold; kept only
+for `self._marker_fired_at`/dashboard visibility, not used to trigger
+anything) alongside `get_run_status`, until both the marker's been seen and
+the run itself has gone fully terminal (its `HOT_CAST_SECONDS` hold and
+`drop_tip` both done). Only then does it wait `TRANSFER_START_DELAY` (20s,
+a flat grace period, not computed from the marker) and call
+`transfer_to_external_heater` — fully `await`ed, not fired as a background
+task, so the *next* film's `start_confirmed_run` can't run until this
+transfer has completely finished (on top of the OT-2's own hard one-run-at-
+a-time constraint). Since the Dobot never moves until the OT-2 has
+completely stopped moving on this film, there's no overlap window to
+protect the way `PickupWorkflow`'s pickup timing has to. Each film then
+separately waits out its own anneal timer before `transfer_to_characterization`
+moves it straight from the external heater onto the characterization plate
+— on the Tsuru gantry, not the OT-2 deck or the external heater's own
+housing — the instant the anneal deadline is reached, no other gate in
+between. Handled inside the `TwoStepSynthesisWorkflow` parent, not the
 child, so the parent alone can tell once every film is off the external
-heater and turn that heater off automatically. The `TwoStepFilmWorkflow`
-child that takes over from there prompts a human to move the film to the
-characterization plate immediately (not delayed behind any wait), then
-still enforces `POST_ANNEAL_COOLDOWN` (5 min) counted from when the film
-actually left the external heater, whichever finishes later.
+heater and turn that heater off automatically (see above). Unlike every
+other Dobot leg in this pipeline, `transfer_to_characterization`
+(`dobot/activities.py`) parks the Tsuru gantry first (`TsuruActivities
+.park_for_transfer`, a direct in-process call, not a separate Temporal
+activity) and holds `arm_lock` across the park *and* the whole Dobot move —
+necessary because the characterization plate physically sits on the gantry
+itself, so nothing on `TSURU_QUEUE` (e.g. another well's
+`characterize_film_grid`) can be allowed to move it again mid-transfer.
+Everywhere else in `dobot/activities.py`, `arm_lock`/`park_for_transfer`
+were removed for this exact reason once the rig's geometry stopped needing
+them (see `DANGER_WELLS`'s comment) — this leg is the one exception, for a
+different, still-live reason. The `TwoStepFilmWorkflow` child that takes
+over from there has no human step of its own anymore: it just enforces
+whatever's left of `POST_ANNEAL_COOLDOWN` (5 min) counted from when the film
+landed on the characterization plate (`char_transfer.end_time`) before
+PL-characterizing.
 
 **Dobot/Tsuru arm collision avoidance (`dobot/activities.py`, `tsuru/activities.py`, `worker.py`):**
 carried over from the Kamome rig this replaced — the probe rests near the
@@ -477,4 +501,14 @@ mara_system/
   session's connection — a zero from a previous session doesn't carry
   over. This was the real root cause behind a recurring "home moves to the
   wrong place" bug that looked at first like a Python/coordinate bug but
-  wasn't.
+  wasn't. On top of that, `TsuruCharacterize` (`tsuru_gantry.py`) tracks
+  its own last commanded waypoint (`_last_position`) and `zero()` refuses
+  to run at all if that was `home()` — `HOME_POSITIONS["home"]` is only a
+  verified-safe waypoint, not the true hard-stop corner, so zeroing there
+  would silently corrupt every later absolute move exactly like the
+  home/park mixups above. Only `park()` (the real corner) or an
+  untracked/fresh position — a new `connect()`, or a human physically
+  pushing the gantry by hand, neither of which software can observe — are
+  trusted. `park_gantry`/`zero_gantry` in `MaraBatchWorkflow`/
+  `TwoStepSynthesisWorkflow` already call `park_gantry` immediately before
+  `zero_gantry` for exactly this reason.

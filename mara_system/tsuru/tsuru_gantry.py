@@ -40,10 +40,18 @@ class TsuruCharacterize:
         self.port = port
         self.plate_type = plate_type
         self._gantry: Tsuru | None = None
+        # Last waypoint this class itself commanded the gantry to -- "home",
+        # "park", "well", or None (fresh connect(), or a manual physical
+        # push that software can't observe). zero() only trusts "park" or
+        # None (the latter covers the human-verified-by-hand case); see
+        # zero()'s own docstring for why "home" specifically must never be
+        # trusted for a zero.
+        self._last_position: str | None = None
 
     def connect(self) -> None:
         self._gantry = Tsuru(self.port)
         self._gantry.connect()
+        self._last_position = None
 
     def close(self) -> None:
         if self._gantry is not None:
@@ -81,6 +89,7 @@ class TsuruCharacterize:
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         self._gantry.move_to_well(Mode.PL, self.plate_type, well)
+        self._last_position = "well"
 
     def home(self) -> None:
         """Move to the physically-verified-safe waypoint
@@ -100,6 +109,7 @@ class TsuruCharacterize:
         home_x, home_y = tsuru_config.HOME_POSITIONS["home"]
         self._gantry.conn.send(f"park,home,{home_x},{home_y}")
         self._gantry.conn.read_until("At park: home")
+        self._last_position = "home"
 
     def position_camera(self, well: str) -> None:
         """Move the probe/gantry to `well`'s calibrated camera position,
@@ -121,6 +131,7 @@ class TsuruCharacterize:
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         self._gantry.move_to_well(Mode.CAMERA, self.plate_type, well)
+        self._last_position = "well"
 
     def _register_grid_plate_type(self, well: str) -> None:
         """Register a scratch 3x3, 15mm-spaced PlateType (plus its matching PL
@@ -214,6 +225,7 @@ class TsuruCharacterize:
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         park_sequence(self._gantry.conn)
+        self._last_position = "park"
 
     def zero(self) -> None:
         """Re-anchors the firmware's coordinate origin at wherever the
@@ -228,11 +240,32 @@ class TsuruCharacterize:
         resets the stepper position counters too -- so this needs to be
         redone once per worker session, not once ever. Sends the raw
         "zero" command directly since tsuru_sdk.Tsuru doesn't expose it as
-        a method of its own."""
+        a method of its own.
+
+        Refuses to run if the last commanded move this class knows about
+        was home() -- HOME_POSITIONS["home"] is a verified-safe waypoint,
+        not the true hard-stop corner (see home()'s own docstring), and
+        zeroing there would silently corrupt every later absolute move.
+        Only park() (the real hard-stop corner) or an unknown/fresh
+        position (None -- a new connect(), or a human physically pushing
+        the gantry by hand, which this class can't observe in software) are
+        trusted."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
+        if self._last_position not in (None, "park"):
+            raise RuntimeError(
+                f"Refusing to zero: last commanded gantry position was "
+                f"{self._last_position!r}, not park(). Zeroing anywhere but "
+                f"the true hard-stop corner silently corrupts every later "
+                f"absolute move -- call park() first, or physically push "
+                f"the gantry by hand to its hard-stop corner before zeroing."
+            )
         self._gantry.conn.send("zero")
         self._gantry.conn.read_until("Zeroed")
+        # Zeroing is a no-motion re-anchor at the current physical spot,
+        # which -- per the guard above -- is now known to be the true
+        # hard-stop corner, i.e. the same place park() lands.
+        self._last_position = "park"
 
     @property
     def connection(self) -> TsuruConnection:

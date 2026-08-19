@@ -88,11 +88,11 @@ DROPCAST_Z_OFFSET = 1.8 # mm added to the heater-top Z (80 mm, set in set_film_p
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
 # from, so these booleans are the only way to skip a step there.
-RUN_TRANSFER_PBI2 = False
-RUN_TRANSFER_MAI = False
-RUN_TRANSFER_BAAC = False       
-RUN_MIXING = False
-RUN_DROP_CASTING = True
+RUN_TRANSFER_PBI2 = True
+RUN_TRANSFER_MAI = True
+RUN_TRANSFER_BAAC = True       
+RUN_MIXING = True
+RUN_DROP_CASTING = False
 
 # Well plate starting column
 START_INDEX = 0  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96

@@ -11,13 +11,17 @@ Usage:
     $env:ROBOT_URL = "http://192.168.1.102:31950"
     uv run python -m mara_system.two_step_starter protocols/synthesis/mara_formulate.py protocols/synthesis/mara_drop_cast.py input\\0724_batch_1.csv
 
-samples_csv needs the same columns batch_starter.py's does (sample_id,
-temperature, anneal_min/anneal_time, plus whatever mara_formulate.py/
-mara_drop_cast.py's own _load_sample_data_from_csv expects -- both read the
-identical CSV independently). This script activates both heaters -- all
-samples must share one temperature value (see ot2/timers.py::heater_setpoint),
-checked before touching Temporal at all, same as dashboard.py's /runs handler
-for MaraBatchWorkflow.
+samples_csv needs sample_id, anneal_min/anneal_time, anneal_temperature,
+hotcast_temperature, plus whatever mara_formulate.py/mara_drop_cast.py's own
+_load_sample_data_from_csv expects -- both read the identical CSV
+independently. Unlike batch_starter.py's single-hotplate CSV
+(sample_id/temperature/anneal_min), this one carries two independent
+setpoints: hotcast_temperature (internal/deck hotplate) and
+anneal_temperature (external anneal hotplate). This script activates both
+heaters -- all samples must share one value for each column (see
+ot2/timers.py::hotcast_heater_setpoint/anneal_heater_setpoint), checked
+before touching Temporal at all, same as dashboard.py's /runs handler for
+MaraBatchWorkflow.
 
 Requires the worker (mara_system.worker) already running. After uploading
 each protocol and saving a deck snapshot, the workflow pauses for its own
@@ -26,13 +30,10 @@ mara_drop_cast.py, e.g.:
 
     temporal workflow signal --workflow-id <run_id> --name approve_run --input true
 
-Once each well anneals and is moved back to the internal hotplate, it waits
-for a human to move it onto the characterization plate by hand and confirm,
-e.g.:
-
-    temporal workflow signal --workflow-id twostep-A1-<run_id> --name mark_moved_to_characterization
-
-Once every well's PL read is done, the run pauses again for a human to turn
+Once each well anneals, it's transferred straight onto the characterization
+plate automatically (no human signal needed for that leg anymore -- see
+workflows.py's transfer_to_characterization). Once every well's PL read is
+done, the run pauses again for a human to turn
 the light on before the camera sweep:
 
     temporal workflow signal --workflow-id <run_id> --name confirm_lights_on
@@ -51,7 +52,7 @@ from pathlib import Path
 from temporalio.client import Client
 
 from mara_system.ot2.shared import BatchRunInput
-from mara_system.ot2.timers import build_sample_rows, heater_setpoint, read_sample_data
+from mara_system.ot2.timers import anneal_heater_setpoint, build_sample_rows, hotcast_heater_setpoint, read_sample_data
 from mara_system.workflows import TwoStepSynthesisWorkflow
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
@@ -61,23 +62,28 @@ async def main(formulate_protocol_path: Path, drop_cast_protocol_path: Path, csv
     robot_url = os.environ.get("ROBOT_URL", "http://192.168.1.101:31950")
     rows = read_sample_data(csv_path)
     samples = build_sample_rows(rows)
-    heater_celsius = heater_setpoint(rows)  # fail fast, before touching Temporal at all
+    # fail fast, before touching Temporal at all
+    hotcast_celsius = hotcast_heater_setpoint(rows)
+    anneal_celsius = anneal_heater_setpoint(rows)
 
     batch_input = BatchRunInput(
         robot_url=robot_url,
         protocol_path=str(formulate_protocol_path),
         samples_csv_path=str(csv_path),
         samples=samples,
-        heater_celsius=heater_celsius,
+        heater_celsius=hotcast_celsius,
         drop_cast_protocol_path=str(drop_cast_protocol_path),
+        external_heater_celsius=anneal_celsius,
     )
 
     client = await Client.connect("localhost:7233")
     run_id = f"mara-twostep-{uuid.uuid4().hex[:8]}"
-    print(f"Starting two-step synthesis run {run_id} against {robot_url} (heater target {heater_celsius:.1f} C)")
+    print(
+        f"Starting two-step synthesis run {run_id} against {robot_url} "
+        f"(hotcast target {hotcast_celsius:.1f} C, anneal target {anneal_celsius:.1f} C)"
+    )
     print("(will pause after each of the two uploads -- mara_formulate.py, then mara_drop_cast.py --")
     print(" for its own approve_run signal once you've checked that run's deck photo,")
-    print(" then per-well for mark_moved_to_characterization once each film is on the internal hotplate,")
     print(" then once for confirm_lights_on once every well's PL read is done -- see two_step_status.py)")
 
     results = await client.execute_workflow(

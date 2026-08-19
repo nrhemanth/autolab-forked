@@ -25,13 +25,12 @@ Four independent entry points:
     where annealing happens off the OT2 deck. OT2 dropcasts the whole plate
     same as MaraBatchWorkflow, but instead of annealing in place, every film
     is moved to a separate external heater immediately after (longest
-    anneal_min first), anneals there, then moves back to the internal
-    hotplate to wait once its own anneal is done -- the characterization-
-    plate transfer isn't automated yet, so a human moves it there by hand
-    and signals the child workflow once done. Grid PL characterization runs
-    per well as each is ready; once every well's PL read is done, the parent
-    waits for a human to turn the light on before running the real camera
-    sweep.
+    anneal_min first), anneals there, then transfers straight onto the
+    characterization plate on the Tsuru gantry once its own anneal is done
+    (transfer_to_characterization -- parks the gantry and holds it parked
+    for the whole move). Grid PL characterization runs per well as each is
+    ready; once every well's PL read is done, the parent waits for a human
+    to turn the light on before running the real camera sweep.
   - ManualRunWorkflow -> ManualFilmWorkflow: no robot activities at all --
     a human does synthesis, transfer, PL characterization, and camera
     characterization entirely by hand, and advances each well's workflow
@@ -93,19 +92,17 @@ TERMINAL_RUN_STATUSES = {"stopped", "failed", "succeeded"}
 # a quick sanity check of the Temporal wiring, not a physical-timing
 # simulation, and has no human-in-the-loop confirm step at all.
 CHARACTERIZE_START_DELAY = timedelta(minutes=5)
-# Longer than hotplate/activities.py's own internal TEMPERATURE_TIMEOUT_SECONDS
-# (20 min) so that activity's own clear TimeoutError message is what
-# surfaces on a stuck heater, not a generic Temporal activity timeout.
+# activate_heater itself only ever takes ~HEATER_WARMUP_SECONDS (5 min, see
+# hotplate/activities.py) plus serial I/O -- this is just a generous outer
+# ceiling for that call.
 HEATER_ACTIVATE_TIMEOUT = timedelta(minutes=25)
-# TwoStepSynthesisWorkflow only: how long after a sample's TIMER_START
-# marker (fired the instant mara_drop_cast.py's drop_cast_single dispenses
-# that film -- see its own docstring) before the Dobot starts transferring
-# it to the external heater. mara_drop_cast.py then holds the OT2 pipette
-# arm still for its own HOT_CAST_SECONDS (100s) right after that same
-# marker -- 50s in, the Dobot's motion (~7s pick up + ~11s drop off, ~30s
-# total including travel) is well clear of the arm before the hold ends,
-# with margin on both sides.
-TRANSFER_START_DELAY = timedelta(seconds=50)
+# TwoStepSynthesisWorkflow only: how long after a film's own drop-cast run
+# has gone fully terminal (not the TIMER_START marker -- that fires much
+# earlier, the instant mara_drop_cast.py's drop_cast_single dispenses --
+# but after the run itself, including its HOT_CAST_SECONDS hold and
+# drop_tip, has completely finished) before the Dobot starts transferring
+# it to the external heater.
+TRANSFER_START_DELAY = timedelta(seconds=20)
 # TwoStepSynthesisWorkflow/TwoStepFilmWorkflow only: how long a film rests
 # on the internal hotplate after coming off the external heater before a
 # human is asked to move it to the characterization plate -- gives it time
@@ -255,9 +252,10 @@ class PickupWorkflow:
     def mark_characterize_ready(self) -> None:
         """A human sends this (e.g. the dashboard's "Characterize" button)
         once they've confirmed the film is prepared on the characterization
-        plate. Idempotent, same as TwoStepFilmWorkflow's
-        mark_moved_to_characterization -- a resend shouldn't restart the
-        CHARACTERIZE_START_DELAY wait."""
+        plate. Idempotent -- a resend shouldn't restart the
+        CHARACTERIZE_START_DELAY wait. (TwoStepFilmWorkflow has no
+        equivalent signal -- its own characterization-plate transfer is
+        automated, see transfer_to_characterization.)"""
         if self._characterize_ready:
             return
         self._characterize_ready = True
@@ -567,24 +565,19 @@ class TwoStepFilmWorkflow:
     this child starts, the parent has already: hot-transferred this well to
     the external heater and started its anneal timer
     (transfer_to_external_heater, ext_transfer), waited out that anneal,
-    confirmed the OT2 drop-cast run itself is fully done, and moved it back
-    to the internal hotplate (transfer_from_external_heater,
-    internal_transfer) -- both those Dobot legs' own StageResults are passed
-    in so their timing is visible from the moment this child's status is
-    first queryable, not just once the child gets around to recording it
-    itself. This child only owns what's left after that: cooling, the
-    human-in-the-loop characterization-plate move, and PL characterization.
+    confirmed the OT2 drop-cast run itself is fully done, and transferred it
+    straight onto the characterization plate on the Tsuru gantry
+    (transfer_to_characterization, char_transfer) -- both those Dobot legs'
+    own StageResults are passed in so their timing is visible from the
+    moment this child's status is first queryable, not just once the child
+    gets around to recording it itself. This child only owns what's left
+    after that: cooling and PL characterization.
 
-    Prompts a human immediately (FilmStatus.AWAITING_CHARACTERIZATION_TRANSFER)
-    to move it onto the characterization plate by hand (that leg isn't
-    automated yet) -- not delayed behind any cooldown, since walking over and
-    physically moving it takes real time on its own. Once they signal
-    mark_moved_to_characterization, still waits out whatever's left of
-    POST_ANNEAL_COOLDOWN (5 min) counted from when the film actually left the
-    external heater (internal_transfer.end_time), in case they responded
-    faster than that -- so PL characterization always starts at least
-    POST_ANNEAL_COOLDOWN after the anneal ended, never right off the human
-    signal alone. Then runs a real grid PL characterize_film_grid scan
+    Waits out whatever's left of POST_ANNEAL_COOLDOWN (5 min) counted from
+    when the film actually landed on the characterization plate
+    (char_transfer.end_time) -- no human-in-the-loop step in between
+    anymore, now that the characterization-plate transfer itself is
+    automated. Then runs a real grid PL characterize_film_grid scan
     (9-point 3x3, collapsed to one representative StageResult via
     _summarize_characterize_grid -- same as PickupWorkflow). Stops there at
     FilmStatus.AWAITING_CAMERA -- the batch-level camera sweep (gated on a
@@ -595,15 +588,6 @@ class TwoStepFilmWorkflow:
 
     def __init__(self) -> None:
         self._state: FilmState | None = None
-        self._moved_to_characterization = False
-
-    @workflow.signal
-    def mark_moved_to_characterization(self) -> None:
-        """A human sends this once they've physically moved the film from
-        the internal hotplate onto the characterization plate by hand.
-        Idempotent, same as ManualFilmWorkflow's mark_* signals -- a resend
-        shouldn't restart the wait."""
-        self._moved_to_characterization = True
 
     @workflow.run
     async def run(
@@ -611,7 +595,7 @@ class TwoStepFilmWorkflow:
         well: str,
         sample_id: str | None,
         ext_transfer: StageResult,
-        internal_transfer: StageResult,
+        char_transfer: StageResult,
     ) -> FilmState:
         state = FilmState(well=well)
         self._state = state
@@ -619,23 +603,17 @@ class TwoStepFilmWorkflow:
         state.timings.ext_heater_transfer_end = ext_transfer.end_time
         state.timings.anneal_start = ext_transfer.end_time
         # The parent's own anneal-deadline wait ends right where it kicks
-        # off transfer_from_external_heater -- internal_transfer.start_time
-        # is that moment, recorded by the parent's own workflow.now() at
+        # off transfer_to_characterization -- char_transfer.start_time is
+        # that moment, recorded by the parent's own workflow.now() at
         # activity-call time, same precision the old in-child
         # workflow.now() snapshot had.
-        state.timings.anneal_end = internal_transfer.start_time
-        state.timings.internal_transfer_start = internal_transfer.start_time
-        state.timings.internal_transfer_end = internal_transfer.end_time
-
-        state.status = FilmStatus.AWAITING_CHARACTERIZATION_TRANSFER
-        await workflow.wait_condition(lambda: self._moved_to_characterization)
-        state.timings.characterization_transfer_at = workflow.now().isoformat()
+        state.timings.anneal_end = char_transfer.start_time
+        state.timings.characterization_transfer_start = char_transfer.start_time
+        state.timings.characterization_transfer_end = char_transfer.end_time
 
         # Guarantee at least POST_ANNEAL_COOLDOWN since the film actually
-        # left the external heater, even though the human's own response
-        # time above often already covers most or all of it -- only wait
-        # out whatever's left, if any.
-        cooldown_deadline = parse_timestamp(internal_transfer.end_time) + POST_ANNEAL_COOLDOWN
+        # landed on the characterization plate.
+        cooldown_deadline = parse_timestamp(char_transfer.end_time) + POST_ANNEAL_COOLDOWN
         remaining = (cooldown_deadline - workflow.now()).total_seconds()
         if remaining > 0:
             state.status = FilmStatus.COOLING
@@ -681,60 +659,79 @@ class TwoStepSynthesisWorkflow:
     plate), but each film gets its own create+play of that same uploaded
     protocol -- its target_film_id runtime parameter picks which one --
     rather than one continuous run looping through every well itself, since
-    the Dobot has to reach in and pick up each film hot, while the drop is
-    still wet. The OT-2 only allows one active run at a time, so these plays
-    are strictly sequential: this workflow waits for each film's own run to
-    go fully terminal (including its own HOT_CAST_SECONDS hold and
-    drop_tip -- see drop_cast_single) before creating the next film's run.
-    Within each film's run, though, this workflow polls for its single
-    TIMER_START marker (fired the instant that drop lands) and schedules its
-    transfer_to_external_heater call TRANSFER_START_DELAY later as a
-    background task -- concurrent with the *next* film's OT-2 run, since
-    Dobot is a separate device/queue -- starting that film's anneal timer
-    without blocking the drop-cast loop on it.
+    the Dobot has to reach in and pick up each film hot. Each film's own
+    cast-and-transfer cycle is fully sequential, start to finish, before the
+    next film's even begins: start_confirmed_run (drop-cast this film) ->
+    poll for its single TIMER_START marker (fired the instant that drop
+    lands -- tracked for status/dashboard visibility, not used to trigger
+    anything) and for the run itself to go fully terminal (including its
+    own HOT_CAST_SECONDS hold and drop_tip -- see drop_cast_single) -> wait
+    TRANSFER_START_DELAY *after that run is fully done* -> await
+    transfer_to_external_heater (starting that film's anneal timer) --
+    only then does the next film's start_confirmed_run run. The Dobot never
+    moves until the OT-2 has completely finished with this film and stopped
+    moving itself, so there's no timing window to protect the way there
+    would be if the transfer started mid-run; TRANSFER_START_DELAY is just
+    a flat settle/grace period after the run ends. Nothing here overlaps
+    across films: the transfer is fully awaited, not fired as a background
+    task, so the next drop-cast can never start while the previous film's
+    Dobot transfer is still in flight -- on top of the OT-2's own hard
+    constraint that it can't accept a new run while one's still active
+    anyway.
 
     Once every film has been drop-cast and transferred out to the external
     heater, the internal/deck hotplate (HEATER_QUEUE) is turned off -- nothing
-    is left on it. Each sample then separately waits out its own anneal timer,
-    confirms transfer_from_external_heater, and -- the instant every sample
-    has been transferred back off the external heater -- that heater
-    (EXTERNAL_HEATER_QUEUE, its own physical IKA RCT 5, see worker.py's
-    IKA_EXTERNAL_PORT) is turned off too, automatically, no human
-    confirmation step. Both heaters are activated to the same
-    input.heater_celsius setpoint concurrently, before the formulate upload,
-    on the assumption both should reach the same anneal temperature; there's
-    no separate CSV column for the external heater's target.
+    is left on it. Each sample then separately waits out its own anneal
+    timer, then transfers straight from the external heater onto the
+    characterization plate (transfer_to_characterization -- see its own
+    docstring in dobot/activities.py for why that leg, alone among the Dobot
+    legs here, parks the Tsuru gantry and holds it parked for the whole
+    move), and -- the instant every sample has been transferred off the
+    external heater -- that heater (EXTERNAL_HEATER_QUEUE, its own physical
+    IKA RCT 5, see worker.py's IKA_EXTERNAL_PORT) is turned off too,
+    automatically, no human confirmation step. Both heaters are activated
+    concurrently before the formulate upload, each to its own independent
+    setpoint -- input.heater_celsius (the CSV's hotcast_temperature column)
+    for the internal hotplate, input.external_heater_celsius
+    (anneal_temperature) for the external one -- since drop-casting and
+    annealing don't necessarily happen at the same temperature.
 
-    Each film's own TwoStepFilmWorkflow child takes it from there: cools on
-    the internal hotplate, waits for a human to move it to the
-    characterization plate by hand and signal, then PL-characterizes. Once
-    every well's PL read is done, this workflow calls park_gantry then
-    zero_gantry (real hardware moves -- see MaraBatchWorkflow's own
-    docstring for the same step and the caveat about it skipping the usual
-    manual hard-stop verification), then waits for a human to physically
-    turn the light on and send confirm_lights_on, then runs a single
-    camera_captures sweep activity call across every well continuously
-    (park -> home -> A1..D4 -> home -> park, see that activity's own
-    docstring) instead of one camera_capture activity call per well --
-    passing each well's real sample_id from the batch CSV alongside it
-    (camera_captures takes a per-well sample_ids list precisely so a
-    continuous sweep doesn't lose that, unlike the dashboard's ad hoc
+    Each film's own TwoStepFilmWorkflow child takes it from there: waits out
+    whatever's left of POST_ANNEAL_COOLDOWN since the film landed on the
+    characterization plate, then PL-characterizes -- no human-in-the-loop
+    step in between anymore, now that the characterization-plate transfer
+    itself is automated. Once every well's PL read is done, this workflow
+    calls park_gantry then zero_gantry (real hardware moves -- see
+    MaraBatchWorkflow's own docstring for the same step and the caveat about
+    it skipping the usual manual hard-stop verification), then waits for a
+    human to physically turn the light on and send confirm_lights_on, then
+    runs a single camera_captures sweep activity call across every well
+    continuously (park -> home -> A1..D4 -> home -> park, see that
+    activity's own docstring) instead of one camera_capture activity call
+    per well -- passing each well's real sample_id from the batch CSV
+    alongside it (camera_captures takes a per-well sample_ids list precisely
+    so a continuous sweep doesn't lose that, unlike the dashboard's ad hoc
     multi-well picker which only ever has one shared sample_id, or none,
     for its whole selection).
 
     Physically, the external heater is the same "{well}_external" Dobot
     position transfer_film already uses (see
     dobot/dobot.py::DobotTransfer.transfer_to_external_heater's docstring),
-    not a separate waypoint. Same deck-confirm gate and single-attempt
-    retry policy on every upload/play activity call, for the same reasons
-    as MaraBatchWorkflow.
+    not a separate waypoint; the characterization plate is its own separate
+    "characterize_{well}" waypoint set (characterize_A1toD4.json). Same
+    deck-confirm gate and single-attempt retry policy on every upload/play
+    activity call, for the same reasons as MaraBatchWorkflow.
     """
 
     def __init__(self) -> None:
         self._preflight: PreflightHandle | None = None
         self._approval: bool | None = None
         self._samples: list[SampleRow] = []
+        # Internal/deck hotplate target (hotcast_temperature) and external
+        # anneal hotplate target (anneal_temperature) -- independent
+        # setpoints, see BatchRunInput.heater_celsius/external_heater_celsius.
         self._heater_target: float | None = None
+        self._external_heater_target: float | None = None
         self._heater_result: HeaterResult | None = None
         self._external_heater_result: HeaterResult | None = None
         # True once the formulate run (step 1) has reached a terminal
@@ -756,10 +753,10 @@ class TwoStepSynthesisWorkflow:
         # each well's TRANSFER_START_DELAY elapses (concurrently across
         # wells, not in drop order).
         self._ext_transferred: dict[str, StageResult] = {}
-        # well -> its transfer_from_external_heater StageResult, filled in
+        # well -> its transfer_to_characterization StageResult, filled in
         # as each well's own anneal timer elapses -- once this covers every
         # sample, the external heater gets turned off (see run()'s tail).
-        self._int_transferred: dict[str, StageResult] = {}
+        self._char_transferred: dict[str, StageResult] = {}
         self._ext_heater_off = False
         self._pl_done: list[FilmState] = []
         # True once park_gantry + zero_gantry have both run, after PL and
@@ -784,7 +781,11 @@ class TwoStepSynthesisWorkflow:
         if self._heater_target is not None and (
             self._heater_result is None or self._external_heater_result is None
         ):
-            return {"stage": "heating", "heater_celsius": self._heater_target}
+            return {
+                "stage": "heating",
+                "heater_celsius": self._heater_target,
+                "external_heater_celsius": self._external_heater_target,
+            }
         if not self._formulate_done:
             if self._preflight is None:
                 return {"stage": "uploading"}
@@ -807,8 +808,8 @@ class TwoStepSynthesisWorkflow:
             # happen concurrently per well (see run()) -- report whichever
             # counts are furthest along instead of a single linear stage.
             return {
-                "stage": "annealing_and_transferring_back",
-                "transferred_back": len(self._int_transferred),
+                "stage": "annealing_and_transferring_to_characterization",
+                "transferred_to_characterization": len(self._char_transferred),
                 "pl_done": len(self._pl_done),
                 "total": len(self._samples),
             }
@@ -836,8 +837,8 @@ class TwoStepSynthesisWorkflow:
                 "ext_transfer_end": (
                     self._ext_transferred[well].end_time if well in self._ext_transferred else None
                 ),
-                "int_transfer_end": (
-                    self._int_transferred[well].end_time if well in self._int_transferred else None
+                "char_transfer_end": (
+                    self._char_transferred[well].end_time if well in self._char_transferred else None
                 ),
             }
             for s in self._samples
@@ -849,11 +850,15 @@ class TwoStepSynthesisWorkflow:
 
         if input.heater_celsius is not None:
             self._heater_target = input.heater_celsius
-            # Both physical hotplates need to be at anneal temperature before
-            # any film exists to put on either of them -- activate them
+            self._external_heater_target = input.external_heater_celsius
+            # Both physical hotplates need to be at temperature before any
+            # film exists to put on either of them -- activate them
             # concurrently (two independent devices, two queues/concurrency
             # slots) rather than serially, so the slower of the two sets the
-            # wait instead of their sum.
+            # wait instead of their sum. Independent setpoints: the internal
+            # hotplate targets hotcast_temperature (this run's drop-cast/
+            # hot-transfer temperature), the external one targets
+            # anneal_temperature -- see BatchRunInput's own docstring.
             self._heater_result, self._external_heater_result = await asyncio.gather(
                 workflow.execute_activity(
                     "activate_heater",
@@ -864,7 +869,7 @@ class TwoStepSynthesisWorkflow:
                 ),
                 workflow.execute_activity(
                     "activate_heater",
-                    input.heater_celsius,
+                    input.external_heater_celsius,
                     task_queue=EXTERNAL_HEATER_QUEUE,
                     result_type=HeaterResult,
                     start_to_close_timeout=HEATER_ACTIVATE_TIMEOUT,
@@ -878,7 +883,7 @@ class TwoStepSynthesisWorkflow:
             input,
             task_queue=OT2_QUEUE,
             result_type=PreflightHandle,
-            start_to_close_timeout=timedelta(minutes=5),
+            start_to_close_timeout=timedelta(minutes=3),
             retry_policy=RetryPolicy(maximum_attempts=1),
         )
 
@@ -895,7 +900,7 @@ class TwoStepSynthesisWorkflow:
             ),
             task_queue=OT2_QUEUE,
             result_type=RunHandle,
-            start_to_close_timeout=timedelta(minutes=30),
+            start_to_close_timeout=timedelta(minutes=40),
             retry_policy=RetryPolicy(maximum_attempts=1),
         )
 
@@ -961,45 +966,32 @@ class TwoStepSynthesisWorkflow:
         # instead now that each film is its own separate run.
         samples_by_anneal = sorted(input.samples, key=lambda s: s.anneal_min, reverse=True)
         well_by_sample = {s.sample_id: all_wells()[s.film_id - 1] for s in input.samples}
-        cast_pending: list[asyncio.Task] = []
+        cast_results: list[tuple[str, str, float, StageResult]] = []
         results: dict[str, FilmState] = {}
-
-        async def cast_and_transfer_out(
-            sample_id: str, fired_at: str, well: str, anneal_min: float
-        ) -> tuple[str, str, float, StageResult]:
-            # Runs as a background task, concurrently with the OT-2 loop
-            # below moving on to the next film -- Dobot is a separate
-            # device/queue, and each film's own OT-2 run already blocks for
-            # the full HOT_CAST_SECONDS after dispensing (see
-            # mara_drop_cast.py's drop_cast_single), so by the time the next
-            # film's run is even created this one's transfer is long done.
-            fire_at = parse_timestamp(fired_at) + TRANSFER_START_DELAY
-            delay = (fire_at - workflow.now()).total_seconds()
-            if delay > 0:
-                await asyncio.sleep(delay)
-
-            # maximum_attempts=1 -- same reasoning as transfer_from_external_heater
-            # below, see its own comment.
-            ext_transfer: StageResult = await workflow.execute_activity(
-                "transfer_to_external_heater",
-                well,
-                task_queue=DOBOT_QUEUE,
-                result_type=StageResult,
-                start_to_close_timeout=ACTIVITY_TIMEOUT,
-                retry_policy=RetryPolicy(maximum_attempts=1),
-            )
-            self._ext_transferred[well] = ext_transfer
-            return sample_id, well, anneal_min, ext_transfer
 
         for sample in samples_by_anneal:
             well = well_by_sample[sample.sample_id]
+            # Each film's drop-cast run picks up exactly one tip, at the
+            # exact position film_id maps to deterministically -- tip_index
+            # here (film 1 -> A1, film 2 -> B1, ..., film 8 -> H1, film 9 ->
+            # A2, ..., film 16 -> H2), consumed in column-major order across
+            # the whole tiprack_20 (96 tips, far more than the 16 films a
+            # batch can ever have). The pipette's single active channel is
+            # always the H1 nozzle (the only one geometrically clear on the
+            # physical rig -- see mara_drop_cast.py's _get_tips_config), but
+            # pick_up_tip() itself can target any row once given an explicit
+            # well (confirmed live), so tip_index isn't limited to H-row
+            # positions the way the old tip_column scheme was. Computed from
+            # film_id directly rather than a running count so it's correct
+            # regardless of cast order (longest anneal_min first).
+            tip_index = sample.film_id
             run_handle: RunHandle = await workflow.execute_activity(
                 "start_confirmed_run",
                 StartRunInput(
                     robot_url=input.robot_url,
                     protocol_id=self._preflight.protocol_id,
                     batch_csv_file_id=self._preflight.batch_csv_file_id,
-                    run_time_parameters={"target_film_id": sample.film_id},
+                    run_time_parameters={"target_film_id": sample.film_id, "tip_index": tip_index},
                 ),
                 task_queue=OT2_QUEUE,
                 result_type=RunHandle,
@@ -1010,9 +1002,10 @@ class TwoStepSynthesisWorkflow:
             # Poll this film's own run (a fresh command list/cursor, since
             # it's a new run_id) for its single TIMER_START marker -- fired
             # the instant drop_cast_single dispenses (see that method's own
-            # docstring) -- and keep polling status until the run itself
-            # goes terminal, since the OT-2 can't accept the next film's
-            # run until this one is.
+            # docstring; kept only for status/dashboard visibility via
+            # self._marker_fired_at, not used to trigger the transfer below)
+            # -- and for the run itself to go fully terminal, including its
+            # own HOT_CAST_SECONDS hold and drop_tip.
             marker_fired_at: str | None = None
             cursor = 0
             run_terminal = False
@@ -1031,11 +1024,6 @@ class TwoStepSynthesisWorkflow:
                         if marker.sample_id == sample.sample_id:
                             marker_fired_at = marker.fired_at
                             self._marker_fired_at[sample.sample_id] = marker.fired_at
-                            cast_pending.append(
-                                asyncio.create_task(
-                                    cast_and_transfer_out(sample.sample_id, marker.fired_at, well, sample.anneal_min)
-                                )
-                            )
                             break
 
                 self._run_status = await workflow.execute_activity(
@@ -1051,6 +1039,26 @@ class TwoStepSynthesisWorkflow:
                 if marker_fired_at is None or not run_terminal:
                     await asyncio.sleep(input.poll_interval_seconds)
 
+            # This film's drop-cast run has now fully finished -- wait
+            # TRANSFER_START_DELAY, then transfer. Awaited here, not fired
+            # as a background task, so the next film's drop-cast can never
+            # start while this transfer is still in flight (see the class
+            # docstring).
+            await asyncio.sleep(TRANSFER_START_DELAY.total_seconds())
+
+            # maximum_attempts=1 -- same reasoning as transfer_from_external_heater
+            # below, see its own comment.
+            ext_transfer: StageResult = await workflow.execute_activity(
+                "transfer_to_external_heater",
+                well,
+                task_queue=DOBOT_QUEUE,
+                result_type=StageResult,
+                start_to_close_timeout=ACTIVITY_TIMEOUT,
+                retry_policy=RetryPolicy(maximum_attempts=1),
+            )
+            self._ext_transferred[well] = ext_transfer
+            cast_results.append((sample.sample_id, well, sample.anneal_min, ext_transfer))
+
         async def anneal_and_finish(sample_id: str, well: str, anneal_min: float, ext_transfer: StageResult) -> None:
             anneal_start = parse_timestamp(ext_transfer.end_time)
             deadline = anneal_start + timedelta(minutes=anneal_min)
@@ -1062,26 +1070,30 @@ class TwoStepSynthesisWorkflow:
             # activities: an auto-retry of a physical robot transfer that
             # failed partway through risks re-attempting a move against an
             # arm that may already be in an unknown state -- better to fail
-            # once and surface it to a human than retry blind.
-            internal_transfer: StageResult = await workflow.execute_activity(
-                "transfer_from_external_heater",
+            # once and surface it to a human than retry blind. This leg
+            # (transfer_to_characterization) additionally parks the Tsuru
+            # gantry and holds it parked for the whole move -- see its own
+            # docstring in dobot/activities.py -- since the characterization
+            # plate sits on the gantry itself.
+            char_transfer: StageResult = await workflow.execute_activity(
+                "transfer_to_characterization",
                 well,
                 task_queue=DOBOT_QUEUE,
                 result_type=StageResult,
                 start_to_close_timeout=ACTIVITY_TIMEOUT,
                 retry_policy=RetryPolicy(maximum_attempts=1),
             )
-            self._int_transferred[well] = internal_transfer
+            self._char_transferred[well] = char_transfer
 
             if (
                 self._external_heater_result is not None
                 and not self._ext_heater_off
-                and len(self._int_transferred) == len(input.samples)
+                and len(self._char_transferred) == len(input.samples)
             ):
                 # The last sample just came off the external heater -- for
                 # safety, turn it off the instant that's true rather than
-                # waiting for characterization (which still has a human
-                # signal ahead of it and could take a while).
+                # waiting for characterization, which could still take a
+                # while.
                 self._ext_heater_off = True
                 await workflow.execute_activity(
                     "deactivate_heater",
@@ -1091,13 +1103,12 @@ class TwoStepSynthesisWorkflow:
 
             handle = await workflow.start_child_workflow(
                 TwoStepFilmWorkflow.run,
-                args=[well, sample_id, ext_transfer, internal_transfer],
+                args=[well, sample_id, ext_transfer, char_transfer],
                 id=f"twostep-{well}-{workflow.info().workflow_id}",
                 task_queue=workflow.info().task_queue,
             )
             results[well] = await handle
 
-        cast_results = list(await asyncio.gather(*cast_pending)) if cast_pending else []
         self._drop_cast_done = True
 
         if self._heater_result is not None:
@@ -1365,13 +1376,38 @@ class TransferToExternalHeaterWorkflow:
 class TransferFromExternalHeaterWorkflow:
     """One-shot manual Dobot transfer of a single well from the external
     heater back to the internal hotplate, triggered directly from the
-    dashboard -- the reverse leg's own escape hatch, same rationale as
-    TransferToExternalHeaterWorkflow."""
+    dashboard. No longer part of TwoStepSynthesisWorkflow/TwoStepFilmWorkflow's
+    own sequence (see TransferToCharacterizationWorkflow) -- kept as a manual
+    recovery action for a film that needs to land back on the internal plate
+    instead."""
 
     @workflow.run
     async def run(self, well: str) -> StageResult:
         return await workflow.execute_activity(
             "transfer_from_external_heater",
+            well,
+            task_queue=DOBOT_QUEUE,
+            result_type=StageResult,
+            start_to_close_timeout=ACTIVITY_TIMEOUT,
+        )
+
+
+@workflow.defn
+class TransferToCharacterizationWorkflow:
+    """One-shot manual Dobot transfer of a single well from the external
+    heater onto the characterization plate, triggered directly from the
+    dashboard -- e.g. to resume a TwoStepSynthesisWorkflow run whose parent
+    workflow died after a film's anneal finished, without redoing the OT2
+    upload/preflight/play sequence. Not part of TwoStepSynthesisWorkflow/
+    TwoStepFilmWorkflow's own sequence (which calls transfer_to_characterization
+    directly) -- same rationale as TransferFilmWorkflow. Parks (and holds
+    parked) the Tsuru gantry for the whole move -- see that activity's own
+    docstring in dobot/activities.py."""
+
+    @workflow.run
+    async def run(self, well: str) -> StageResult:
+        return await workflow.execute_activity(
+            "transfer_to_characterization",
             well,
             task_queue=DOBOT_QUEUE,
             result_type=StageResult,
@@ -1417,6 +1453,28 @@ class TransferAllFromExternalHeaterWorkflow:
         for well in wells:
             result = await workflow.execute_activity(
                 "transfer_from_external_heater",
+                well,
+                task_queue=DOBOT_QUEUE,
+                result_type=StageResult,
+                start_to_close_timeout=ACTIVITY_TIMEOUT,
+            )
+            results.append(result)
+        return results
+
+
+@workflow.defn
+class TransferAllToCharacterizationWorkflow:
+    """External-heater-to-characterization-plate version of
+    TransferAllToExternalHeaterWorkflow, same rationale -- one
+    transfer_to_characterization activity call per well, looped, stopping
+    immediately on the first failure."""
+
+    @workflow.run
+    async def run(self, wells: list[str]) -> list[StageResult]:
+        results: list[StageResult] = []
+        for well in wells:
+            result = await workflow.execute_activity(
+                "transfer_to_characterization",
                 well,
                 task_queue=DOBOT_QUEUE,
                 result_type=StageResult,

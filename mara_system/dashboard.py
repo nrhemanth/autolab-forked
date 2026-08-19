@@ -42,7 +42,14 @@ from temporalio.client import Client
 
 from mara_system.models import all_wells
 from mara_system.ot2.shared import BatchRunInput
-from mara_system.ot2.timers import build_sample_rows, heater_setpoint, parse_timestamp, read_sample_data
+from mara_system.ot2.timers import (
+    anneal_heater_setpoint,
+    build_sample_rows,
+    heater_setpoint,
+    hotcast_heater_setpoint,
+    parse_timestamp,
+    read_sample_data,
+)
 from mara_system.workflows import (
     CameraCaptureMultiWorkflow,
     CaptureBackgroundWorkflow,
@@ -53,9 +60,11 @@ from mara_system.workflows import (
     OT2ActivateWorkflow,
     ParkGantryWorkflow,
     TransferAllFromExternalHeaterWorkflow,
+    TransferAllToCharacterizationWorkflow,
     TransferAllToExternalHeaterWorkflow,
     TransferFilmWorkflow,
     TransferFromExternalHeaterWorkflow,
+    TransferToCharacterizationWorkflow,
     TransferToExternalHeaterWorkflow,
     TwoStepSynthesisWorkflow,
     ZeroGantryWorkflow,
@@ -63,22 +72,14 @@ from mara_system.workflows import (
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
 
-# TwoStepSynthesisWorkflow only: how long to wait after a film's
-# internal_transfer_end (moved off the external annealing heater back onto
-# the internal hotplate) before the dashboard's "Moved to char plate" button
-# appears. Every well's PL characterize_film_grid call happens right after a
-# human clicks that button, so gating it on a fixed post-transfer delay
-# (rather than showing it the instant the transfer lands) keeps that delay
-# consistent well-to-well instead of depending on how quickly a human
-# happens to notice and click.
-CHARACTERIZE_READY_DELAY = timedelta(minutes=5)
-# MaraBatchWorkflow/PickupWorkflow only: unlike CHARACTERIZE_READY_DELAY
-# above, this doesn't gate when the "Characterize" button appears (it shows
-# as soon as transfer_film lands) -- it's how long PickupWorkflow itself
-# waits after a human clicks it (mark_characterize_ready) before grid PL
-# characterization actually starts, mirrored here just to compute the
-# "starts in ..." countdown shown after the click. Must match
-# workflows.py's CHARACTERIZE_START_DELAY.
+# MaraBatchWorkflow/PickupWorkflow only: how long PickupWorkflow itself waits
+# after a human clicks "Characterize" (mark_characterize_ready) before grid
+# PL characterization actually starts, mirrored here just to compute the
+# "starts in ..." countdown shown after the click. Must match workflows.py's
+# CHARACTERIZE_START_DELAY. TwoStepSynthesisWorkflow's own characterization
+# wait (POST_ANNEAL_COOLDOWN) has no equivalent dashboard countdown -- its
+# characterization-plate transfer is fully automated now
+# (transfer_to_characterization), with no human click to count down from.
 CHARACTERIZE_START_DELAY = timedelta(minutes=5)
 
 STAGE_COLORS = {
@@ -91,7 +92,7 @@ STAGE_COLORS = {
     "failed": "#b3261e",
     # TwoStepSynthesisWorkflow/TwoStepFilmWorkflow-only stages.
     "annealing_external": "#c98a1e",
-    "awaiting_characterization_transfer": "#7c5cbf",
+    "cooling": "#7c5cbf",
     "awaiting_camera": "#3f6fae",
     # MaraBatchWorkflow/PickupWorkflow only.
     "awaiting_characterize_confirm": "#7c5cbf",
@@ -315,7 +316,6 @@ async def _twostep_sample_states(client: Client, run_id: str) -> list[dict]:
             "well": s["well"],
             "stage": "pending",
             "remaining_seconds": None,
-            "char_ready_remaining_seconds": None,
             "peak_wavelength_nm": None,
             "peak_intensity": None,
         }
@@ -333,11 +333,6 @@ async def _twostep_sample_states(client: Client, run_id: str) -> list[dict]:
                 state["stage"] = film_state.get("status") or state["stage"]
                 state["peak_wavelength_nm"] = film_state.get("peak_wavelength_nm")
                 state["peak_intensity"] = film_state.get("peak_intensity")
-                if state["stage"] == "awaiting_characterization_transfer":
-                    internal_transfer_end = (film_state.get("timings") or {}).get("internal_transfer_end")
-                    if internal_transfer_end is not None:
-                        ready_at = parse_timestamp(internal_transfer_end) + CHARACTERIZE_READY_DELAY
-                        state["char_ready_remaining_seconds"] = max(0.0, (ready_at - now).total_seconds())
 
         states.append(state)
     return states
@@ -357,8 +352,6 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
             glow = " active-glow" if s["stage"] in ("transferring", "characterizing") else ""
             if s["stage"] == "annealing_external" and s["remaining_seconds"] is not None:
                 timer = f'<div class="well-timer">{_fmt_clock(s["remaining_seconds"])}</div>'
-            elif s["stage"] == "awaiting_characterization_transfer" and s["char_ready_remaining_seconds"]:
-                timer = f'<div class="well-timer">ready in {_fmt_clock(s["char_ready_remaining_seconds"])}</div>'
             else:
                 timer = ""
             cells.append(f"""<div class="well{glow}" style="--stage-color:{color}">
@@ -368,24 +361,13 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 {timer}</div>""")
 
     legend_stages = [
-        "pending", "annealing_external", "transferring", "awaiting_characterization_transfer",
+        "pending", "annealing_external", "transferring", "cooling",
         "characterizing", "awaiting_camera", "done", "failed",
     ]
     legend = "".join(
         f'<span class="legend-item"><span class="legend-swatch" style="background:{STAGE_COLORS.get(stage, "#999")}"></span>{stage}</span>'
         for stage in legend_stages
     )
-
-    def _action_cell(s: dict) -> str:
-        if s["stage"] != "awaiting_characterization_transfer":
-            return "-"
-        remaining = s["char_ready_remaining_seconds"]
-        if remaining:
-            return f'<span class="stage">ready in {_fmt_clock(remaining)}</span>'
-        return (
-            f'<form method="post" action="/twostep/runs/{run_id}/{s["well"]}/mark-moved">'
-            f'<button>Moved to char plate</button></form>'
-        )
 
     table_rows = "".join(
         f"""<tr>
@@ -394,7 +376,6 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 <td>{_fmt_clock(s["remaining_seconds"]) if s["remaining_seconds"] is not None else "-"}</td>
 <td>{f"{s['peak_wavelength_nm']:.1f}" if s["peak_wavelength_nm"] is not None else "-"}</td>
 <td>{f"{s['peak_intensity']:.1f}" if s["peak_intensity"] is not None else "-"}</td>
-<td>{_action_cell(s)}</td>
 </tr>"""
         for s in sorted(states, key=lambda s: s["sample_id"])
     )
@@ -404,7 +385,7 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 <div class="plate">{"".join(cells)}</div>
 <div class="legend">{legend}</div>
 <table>
-<tr><th>Sample ID</th><th>Well</th><th>Stage</th><th>Anneal left</th><th>Peak (nm)</th><th>Peak (int)</th><th>Action</th></tr>
+<tr><th>Sample ID</th><th>Well</th><th>Stage</th><th>Anneal left</th><th>Peak (nm)</th><th>Peak (int)</th></tr>
 {table_rows}
 </table>
 """
@@ -544,6 +525,10 @@ against. Required at least once before "Characterize PL" will run live.</p>
     <label>Well<select name="well">{WELL_OPTIONS}</select></label>
     <button type="submit">Transfer from external heater</button>
   </form>
+  <form method="post" action="/manual/transfer-char">
+    <label>Well<select name="well">{WELL_OPTIONS}</select></label>
+    <button type="submit">Transfer to characterization plate</button>
+  </form>
   <form method="post" action="/manual/transfer-all-ext">
     <p>Tests every well A1-D4 in order, deck -> external heater. Stops at the
     first failure rather than continuing through the rest -- watch it closely.</p>
@@ -553,6 +538,11 @@ against. Required at least once before "Characterize PL" will run live.</p>
     <p>Tests every well A1-D4 in order, external heater -> internal hotplate.
     Stops at the first failure rather than continuing through the rest -- watch it closely.</p>
     <button type="submit">Test all: external -&gt; internal</button>
+  </form>
+  <form method="post" action="/manual/transfer-all-char">
+    <p>Tests every well A1-D4 in order, external heater -> characterization plate.
+    Stops at the first failure rather than continuing through the rest -- watch it closely.</p>
+    <button type="submit">Test all: external -&gt; characterization</button>
   </form>
   <form method="post" action="/manual/characterize">
     <label>Wells (ctrl/cmd-click for multiple -- scanned in order, e.g. A1 then A2)
@@ -725,7 +715,11 @@ async def create_twostep_run(
     rows = read_sample_data(csv_path)
     samples = build_sample_rows(rows)
     try:
-        heater_celsius = heater_setpoint(rows)  # fail fast, before touching Temporal at all
+        # Two independent setpoints -- hotcast_temperature (internal/deck
+        # hotplate) and anneal_temperature (external anneal hotplate) --
+        # unlike /runs' single-hotplate heater_setpoint above.
+        hotcast_celsius = hotcast_heater_setpoint(rows)
+        anneal_celsius = anneal_heater_setpoint(rows)
     except ValueError as exc:
         return _page(f"<h1>Start a two-step synthesis run</h1><p>{exc}</p><p><a href=\"/\">&larr; back</a></p>")
     batch_input = BatchRunInput(
@@ -733,8 +727,9 @@ async def create_twostep_run(
         protocol_path=protocol_path,
         samples_csv_path=str(UPLOAD_DIR_FOR_WORKER / filename),  # what the worker should open
         samples=samples,
-        heater_celsius=heater_celsius,
+        heater_celsius=hotcast_celsius,
         drop_cast_protocol_path=drop_cast_protocol_path,
+        external_heater_celsius=anneal_celsius,
     )
 
     client: Client = app.state.client
@@ -816,22 +811,6 @@ async def twostep_lights_on(run_id: str):
         await client.get_workflow_handle(run_id).signal("confirm_lights_on")
     except Exception as exc:
         return _page(f'<h1>{run_id}</h1><p>Could not send signal: {exc}</p>'
-                     f'<p><a href="/twostep/runs/{run_id}">&larr; back</a></p>')
-    return RedirectResponse(f"/twostep/runs/{run_id}", status_code=303)
-
-
-@app.post("/twostep/runs/{run_id}/{well}/mark-moved")
-async def twostep_mark_moved(run_id: str, well: str):
-    """Only click this once the film has actually been physically moved from
-    the internal hotplate onto the characterization plate by hand -- see
-    TwoStepFilmWorkflow's mark_moved_to_characterization signal docstring."""
-    if well not in all_wells():
-        return HTMLResponse("Unknown well.", status_code=400)
-    client: Client = app.state.client
-    try:
-        await client.get_workflow_handle(f"twostep-{well}-{run_id}").signal("mark_moved_to_characterization")
-    except Exception as exc:
-        return _page(f'<h1>{run_id}</h1><p>Could not send signal for {well}: {exc}</p>'
                      f'<p><a href="/twostep/runs/{run_id}">&larr; back</a></p>')
     return RedirectResponse(f"/twostep/runs/{run_id}", status_code=303)
 
@@ -1014,8 +993,9 @@ async def manual_park_gantry() -> HTMLResponse:
 @app.post("/manual/heater", response_class=HTMLResponse)
 async def manual_heater(celsius: float = Form(...)) -> HTMLResponse:
     """No well involved -- this activates the hotplate itself, independent
-    of any batch run. Can take several minutes (up to
-    workflows.HEATER_ACTIVATE_TIMEOUT) if the plate is starting cold."""
+    of any batch run. Blocks for a fixed HEATER_WARMUP_SECONDS (5 min, see
+    hotplate/activities.py) regardless of starting temperature -- it no
+    longer polls the IKA's own measured temperature to decide readiness."""
     run_id = f"manual-heater-{uuid.uuid4().hex[:8]}"
     client: Client = app.state.client
     try:
@@ -1223,14 +1203,48 @@ async def manual_transfer_all_from_ext() -> HTMLResponse:
 """)
 
 
+@app.post("/manual/transfer-all-char", response_class=HTMLResponse)
+async def manual_transfer_all_char() -> HTMLResponse:
+    """Characterization-plate leg's own version of manual_transfer_all_ext
+    -- every well A1-D4, in order, external heater -> characterization
+    plate, via TransferAllToCharacterizationWorkflow. Same rationale and
+    same stops-at-first-failure behavior; each transfer parks (and holds
+    parked) the Tsuru gantry, same as the single-well action below."""
+    wells = all_wells()
+    run_id = f"manual-transfer-all-char-{uuid.uuid4().hex[:8]}"
+    client: Client = app.state.client
+    try:
+        results = await client.execute_workflow(
+            TransferAllToCharacterizationWorkflow.run,
+            wells,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Test all: external &rarr; characterization</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    rows = "".join(f"""<tr>
+<td>{r.well}</td><td>{r.detail}</td><td>{r.duration_seconds:.1f}s</td>
+</tr>""" for r in results)
+    return _page(f"""
+<h1>Test all: external &rarr; characterization</h1>
+<table>
+<tr><th>Well</th><th>Detail</th><th>Duration</th></tr>
+{rows}
+</table>
+<p><a href="/">&larr; back</a></p>
+""")
+
+
 # well -> (button label, workflow class, workflow-id prefix), keyed by the
 # {action} path segment used in /manual/{action} and the index page's forms.
 # "characterize" and "camera" moved to their own dedicated
 # /manual/characterize, /manual/camera routes above once they gained
-# multi-well support. transfer-ext/transfer-from-ext are the two-step
-# pipeline's Dobot legs, exposed as their own escape hatch for resuming a
-# TwoStepSynthesisWorkflow run whose parent died mid-run without redoing
-# the OT2 upload/preflight/play sequence.
+# multi-well support. transfer-ext/transfer-from-ext/transfer-char are the
+# two-step pipeline's Dobot legs, exposed as their own escape hatch for
+# resuming a TwoStepSynthesisWorkflow run whose parent died mid-run without
+# redoing the OT2 upload/preflight/play sequence.
 MANUAL_ACTIONS = {
     "transfer": ("Transfer film", TransferFilmWorkflow, "manual-transfer"),
     "transfer-ext": (
@@ -1242,6 +1256,11 @@ MANUAL_ACTIONS = {
         "Transfer from external heater",
         TransferFromExternalHeaterWorkflow,
         "manual-transfer-from-ext",
+    ),
+    "transfer-char": (
+        "Transfer to characterization plate",
+        TransferToCharacterizationWorkflow,
+        "manual-transfer-char",
     ),
 }
 
