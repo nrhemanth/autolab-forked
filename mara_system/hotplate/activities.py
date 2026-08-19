@@ -17,9 +17,14 @@ from temporalio import activity
 from mara_system.hotplate.hp_rct5 import IkaRct5
 from mara_system.models import HeaterResult
 
-TEMPERATURE_TOLERANCE_C = 2.0  # within this many degrees counts as "at temperature"
-POLL_SECONDS = 5.0
-TEMPERATURE_TIMEOUT_SECONDS = 20 * 60  # give up and raise if still short of setpoint after this long
+# Used to poll IkaRct5.get_hotplate_temperature() (IN_PV_1) until it read
+# within TEMPERATURE_TOLERANCE_C of the setpoint -- dropped 2026-08-19 after
+# a real run showed IN_PV_1 stuck reporting 0.0 C on both hotplates the
+# whole time despite their own front panels correctly reading at setpoint --
+# the query itself isn't trustworthy on this hardware, so activate_heater no
+# longer blocks on it at all. HEATER_WARMUP_SECONDS below replaces it with a
+# flat wait instead.
+HEATER_WARMUP_SECONDS = 1 * 60  # fixed wait after start_heating() before considering the plate ready
 
 
 class HeaterActivities:
@@ -42,14 +47,15 @@ class HeaterActivities:
 
     @activity.defn(name="activate_heater")
     async def activate_heater(self, celsius: float) -> HeaterResult:
-        """Sets the hotplate's setpoint, starts heating, and blocks until the
-        measured hotplate temperature is within TEMPERATURE_TOLERANCE_C of
-        the setpoint -- the drop-cast can't start on a plate that isn't
-        actually at temperature yet. Raises TimeoutError if it's still short
-        after TEMPERATURE_TIMEOUT_SECONDS (the caller's own
-        start_to_close_timeout should be set a bit longer than that, so this
-        message -- not a generic Temporal timeout -- is what actually
-        surfaces)."""
+        """Sets the hotplate's setpoint, starts heating, and waits a flat
+        HEATER_WARMUP_SECONDS before returning -- does NOT poll the IKA's own
+        measured temperature to decide readiness (see HEATER_WARMUP_SECONDS's
+        comment for why: IN_PV_1 read back 0.0 C the whole time on a real run
+        even though the hotplate's own front panel correctly showed it at
+        setpoint, so that readback isn't trustworthy on this hardware).
+        reached_celsius is always just `celsius` and reached is always True
+        as a result -- there's no live reading to report or fail against
+        anymore, only the fixed wait."""
         start = datetime.now(timezone.utc)
 
         if not self.live:
@@ -74,24 +80,17 @@ class HeaterActivities:
 
         await asyncio.to_thread(_start)
 
-        elapsed = 0.0
-        current = await asyncio.to_thread(self._heater.get_hotplate_temperature)
-        while abs(current - celsius) > TEMPERATURE_TOLERANCE_C:
-            if elapsed >= TEMPERATURE_TIMEOUT_SECONDS:
-                raise TimeoutError(
-                    f"IKA hotplate did not reach {celsius:.1f} C within "
-                    f"{TEMPERATURE_TIMEOUT_SECONDS / 60:.0f} min (stuck at {current:.1f} C)"
-                )
-            await asyncio.sleep(POLL_SECONDS)
-            elapsed += POLL_SECONDS
-            current = await asyncio.to_thread(self._heater.get_hotplate_temperature)
-            activity.logger.info(f"[Heater] current={current:.1f} C, target={celsius:.1f} C")
+        activity.logger.info(
+            f"[Heater] heating to {celsius:.1f} C, waiting {HEATER_WARMUP_SECONDS / 60:.0f} min "
+            "(not polling the IKA's own temperature readback -- see HEATER_WARMUP_SECONDS)"
+        )
+        await asyncio.sleep(HEATER_WARMUP_SECONDS)
 
         end = datetime.now(timezone.utc)
-        activity.logger.info(f"[Heater] at temperature ({current:.1f} C)")
+        activity.logger.info(f"[Heater] warmup wait done, proceeding (target {celsius:.1f} C)")
         return HeaterResult(
             target_celsius=celsius,
-            reached_celsius=current,
+            reached_celsius=celsius,
             start_time=start.isoformat(),
             end_time=end.isoformat(),
             duration_seconds=(end - start).total_seconds(),

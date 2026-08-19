@@ -94,9 +94,11 @@ from mara_system.workflows import (
     PickupWorkflow,
     SmokeTestWorkflow,
     TransferAllFromExternalHeaterWorkflow,
+    TransferAllToCharacterizationWorkflow,
     TransferAllToExternalHeaterWorkflow,
     TransferFilmWorkflow,
     TransferFromExternalHeaterWorkflow,
+    TransferToCharacterizationWorkflow,
     TransferToExternalHeaterWorkflow,
     TwoStepFilmWorkflow,
     TwoStepSynthesisWorkflow,
@@ -137,13 +139,15 @@ async def main() -> None:
     mode = "LIVE HARDWARE" if LIVE_HARDWARE else "dry run (simulated)"
     print(f"Mara workers starting in {mode} mode.")
 
-    # Used to be shared with DobotActivities too, so it could hold Tsuru
-    # still (see park_for_transfer) while the arm transferred into a
-    # DANGER_WELLS well -- removed 2026-08-17 once the rig's geometry no
-    # longer put the Dobot near the Tsuru probe on any transfer leg (see
-    # DANGER_WELLS's comment in dobot/activities.py). Still passed to
-    # TsuruActivities alone below, though nothing else contends for it now
-    # since TSURU_QUEUE already caps concurrency at one activity at a time.
+    # Used to be shared with DobotActivities for every DANGER_WELLS transfer
+    # leg (holding Tsuru parked via park_for_transfer while the arm moved in)
+    # -- removed 2026-08-17 for those legs once the rig's geometry no longer
+    # put the Dobot near the Tsuru probe on any of them (see DANGER_WELLS's
+    # comment in dobot/activities.py). Wired back into DobotActivities below
+    # for transfer_to_characterization specifically -- the characterization
+    # plate sits on the Tsuru gantry, so that leg needs the gantry parked and
+    # held there (via this same lock, shared with TsuruActivities) for the
+    # whole Dobot move.
     arm_lock = asyncio.Lock()
 
     tsuru_activities = TsuruActivities(
@@ -158,7 +162,7 @@ async def main() -> None:
         camera_index=CAMERA_INDEX,
         camera_zoom=CAMERA_ZOOM,
     )
-    dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE)
+    dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE, tsuru=tsuru_activities, arm_lock=arm_lock)
     heater_activities = HeaterActivities(port=IKA_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
     # Second, physically separate IKA RCT 5 -- the external annealing heater
     # TwoStepSynthesisWorkflow drives on EXTERNAL_HEATER_QUEUE. Same
@@ -189,8 +193,10 @@ async def main() -> None:
                     TransferFilmWorkflow,
                     TransferToExternalHeaterWorkflow,
                     TransferFromExternalHeaterWorkflow,
+                    TransferToCharacterizationWorkflow,
                     TransferAllToExternalHeaterWorkflow,
                     TransferAllFromExternalHeaterWorkflow,
+                    TransferAllToCharacterizationWorkflow,
                     CharacterizeFilmWorkflow,
                     CharacterizeFilmsWorkflow,
                     CharacterizeFilmGridWorkflow,
@@ -224,6 +230,7 @@ async def main() -> None:
                     dobot_activities.test_transfer,
                     dobot_activities.transfer_to_external_heater,
                     dobot_activities.transfer_from_external_heater,
+                    dobot_activities.transfer_to_characterization,
                 ],
                 max_concurrent_activities=1,
             )
@@ -280,3 +287,4 @@ async def main() -> None:
 
 if __name__ == "__main__":
     asyncio.run(main())
+

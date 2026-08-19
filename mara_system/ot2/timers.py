@@ -19,7 +19,13 @@ def read_sample_data(csv_path: Path) -> list[dict]:
     anneal_time as an alias for anneal_min -- mara_ot2.py's own batch CSV
     (the same file this is now pointed at, uploaded as its CSV runtime
     parameter -- see batch_starter.py) names that column anneal_time; both
-    mean the same real-world quantity."""
+    mean the same real-world quantity.
+
+    Accepts either temperature schema: a single 'temperature' column
+    (MaraBatchWorkflow's single-hotplate CSV, read by heater_setpoint), or
+    both 'anneal_temperature'/'hotcast_temperature' (TwoStepSynthesisWorkflow's
+    two-hotplate CSV, read by anneal_heater_setpoint/hotcast_heater_setpoint)
+    -- see those functions' own docstrings."""
     with csv_path.open(newline="") as fh:
         rows = list(csv.DictReader(fh))
     if not rows:
@@ -27,22 +33,54 @@ def read_sample_data(csv_path: Path) -> list[dict]:
     if "anneal_min" not in rows[0] and "anneal_time" in rows[0]:
         for row in rows:
             row["anneal_min"] = row["anneal_time"]
-    for col in ("sample_id", "temperature", "anneal_min"):
+    for col in ("sample_id", "anneal_min"):
         if col not in rows[0]:
             raise ValueError(f"{csv_path} is missing required column '{col}'")
+    has_single_temp = "temperature" in rows[0]
+    has_two_step_temps = "anneal_temperature" in rows[0] and "hotcast_temperature" in rows[0]
+    if not has_single_temp and not has_two_step_temps:
+        raise ValueError(
+            f"{csv_path} is missing a temperature column -- need either 'temperature' "
+            "(single-hotplate pipelines) or both 'anneal_temperature' and "
+            "'hotcast_temperature' (TwoStepSynthesisWorkflow's two-hotplate CSV)"
+        )
     return rows
 
 
 def heater_setpoint(rows: list[dict]) -> float:
-    """All samples in a batch share one physical hotplate, so every row's
-    temperature must agree -- ported verbatim from the real Mara repo's
-    src/mara/timers.py. Called before starting a batch run (see
-    dashboard.py's /runs handler and MaraBatchWorkflow's heater activation)
-    so a CSV with inconsistent temperatures fails fast, before anything
-    physical happens."""
+    """MaraBatchWorkflow/single-hotplate pipelines only. All samples in a
+    batch share one physical hotplate, so every row's temperature must
+    agree -- ported verbatim from the real Mara repo's src/mara/timers.py.
+    Called before starting a batch run (see dashboard.py's /runs handler and
+    MaraBatchWorkflow's heater activation) so a CSV with inconsistent
+    temperatures fails fast, before anything physical happens. See
+    anneal_heater_setpoint/hotcast_heater_setpoint for
+    TwoStepSynthesisWorkflow's two-hotplate equivalent."""
     temps = {float(r["temperature"]) for r in rows}
     if len(temps) > 1:
         raise ValueError(f"batch CSV has inconsistent temperatures for one hotplate: {sorted(temps)}")
+    return temps.pop()
+
+
+def hotcast_heater_setpoint(rows: list[dict]) -> float:
+    """TwoStepSynthesisWorkflow only: the internal/deck hotplate's setpoint,
+    from the hotcast_temperature column -- same one-value-per-batch
+    validation as heater_setpoint(), just reading a differently-named column
+    since the two-step CSV carries two independent setpoints (see
+    anneal_heater_setpoint for the external one)."""
+    temps = {float(r["hotcast_temperature"]) for r in rows}
+    if len(temps) > 1:
+        raise ValueError(f"batch CSV has inconsistent hotcast_temperature values: {sorted(temps)}")
+    return temps.pop()
+
+
+def anneal_heater_setpoint(rows: list[dict]) -> float:
+    """TwoStepSynthesisWorkflow only: the external anneal hotplate's
+    setpoint, from the anneal_temperature column -- see
+    hotcast_heater_setpoint's own docstring."""
+    temps = {float(r["anneal_temperature"]) for r in rows}
+    if len(temps) > 1:
+        raise ValueError(f"batch CSV has inconsistent anneal_temperature values: {sorted(temps)}")
     return temps.pop()
 
 

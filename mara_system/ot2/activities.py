@@ -38,6 +38,21 @@ from mara_system.ot2.shared import CommandMarker
 # mara_ot2.py is uploaded standalone and runs on the robot, not imported here.
 BATCH_CSV_PARAMETER_NAME = "batch_csv"
 
+# MaraClient's own default (30s, ot2/runtime.py) is too short for
+# upload_protocol/create_run specifically -- both trigger a fresh
+# server-side protocol analysis on the OT-2's own (Raspberry Pi-class)
+# compute, which routinely takes longer than 30s for a protocol that parses/
+# validates a full CSV, and create_run's analysis can't be cached across
+# calls since TwoStepSynthesisWorkflow calls it once per film with a
+# different target_film_id/tip_index each time. Confirmed by a real
+# httpx.ReadTimeout on create_run during a live run. Both activities are
+# start_to_close_timeout'd generously at the Temporal layer already (30 min,
+# see workflows.py's StartRunInput calls) and use maximum_attempts=1
+# deliberately (see their own docstrings), so a timeout here loses real
+# progress with no retry -- this just needs to be long enough that the HTTP
+# layer isn't the thing giving up first.
+SLOW_HTTP_TIMEOUT_SECONDS = 180.0
+
 
 @activity.defn(name="upload_and_snap_preflight")
 def upload_and_snap_preflight(input: BatchRunInput) -> PreflightHandle:
@@ -52,7 +67,7 @@ def upload_and_snap_preflight(input: BatchRunInput) -> PreflightHandle:
     Don't let Temporal auto-retry this -- a retry would re-upload and
     re-snap from scratch.
     """
-    with MaraClient(input.robot_url) as Mara:
+    with MaraClient(input.robot_url, timeout=SLOW_HTTP_TIMEOUT_SECONDS) as Mara:
         Mara.health()
         protocol = Mara.upload_protocol(Path(input.protocol_path))
         activity.logger.info(f"uploaded protocol {protocol.id}")
@@ -81,7 +96,7 @@ def start_confirmed_run(input: StartRunInput) -> RunHandle:
     this -- retrying "play" after an ambiguous failure risks double-playing
     a run.
     """
-    with MaraClient(input.robot_url) as Mara:
+    with MaraClient(input.robot_url, timeout=SLOW_HTTP_TIMEOUT_SECONDS) as Mara:
         run = Mara.create_run(
             input.protocol_id,
             run_time_parameters=input.run_time_parameters,

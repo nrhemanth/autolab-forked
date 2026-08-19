@@ -278,23 +278,28 @@ def gripper_close(robot):
 # and there's no need for it, unlike Tsuru's serial port which loses its
 # calibrated state if reopened mid-run (see tsuru_gantry.py).
 
-# Three files, merged -- mirrors the reference transfer_film.py script's own
+# Four files, merged -- mirrors the reference transfer_film.py script's own
 # WAYPOINTS_FILES list this class was ported from. waypoints.json only has
 # the three fixed named points (start_pos/safe_outer, moved via MovJ and so
 # need "joints"; safe1, moved via MovL since 2026-08-17 and so only has
 # "pose" -- see _move_to_safe_transit's own comment); inline_A1toD4.json/
-# external_A1toD4.json are
-# where every well's real "{cell}_inline"/"{cell}_external" pick/place
-# position actually lives (pose-only, which is all _move_to_waypoint needs)
-# -- the single source of truth for those, not duplicated in waypoints.json
-# (a redundant A1 copy used to live there too; it silently drifted out of
-# sync with these files during a real recalibration and was removed).
-# Loading only waypoints.json here (as this file used to) silently limited
-# every real transfer to A1 -- any other well raised a plain KeyError.
+# external_A1toD4.json/characterize_A1toD4.json are
+# where every well's real "{cell}_inline"/"{cell}_external"/"characterize_{cell}"
+# pick/place position actually lives (pose-only, which is all
+# _move_to_waypoint needs) -- the single source of truth for those, not
+# duplicated in waypoints.json (a redundant A1 copy used to live there too;
+# it silently drifted out of sync with these files during a real
+# recalibration and was removed). characterize_A1toD4.json records the
+# characterization plate's own drop-off points -- named "characterize_{cell}"
+# (not "{cell}_characterize") since that's how it was recorded; see
+# transfer_to_characterization, the only place these get looked up. Loading
+# only waypoints.json here (as this file used to) silently limited every
+# real transfer to A1 -- any other well raised a plain KeyError.
 WAYPOINTS_FILES = [
     Path(__file__).parent / "waypoints.json",
     Path(__file__).parent / "inline_A1toD4.json",
     Path(__file__).parent / "external_A1toD4.json",
+    Path(__file__).parent / "characterize_A1toD4.json",
 ]
 HOME_NAME = "start_pos"
 SAFE_OUTER_NAME = "safe_outer"  # always transit through this before reaching any pick/place waypoint
@@ -528,11 +533,41 @@ class DobotTransfer:
         self._transfer_between(cell, "inline", "external")
 
     def transfer_from_external_heater(self, cell: str) -> None:
-        """TwoStepFilmWorkflow only: external heater -> internal hotplate
-        (deck/inline), once anneal is done -- the reverse of transfer(). The
-        characterization-plate leg isn't automated yet, so this is where the
-        film waits instead."""
+        """External heater -> internal hotplate (deck/inline), the reverse
+        of transfer(). No longer used by TwoStepSynthesisWorkflow's own
+        per-film pipeline (see transfer_to_characterization) now that the
+        characterization plate itself is reachable directly -- kept as a
+        manual escape hatch (dashboard's "Transfer from external heater"/
+        "Test all: external -> internal" actions) for recovering a film
+        that still needs to land back on the internal plate for some
+        reason."""
         self._transfer_between(cell, "external", "inline")
+
+    def transfer_to_characterization(self, cell: str) -> None:
+        """TwoStepFilmWorkflow only: external heater -> characterization
+        plate, once anneal is done -- replaces the old external heater ->
+        internal hotplate leg (transfer_from_external_heater) now that the
+        characterization plate is ready. The characterization plate sits on
+        the Tsuru gantry itself, not the OT2 deck or the external heater's
+        housing, so neither _clear_liquid_handler_housing nor
+        _clear_housing_external applies here the way they do for an
+        inline/external drop-off. Caller (DobotActivities.transfer_to_characterization)
+        must park the Tsuru gantry -- and hold arm_lock through the whole
+        move, not just the park -- before calling this, so the gantry stays
+        clear and stationary while the Dobot reaches in and places the film
+        on "characterize_{cell}"."""
+        if self._robot is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        pick_name = f"{cell}_external"
+        place_name = f"characterize_{cell}"
+
+        self._move_to_home()
+        self._move_to_waypoint(pick_name)
+        self._pick_up_film()
+        self._move_to_safe_transit()
+        self._move_to_waypoint(place_name)
+        self._drop_off_film()
+        self._move_to_home()
 
 
 # ----------------------------------------------------------------------

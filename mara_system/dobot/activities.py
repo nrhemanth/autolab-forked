@@ -24,6 +24,7 @@ from temporalio import activity
 from mara_system.models import StageResult
 from mara_system.dobot.dobot import DobotTransfer
 from mara_system.robot_protocols.tests import dobot_test
+from mara_system.tsuru.activities import TsuruActivities
 
 # Formerly: wells where the Dobot's drop-off motion physically collided
 # with the Tsuru probe's resting position (near the A1 side of the plate)
@@ -58,14 +59,20 @@ async def _simulate_stage(well: str, robot: str, min_seconds: float, max_seconds
 class DobotActivities:
     """Owns one persistent Dobot E6 connection for the whole worker process.
 
-    Used to also take a `tsuru`/`arm_lock` pair to hold the Tsuru probe
-    clear of DANGER_WELLS during a transfer -- removed once the rig's
-    geometry no longer put the Dobot near the probe on any leg (see
-    DANGER_WELLS's comment in this module)."""
+    `tsuru`/`arm_lock` used to also guard every transfer leg, holding the
+    Tsuru probe clear of DANGER_WELLS during a transfer -- removed for those
+    legs once the rig's geometry no longer put the Dobot near the probe on
+    any of them (see DANGER_WELLS's comment in this module). They're wired
+    back in here for transfer_to_characterization specifically: the
+    characterization plate sits on the Tsuru gantry itself, so that leg
+    needs the gantry parked *and held there* (not just clear of one danger
+    well) for the whole Dobot move, not merely during setup."""
 
-    def __init__(self, ip: str, live: bool):
+    def __init__(self, ip: str, live: bool, tsuru: TsuruActivities, arm_lock: asyncio.Lock):
         self.live = live
         self._transfer = DobotTransfer(ip=ip) if live else None
+        self._tsuru = tsuru
+        self._arm_lock = arm_lock
 
     def connect(self) -> None:
         if self._transfer is not None:
@@ -143,11 +150,50 @@ class DobotActivities:
 
     @activity.defn(name="transfer_from_external_heater")
     async def transfer_from_external_heater(self, well: str) -> StageResult:
-        """TwoStepFilmWorkflow only: external heater -> internal hotplate
-        (deck/inline), once anneal is done -- the reverse of transfer_film.
-        No longer takes arm_lock/park_for_transfer here -- see
-        DANGER_WELLS's comment above."""
+        """No longer TwoStepSynthesisWorkflow's own per-film leg -- see
+        transfer_to_characterization -- kept as a manual escape hatch
+        (dashboard's "Transfer from external heater"/"Test all: external ->
+        internal" actions). External heater -> internal hotplate
+        (deck/inline), the reverse of transfer_film. No longer takes
+        arm_lock/park_for_transfer here -- see DANGER_WELLS's comment
+        above."""
         return await self._do_transfer_from_external_heater(well)
+
+    async def _do_transfer_to_characterization(self, well: str) -> StageResult:
+        if not self.live:
+            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to characterization plate")
+
+        start = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT] starting {well} external heater -> characterization plate")
+        await asyncio.to_thread(self._transfer.transfer_to_characterization, well)
+        end = datetime.now(timezone.utc)
+        activity.logger.info(f"[DOBOT] finished {well} external heater -> characterization plate")
+        return StageResult(
+            well=well,
+            start_time=start.isoformat(),
+            end_time=end.isoformat(),
+            duration_seconds=(end - start).total_seconds(),
+            detail="transferred to characterization plate",
+        )
+
+    @activity.defn(name="transfer_to_characterization")
+    async def transfer_to_characterization(self, well: str) -> StageResult:
+        """TwoStepFilmWorkflow only (see workflows.py): external heater ->
+        characterization plate, once anneal is done -- the characterization
+        plate sits on the Tsuru gantry, so unlike every other transfer leg
+        in this class this one holds arm_lock across both parking the
+        gantry (TsuruActivities.park_for_transfer, a direct in-process call,
+        not a separate Temporal activity -- doing it that way, under the
+        same lock, is the only way to guarantee nothing on TSURU_QUEUE
+        (e.g. another well's characterize_film_grid) can move the gantry
+        again in the gap between "parked" and "Dobot actually done
+        placing the film") and the Dobot move itself, live only."""
+        if not self.live:
+            return await self._do_transfer_to_characterization(well)
+
+        async with self._arm_lock:
+            await asyncio.to_thread(self._tsuru.park_for_transfer)
+            return await self._do_transfer_to_characterization(well)
 
     @activity.defn(name="dobot_test_transfer")
     async def test_transfer(self, cell: str) -> StageResult:

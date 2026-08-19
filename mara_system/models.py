@@ -19,19 +19,18 @@ class FilmStatus(str, Enum):
     FAILED = "failed"
     # TwoStepFilmWorkflow only (see workflows.py) -- the real film physically
     # leaves the OT2 deck for an external heater immediately after dropcast,
-    # anneals there, then comes back to the internal hotplate plate to wait
-    # (characterization-plate transfer isn't automated yet). TRANSFERRING is
-    # reused for both Dobot legs (deck -> external heater, external heater ->
-    # internal hotplate) -- ANNEALING_EXTERNAL and
-    # AWAITING_CHARACTERIZATION_TRANSFER are the two states that don't exist
-    # in the single-hotplate pipelines.
+    # anneals there, then transfers straight to the characterization plate
+    # (on the Tsuru gantry -- see transfer_to_characterization) once its
+    # anneal is done. TRANSFERRING is reused for both Dobot legs (deck ->
+    # external heater, external heater -> characterization plate) --
+    # ANNEALING_EXTERNAL is the one state that doesn't exist in the
+    # single-hotplate pipelines.
     ANNEALING_EXTERNAL = "annealing_external"
-    # TwoStepFilmWorkflow only: set for POST_ANNEAL_COOLDOWN (workflows.py)
-    # right after the film's moved back to the internal hotplate, before it
-    # waits for a human to move it to the characterization plate -- gives it
-    # time to cool off the external heater before anyone touches it.
+    # TwoStepFilmWorkflow only: set for whatever's left of POST_ANNEAL_COOLDOWN
+    # (workflows.py) right after the film lands on the characterization
+    # plate, before PL characterization starts -- gives it time to cool off
+    # the external heater before it's read.
     COOLING = "cooling"
-    AWAITING_CHARACTERIZATION_TRANSFER = "awaiting_characterization_transfer"
     # PickupWorkflow only: set once the Dobot's transferred the film onto the
     # characterization plate, while it waits for a human to click
     # "Characterize" (mark_characterize_ready) confirming the film is
@@ -65,12 +64,13 @@ class StageResult:
 
 @dataclass
 class HeaterResult:
-    """Returned by activate_heater (mara_system.hotplate.activities) once the
-    IKA hotplate reaches its setpoint, or the activity gives up waiting --
-    see TEMPERATURE_TIMEOUT/TEMPERATURE_TOLERANCE_C there. `reached` is
-    False only for a real (live) call that timed out; simulated calls
-    always report reached=True after a short sleep, like the other robot
-    activities' _simulate_stage."""
+    """Returned by activate_heater (mara_system.hotplate.activities) once its
+    fixed HEATER_WARMUP_SECONDS wait is done -- a real (live) call no longer
+    polls the IKA's own measured temperature to decide readiness (that
+    readback proved unreliable on real hardware, see HEATER_WARMUP_SECONDS's
+    comment), so `reached` is always True and `reached_celsius` always just
+    echoes `target_celsius`; simulated calls report the same after a short
+    sleep, like the other robot activities' _simulate_stage."""
 
     target_celsius: float
     reached_celsius: float
@@ -97,17 +97,16 @@ class FilmTimings:
     camera_characterize_at: str | None = None
     # Only set by TwoStepFilmWorkflow/TwoStepSynthesisWorkflow (see
     # workflows.py): the deck -> external heater Dobot leg, the anneal dwell
-    # on the external heater itself, the external heater -> internal
-    # hotplate Dobot leg back, when a human signalled the film had been
-    # moved to the characterization plate, and the batch-level camera sweep
-    # that runs once for every well after the lights_on signal.
+    # on the external heater itself, the external heater -> characterization
+    # plate Dobot leg (transfer_to_characterization, on the Tsuru gantry),
+    # and the batch-level camera sweep that runs once for every well after
+    # the lights_on signal.
     ext_heater_transfer_start: str | None = None
     ext_heater_transfer_end: str | None = None
     anneal_start: str | None = None
     anneal_end: str | None = None
-    internal_transfer_start: str | None = None
-    internal_transfer_end: str | None = None
-    characterization_transfer_at: str | None = None
+    characterization_transfer_start: str | None = None
+    characterization_transfer_end: str | None = None
     camera_start: str | None = None
     camera_end: str | None = None
     # PickupWorkflow only: when a human clicked "Characterize"

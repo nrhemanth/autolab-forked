@@ -210,7 +210,11 @@ class TsuruActivities:
         refuse to run live until this has succeeded at least once this session
         (characterize_film/characterize_films/characterize_film_grid don't
         guard on it -- operator zeroes manually as routine before every
-        session, so the extra hard block there was just friction)."""
+        session, so the extra hard block there was just friction).
+        TsuruCharacterize.zero() itself additionally refuses to run at all
+        if this class's own last commanded gantry move was home() -- only
+        park() or an untracked/fresh position (a manual push, or a new
+        connect()) are trusted; see that method's docstring."""
         if not self.live or self._gantry is None:
             return "simulated (no live gantry attached)"
         await asyncio.to_thread(self._gantry.zero)
@@ -258,7 +262,7 @@ class TsuruActivities:
 
     @activity.defn(name="characterize_film")
     async def characterize_film(self, well: str, sample_id: str | None = None) -> StageResult:
-        """Saves as "{well}_{sample_id}_0.csv"/".txt" if sample_id is given,
+        """Saves as "PL_{well}_{sample_id}_0.csv"/".txt" if sample_id is given,
         else "{well}_0.csv"/".txt" -- point is always 0 here (a single-point
         read), distinct from characterize_film_grid's 1-9 numbered points."""
         if not self.live:
@@ -268,7 +272,7 @@ class TsuruActivities:
         activity.logger.info(f"[Tsuru] starting {well}")
         # point is always 0 here -- a single-point read, distinct from
         # characterize_film_grid's 1-9 numbered points.
-        stem = f"{well}_{sample_id}_0" if sample_id else f"{well}_0"
+        stem = f"PL_{well}_{sample_id}_0" if sample_id else f"{well}_0"
 
         if self._spectrometer is not None and self._wavelengths is None:
             raise RuntimeError(
@@ -378,7 +382,7 @@ class TsuruActivities:
 
                 # point is always 0 -- each well here is a single-point read,
                 # same as characterize_film.
-                stem = f"{well}_{sample_id}_0" if sample_id else f"{well}_0"
+                stem = f"PL_{well}_{sample_id}_0" if sample_id else f"PL_{well}_0"
                 intensities = self._spectrometer.get_spectrum()
                 end = datetime.now(timezone.utc)
                 spectrum_path = self._write_spectrum_csv(stem, intensities)
@@ -435,7 +439,7 @@ class TsuruActivities:
 
         def _on_point(point: str) -> None:
             point_start = datetime.now(timezone.utc)
-            stem = f"{well}_{sample_id}_{point}" if sample_id else f"{well}_{point}"
+            stem = f"PL_{well}_{sample_id}_{point}" if sample_id else f"PL_{well}_{point}"
             intensities = self._spectrometer.get_spectrum()
             point_end = datetime.now(timezone.utc)
             spectrum_path = self._write_spectrum_csv(stem, intensities)
@@ -502,7 +506,7 @@ class TsuruActivities:
             frame = await asyncio.to_thread(_do)
         end = datetime.now(timezone.utc)
 
-        stem = f"{well}-{sample_id}" if sample_id else well
+        stem = f"PL_{well}-{sample_id}" if sample_id else f"PL_{well}"
         self.results_dir.mkdir(parents=True, exist_ok=True)
         image_path = self.results_dir / f"{stem}.jpg"
         cv2.imwrite(str(image_path), frame)
@@ -551,7 +555,7 @@ class TsuruActivities:
                 frame = self._camera_grabber.latest()
                 end = datetime.now(timezone.utc)
 
-                stem = f"{well}-{sample_id}" if sample_id else well
+                stem = f"CAMERA_{well}_{sample_id}" if sample_id else f"CAMERA_{well}"
                 self.results_dir.mkdir(parents=True, exist_ok=True)
                 image_path = self.results_dir / f"{stem}.jpg"
                 cv2.imwrite(str(image_path), frame)
