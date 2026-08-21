@@ -7,11 +7,10 @@ machine -- split the Worker() blocks below into separate scripts/processes
 pointed at the same Temporal server address to do that; nothing else
 changes.
 
-By default transfer_film/characterize_film run as safe simulations (no
-hardware touched). To drive the real Dobot E6 + Tsuru gantry + Ocean HDX,
-set:
+There is no dry-run/simulated mode -- transfer_film/characterize_film/
+activate_heater/camera_capture always drive real hardware, no fake results.
+Configure:
 
-    MARA_LIVE_HARDWARE=1
     DOBOT_IP=192.168.1.106        (default shown; the arm's real IP -- 192.168.5.1
                                    is only the controller's factory-default address,
                                    see dobot/dobot.py's module docstring)
@@ -23,37 +22,33 @@ set:
     IKA_EXTERNAL_PORT=COM9        (default shown; the separate external annealing IKA RCT 5's
                                    serial port, used by TwoStepSynthesisWorkflow only -- see
                                    workflows.py's EXTERNAL_HEATER_QUEUE)
+    CAMERA_INDEX=0                (default shown; USB webcam index for camera_capture)
+    CAMERA_ZOOM                   (unset by default; optional zoom level)
 
-Set MARA_SKIP_OCEAN_HDX=1 to drive the Tsuru gantry (and Dobot) for real
-while leaving the Ocean HDX spectrometer untouched entirely -- no connect(),
-no background capture, no spectrum capture -- for testing when the
-spectrometer isn't physically attached. characterize_film still moves the
-gantry to the well but returns a StageResult with no spectrum/peak data.
+Per-device skip flags let you leave one physical device untouched while
+everything else stays live -- for testing the rest of the rig in isolation
+when one device isn't reachable or isn't needed for what's being tested.
+None of these fake a result; they just skip touching that device and
+return early (StageResult/HeaterResult labeled "skipped", or a real but
+reduced result for the spectrometer specifically -- see below):
 
-Set MARA_SKIP_HEATER=1 to drive Dobot/Tsuru/camera for real while leaving
-both IKA hotplates (internal and external) untouched entirely -- no
-connect(), activate_heater runs simulated on both (same as MARA_LIVE_HARDWARE
-off) -- for testing everything else when the hotplates/their serial adapters
-aren't working or aren't physically attached. MaraBatchWorkflow/
-TwoStepSynthesisWorkflow still call activate_heater as normal; it just
-completes instantly against a fake setpoint instead of a real one.
+    MARA_SKIP_DOBOT=1       no connect(), transfer_film/etc. skip the arm
+    MARA_SKIP_HEATER=1      no connect(), activate_heater/deactivate_heater
+                             skip both IKA hotplates (internal and external)
+    MARA_SKIP_OCEAN_HDX=1   no connect(), no background capture, no spectrum
+                             capture -- but the Tsuru gantry (and Dobot)
+                             still move for real; characterize_film still
+                             moves to the well, just returns a StageResult
+                             with no spectrum/peak data instead of skipping
+                             outright, since the gantry move itself doesn't
+                             depend on the spectrometer being attached.
 
-Set MARA_SKIP_DOBOT=1 to drive Tsuru (and the heaters, unless also skipped)
-for real while leaving the Dobot E6 untouched entirely -- no connect(),
-transfer_film/etc. run simulated -- for testing Tsuru gantry/PL/camera work
-in isolation when the arm isn't reachable (e.g. powered off, wrong IP,
-network down) or you just don't need it for what you're testing. Combine
-with MARA_SKIP_HEATER and/or MARA_SKIP_OCEAN_HDX to isolate the gantry
-alone.
-
-synthesize_film always runs as a simulation -- it's only used by the older
-fully-simulated MaraRunWorkflow/FilmWorkflow demo path. A real batch run
-goes through MaraBatchWorkflow instead, which drives the real OT2 over HTTP
-via upload_and_snap_preflight/start_confirmed_run/get_run_status/
-list_new_markers (mara_system/ot2) -- point ROBOT_URL at either a real robot
-or mara-mock-robot (the FastAPI mock in the real Mara repo) when starting
-that workflow. MaraBatchWorkflow pauses between the first two, waiting for
-an approve_run signal, instead of blocking a terminal on stdin.
+There's no MARA_SKIP_OT2 yet -- upload_and_snap_preflight/start_confirmed_run
+feed the deck-confirm-photo gate that MaraBatchWorkflow/OT2ActivateWorkflow/
+TwoStepSynthesisWorkflow all pause on, so a stub result there needs more
+thought than the leaf-hardware skips above. Point ROBOT_URL at
+mara-mock-robot (the FastAPI mock in the real Mara repo) in the meantime if
+you need to exercise the pipeline without a real OT-2.
 
 Ocean HDX's SDK is a synchronous vendor library, and CapyClient's HTTP calls
 are synchronous httpx -- both need to run off the asyncio event loop, hence
@@ -73,7 +68,6 @@ from pathlib import Path
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from mara_system.activities import synthesize_film
 from mara_system.dobot.activities import DobotActivities
 from mara_system.hotplate.activities import HeaterActivities
 from mara_system.tsuru.activities import TsuruActivities
@@ -91,17 +85,13 @@ from mara_system.workflows import (
     CharacterizeFilmsWorkflow,
     CharacterizeFilmWorkflow,
     ExternalHeaterActivateWorkflow,
-    FilmWorkflow,
     HeaterActivateWorkflow,
     ManualFilmWorkflow,
     ManualRunWorkflow,
     MaraBatchWorkflow,
-    MaraRunWorkflow,
     OT2ActivateWorkflow,
     ParkGantryWorkflow,
     PickupWorkflow,
-    TransferAllToCharacterizationWorkflow,
-    TransferFilmWorkflow,
     TransferFromExternalHeaterWorkflow,
     TransferToCharacterizationWorkflow,
     TransferToExternalHeaterWorkflow,
@@ -111,30 +101,16 @@ from mara_system.workflows import (
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
 
-LIVE_HARDWARE = os.environ.get("MARA_LIVE_HARDWARE", "0") == "1"
 DOBOT_IP = os.environ.get("DOBOT_IP", "192.168.1.106")
 TSURU_PORT = os.environ.get("TSURU_PORT", "COM6")
 TSURU_PLATE_TYPE = os.environ.get("TSURU_PLATE_TYPE", "Thinfilm_20")
 TSURU_INTEGRATION_US = int(os.environ.get("TSURU_INTEGRATION_US", "500000"))
 RESULTS_DIR = Path(os.environ.get("MARA_RESULTS_DIR", "results"))
-# Set to skip the Ocean HDX spectrometer specifically (no connect(), no
-# background-calibration prompt, no spectrum capture) while still driving
-# the Tsuru gantry (and Dobot) for real -- for testing when the
-# spectrometer isn't physically attached.
+# Per-device skip flags -- see this module's own docstring for what each
+# one actually does (never a fake result, just "don't touch this device").
 SKIP_OCEAN_HDX = os.environ.get("MARA_SKIP_OCEAN_HDX", "0") == "1"
-# Set to skip the IKA hotplate specifically (no connect(), activate_heater
-# runs simulated) while still driving Dobot/Tsuru/camera for real -- for
-# testing when the hotplate/its serial adapter isn't working or attached.
 SKIP_HEATER = os.environ.get("MARA_SKIP_HEATER", "0") == "1"
-# Set to skip the Dobot E6 specifically (no connect(), transfer_film/etc.
-# run simulated) while still driving Tsuru/camera/heaters for real -- for
-# testing the gantry in isolation when the arm isn't reachable or isn't
-# needed for what's being tested.
 SKIP_DOBOT = os.environ.get("MARA_SKIP_DOBOT", "0") == "1"
-# camera_capture only drives a real USB webcam when explicitly opted into --
-# unlike the spectrometer, there's no existing pipeline step that already
-# needs it live, so it defaults off even under MARA_LIVE_HARDWARE.
-CAMERA_LIVE = os.environ.get("MARA_CAMERA_LIVE", "0") == "1"
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
 CAMERA_ZOOM = float(os.environ["CAMERA_ZOOM"]) if "CAMERA_ZOOM" in os.environ else None
 IKA_PORT = os.environ.get("IKA_PORT", "COM8")
@@ -145,8 +121,12 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     client = await Client.connect("localhost:7233")
 
-    mode = "LIVE HARDWARE" if LIVE_HARDWARE else "dry run (simulated)"
-    print(f"Mara workers starting in {mode} mode.")
+    print("Mara workers starting -- all activities drive real hardware.")
+    # Diagnostic: print exactly what this process resolved every skip flag
+    # to -- catches a stale/leftover $env: value from an earlier session, or
+    # a stale duplicate worker process still running elsewhere with an old
+    # value, without having to guess from activity logs after the fact.
+    print(f"[Skip flags] MARA_SKIP_DOBOT={SKIP_DOBOT} MARA_SKIP_HEATER={SKIP_HEATER} MARA_SKIP_OCEAN_HDX={SKIP_OCEAN_HDX}")
     # Diagnostic: print exactly what this process resolved TSURU_PLATE_TYPE's
     # geometry/offsets to, straight from tsuru_sdk.config -- to catch a stale
     # worker process, a wrong TSURU_PLATE_TYPE, or an unexpected tsuru_sdk
@@ -171,24 +151,20 @@ async def main() -> None:
     tsuru_activities = TsuruActivities(
         port=TSURU_PORT,
         plate_type=TSURU_PLATE_TYPE,
-        live=LIVE_HARDWARE,
         results_dir=RESULTS_DIR,
         arm_lock=arm_lock,
         integration_time_us=TSURU_INTEGRATION_US,
         spectrometer_live=not SKIP_OCEAN_HDX,
-        camera_live=CAMERA_LIVE,
         camera_index=CAMERA_INDEX,
         camera_zoom=CAMERA_ZOOM,
     )
-    dobot_activities = DobotActivities(
-        ip=DOBOT_IP, live=LIVE_HARDWARE and not SKIP_DOBOT, tsuru=tsuru_activities, arm_lock=arm_lock
-    )
-    heater_activities = HeaterActivities(port=IKA_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
+    dobot_activities = DobotActivities(ip=DOBOT_IP, tsuru=tsuru_activities, arm_lock=arm_lock, live=not SKIP_DOBOT)
+    heater_activities = HeaterActivities(port=IKA_PORT, live=not SKIP_HEATER)
     # Second, physically separate IKA RCT 5 -- the external annealing heater
     # TwoStepSynthesisWorkflow drives on EXTERNAL_HEATER_QUEUE. Same
     # HeaterActivities class, its own serial connection/port, gated by the
-    # same live/skip flags as the internal one.
-    external_heater_activities = HeaterActivities(port=IKA_EXTERNAL_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
+    # same MARA_SKIP_HEATER flag as the internal one.
+    external_heater_activities = HeaterActivities(port=IKA_EXTERNAL_PORT, live=not SKIP_HEATER)
 
     dobot_activities.connect()
     tsuru_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
@@ -200,8 +176,6 @@ async def main() -> None:
                 client,
                 task_queue=ORCHESTRATION_QUEUE,
                 workflows=[
-                    MaraRunWorkflow,
-                    FilmWorkflow,
                     MaraBatchWorkflow,
                     PickupWorkflow,
                     TwoStepSynthesisWorkflow,
@@ -209,11 +183,9 @@ async def main() -> None:
                     ManualRunWorkflow,
                     ManualFilmWorkflow,
                     OT2ActivateWorkflow,
-                    TransferFilmWorkflow,
                     TransferToExternalHeaterWorkflow,
                     TransferFromExternalHeaterWorkflow,
                     TransferToCharacterizationWorkflow,
-                    TransferAllToCharacterizationWorkflow,
                     CharacterizeFilmWorkflow,
                     CharacterizeFilmsWorkflow,
                     CharacterizeFilmGridWorkflow,
@@ -229,7 +201,6 @@ async def main() -> None:
                 client,
                 task_queue=OT2_QUEUE,
                 activities=[
-                    synthesize_film,
                     upload_and_snap_preflight,
                     start_confirmed_run,
                     get_run_status,
@@ -243,7 +214,6 @@ async def main() -> None:
                 task_queue=DOBOT_QUEUE,
                 activities=[
                     dobot_activities.transfer_film,
-                    dobot_activities.test_transfer,
                     dobot_activities.transfer_to_external_heater,
                     dobot_activities.transfer_from_external_heater,
                     dobot_activities.transfer_to_characterization,
@@ -262,7 +232,6 @@ async def main() -> None:
                     tsuru_activities.capture_background,
                     tsuru_activities.zero_gantry,
                     tsuru_activities.park_gantry,
-                    tsuru_activities.test_park,
                 ],
                 max_concurrent_activities=1,
             )

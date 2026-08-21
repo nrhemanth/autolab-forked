@@ -59,8 +59,6 @@ from mara_system.workflows import (
     MaraBatchWorkflow,
     OT2ActivateWorkflow,
     ParkGantryWorkflow,
-    TransferAllToCharacterizationWorkflow,
-    TransferFilmWorkflow,
     TransferFromExternalHeaterWorkflow,
     TransferToCharacterizationWorkflow,
     TransferToExternalHeaterWorkflow,
@@ -481,10 +479,6 @@ async def index() -> HTMLResponse:
 
 <h2>Manual pick up (Dobot)</h2>
 <div class="manual-actions">
-  <form method="post" action="/manual/transfer">
-    <label>Well<select name="well">{WELL_OPTIONS}</select></label>
-    <button type="submit">Transfer film</button>
-  </form>
   <form method="post" action="/manual/transfer-ext">
     <label>Well<select name="well">{WELL_OPTIONS}</select></label>
     <button type="submit">Transfer to external heater</button>
@@ -496,11 +490,6 @@ async def index() -> HTMLResponse:
   <form method="post" action="/manual/transfer-char">
     <label>Well<select name="well">{WELL_OPTIONS}</select></label>
     <button type="submit">Transfer to characterization plate</button>
-  </form>
-  <form method="post" action="/manual/transfer-all-char">
-    <p>Tests every well A1-D4 in order, external heater -> characterization plate.
-    Stops at the first failure rather than continuing through the rest -- watch it closely.</p>
-    <button type="submit">Test all: external -&gt; characterization</button>
   </form>
 </div>
 
@@ -1132,46 +1121,6 @@ async def manual_camera(wells: list[str] = Form(...), sample_id: str = Form(""))
 """)
 
 
-@app.post("/manual/transfer-all-char", response_class=HTMLResponse)
-async def manual_transfer_all_char() -> HTMLResponse:
-    """Dobot-transfers every well A1-D4, in order, external heater ->
-    characterization plate, via TransferAllToCharacterizationWorkflow --
-    for exercising every well's waypoints/motion across the whole grid
-    before trusting a real batch run. Registered ahead of the generic
-    /manual/{action} route below since it takes no `well`/`wells` form
-    input at all (always the full grid). Stops at the first activity
-    failure -- if that happens, the failure page below shows only the
-    error, not which wells before it succeeded; check the Temporal Web
-    UI's event history for the run_id in the error to see exactly how far
-    it got. Each transfer parks (and holds parked) the Tsuru gantry, same
-    as the single-well action below."""
-    wells = all_wells()
-    run_id = f"manual-transfer-all-char-{uuid.uuid4().hex[:8]}"
-    client: Client = app.state.client
-    try:
-        results = await client.execute_workflow(
-            TransferAllToCharacterizationWorkflow.run,
-            wells,
-            id=run_id,
-            task_queue=ORCHESTRATION_QUEUE,
-        )
-    except Exception as exc:
-        return _page(f'<h1>Test all: external &rarr; characterization</h1><p>Failed: {exc}</p>'
-                     '<p><a href="/">&larr; back</a></p>')
-
-    rows = "".join(f"""<tr>
-<td>{r.well}</td><td>{r.detail}</td><td>{r.duration_seconds:.1f}s</td>
-</tr>""" for r in results)
-    return _page(f"""
-<h1>Test all: external &rarr; characterization</h1>
-<table>
-<tr><th>Well</th><th>Detail</th><th>Duration</th></tr>
-{rows}
-</table>
-<p><a href="/">&larr; back</a></p>
-""")
-
-
 # well -> (button label, workflow class, workflow-id prefix), keyed by the
 # {action} path segment used in /manual/{action} and the index page's forms.
 # "characterize" and "camera" moved to their own dedicated
@@ -1181,7 +1130,6 @@ async def manual_transfer_all_char() -> HTMLResponse:
 # resuming a TwoStepSynthesisWorkflow run whose parent died mid-run without
 # redoing the OT2 upload/preflight/play sequence.
 MANUAL_ACTIONS = {
-    "transfer": ("Transfer film", TransferFilmWorkflow, "manual-transfer"),
     "transfer-ext": (
         "Transfer to external heater",
         TransferToExternalHeaterWorkflow,
@@ -1204,9 +1152,9 @@ MANUAL_ACTIONS = {
 async def manual_action(action: str, well: str = Form(...)) -> HTMLResponse:
     """Runs a single Dobot activity for one well directly (not part of any
     FilmWorkflow/PickupWorkflow sequence) and blocks the request until it
-    finishes -- transfer_film completes well under ACTIVITY_TIMEOUT
-    (10 min), so a blocking manual dashboard action is simpler than
-    building a second polling status page for this."""
+    finishes -- transfer_to_external_heater completes well under
+    ACTIVITY_TIMEOUT (10 min), so a blocking manual dashboard action is
+    simpler than building a second polling status page for this."""
     if action not in MANUAL_ACTIONS or well not in all_wells():
         return HTMLResponse("Unknown action or well.", status_code=400)
     label, workflow_cls, id_prefix = MANUAL_ACTIONS[action]
@@ -1244,4 +1192,4 @@ async def manual_action(action: str, well: str = Form(...)) -> HTMLResponse:
 
 
 if __name__ == "__main__":
-    uvicorn.run("mara_system.dashboard:app", host="0.0.0.0", port=8001)
+    uvicorn.run("mara_system.cli.dashboard:app", host="0.0.0.0", port=8001)

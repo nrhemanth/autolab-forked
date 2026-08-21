@@ -6,11 +6,7 @@ activities.py / mara_system/ot2/activities.py; activities are invoked by
 name string so this module's imports stay limited to shared DTOs and the
 SDK itself.
 
-Four independent entry points:
-  - MaraRunWorkflow -> FilmWorkflow: the fully-simulated (or, with `live`
-    workers, real Dobot/Tsuru but stubbed OT2) demo path from the first
-    pass at this system. Every stage -- including synthesis -- is a
-    per-well activity call.
+Three independent entry points:
   - MaraBatchWorkflow -> PickupWorkflow: the real pipeline. OT2 synthesizes
     the whole plate in one continuous run (not a per-well activity call);
     MaraBatchWorkflow polls that run's TIMER_START markers and, as each
@@ -103,41 +99,6 @@ TRANSFER_START_DELAY = timedelta(seconds=20)
 POST_ANNEAL_COOLDOWN = timedelta(minutes=5)
 
 
-async def _transfer_and_characterize(well: str, state: FilmState) -> None:
-    """FilmWorkflow's own pickup sequence, after its own synthesize stage --
-    demo-only. PickupWorkflow (the real pipeline) has its own richer version
-    of this: a human-gated grid PL characterization step (see
-    CHARACTERIZE_START_DELAY) instead of an immediate single-point read, and
-    stops at AWAITING_CAMERA rather than DONE since its batch-level camera
-    sweep is MaraBatchWorkflow's job."""
-    state.status = FilmStatus.TRANSFERRING
-    transfer: StageResult = await workflow.execute_activity(
-        "transfer_film",
-        well,
-        task_queue=DOBOT_QUEUE,
-        result_type=StageResult,
-        start_to_close_timeout=ACTIVITY_TIMEOUT,
-    )
-    state.timings.transfer_start = transfer.start_time
-    state.timings.transfer_end = transfer.end_time
-
-    state.status = FilmStatus.CHARACTERIZING
-    char: StageResult = await workflow.execute_activity(
-        "characterize_film",
-        well,
-        task_queue=TSURU_QUEUE,
-        result_type=StageResult,
-        start_to_close_timeout=ACTIVITY_TIMEOUT,
-    )
-    state.timings.characterize_start = char.start_time
-    state.timings.characterize_end = char.end_time
-    state.peak_wavelength_nm = char.peak_wavelength_nm
-    state.peak_intensity = char.peak_intensity
-    state.spectrum_path = char.spectrum_path
-
-    state.status = FilmStatus.DONE
-
-
 def _summarize_characterize_grid(points: list[StageResult]) -> StageResult:
     """Collapses characterize_film_grid's one-StageResult-per-grid-point list
     down to a single representative result, for callers (PickupWorkflow,
@@ -160,58 +121,6 @@ def _summarize_characterize_grid(points: list[StageResult]) -> StageResult:
         peak_intensity=best.peak_intensity,
         spectrum_path=best.spectrum_path,
     )
-
-
-@workflow.defn
-class FilmWorkflow:
-    def __init__(self) -> None:
-        self._state: FilmState | None = None
-
-    @workflow.run
-    async def run(self, well: str) -> FilmState:
-        state = FilmState(well=well)
-        self._state = state
-
-        state.status = FilmStatus.SYNTHESIZING
-        synth: StageResult = await workflow.execute_activity(
-            "synthesize_film",
-            well,
-            task_queue=OT2_QUEUE,
-            result_type=StageResult,
-            start_to_close_timeout=ACTIVITY_TIMEOUT,
-        )
-        state.timings.synthesize_start = synth.start_time
-        state.timings.synthesize_end = synth.end_time
-
-        await _transfer_and_characterize(well, state)
-        return state
-
-    @workflow.query
-    def status(self) -> FilmState:
-        return self._state
-
-
-@workflow.defn
-class MaraRunWorkflow:
-    """Orchestrates one full simulated/demo batch: one FilmWorkflow child per well."""
-
-    @workflow.run
-    async def run(self, wells: list[str] | None = None) -> list[FilmState]:
-        wells = wells or all_wells()
-        run_id = workflow.info().workflow_id
-        orchestration_queue = workflow.info().task_queue
-
-        handles = []
-        for well in wells:
-            handle = await workflow.start_child_workflow(
-                FilmWorkflow.run,
-                well,
-                id=f"film-{well}-{run_id}",
-                task_queue=orchestration_queue,
-            )
-            handles.append(handle)
-
-        return list(await asyncio.gather(*handles))
 
 
 @workflow.defn
@@ -1317,31 +1226,13 @@ class ExternalHeaterActivateWorkflow:
 
 
 @workflow.defn
-class TransferFilmWorkflow:
-    """One-shot manual Dobot transfer of a single well, triggered directly
-    from the dashboard -- not part of FilmWorkflow/PickupWorkflow's
-    synthesize-then-transfer-then-characterize sequence."""
-
-    @workflow.run
-    async def run(self, well: str) -> StageResult:
-        return await workflow.execute_activity(
-            "transfer_film",
-            well,
-            task_queue=DOBOT_QUEUE,
-            result_type=StageResult,
-            start_to_close_timeout=ACTIVITY_TIMEOUT,
-        )
-
-
-@workflow.defn
 class TransferToExternalHeaterWorkflow:
     """One-shot manual Dobot transfer of a single well from the OT2 deck to
     the external heater, triggered directly from the dashboard -- e.g. to
     resume a TwoStepSynthesisWorkflow run whose parent workflow died after
     the dropcast finished, without re-running the OT2 upload/preflight/play
     sequence. Not part of TwoStepSynthesisWorkflow/TwoStepFilmWorkflow's own
-    sequence (which calls transfer_to_external_heater directly) -- same
-    rationale as TransferFilmWorkflow."""
+    sequence (which calls transfer_to_external_heater directly)."""
 
     @workflow.run
     async def run(self, well: str) -> StageResult:
@@ -1382,9 +1273,8 @@ class TransferToCharacterizationWorkflow:
     workflow died after a film's anneal finished, without redoing the OT2
     upload/preflight/play sequence. Not part of TwoStepSynthesisWorkflow/
     TwoStepFilmWorkflow's own sequence (which calls transfer_to_characterization
-    directly) -- same rationale as TransferFilmWorkflow. Parks (and holds
-    parked) the Tsuru gantry for the whole move -- see that activity's own
-    docstring in dobot/activities.py."""
+    directly). Parks (and holds parked) the Tsuru gantry for the whole
+    move -- see that activity's own docstring in dobot/activities.py."""
 
     @workflow.run
     async def run(self, well: str) -> StageResult:
@@ -1395,32 +1285,6 @@ class TransferToCharacterizationWorkflow:
             result_type=StageResult,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
         )
-
-
-@workflow.defn
-class TransferAllToCharacterizationWorkflow:
-    """Dobot transfer of every given well (external heater ->
-    characterization plate), one at a time in order -- for exercising every
-    well's waypoints/motion across the whole grid before trusting a real
-    batch run. Each well gets its own independent transfer_to_characterization
-    activity call, looped rather than chained well-to-well -- an unhandled
-    activity failure on any well stops the workflow (and the loop)
-    immediately rather than plowing through the remaining wells, so a real
-    collision doesn't compound."""
-
-    @workflow.run
-    async def run(self, wells: list[str]) -> list[StageResult]:
-        results: list[StageResult] = []
-        for well in wells:
-            result = await workflow.execute_activity(
-                "transfer_to_characterization",
-                well,
-                task_queue=DOBOT_QUEUE,
-                result_type=StageResult,
-                start_to_close_timeout=ACTIVITY_TIMEOUT,
-            )
-            results.append(result)
-        return results
 
 
 @workflow.defn

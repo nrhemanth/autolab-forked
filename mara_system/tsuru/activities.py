@@ -2,8 +2,8 @@
 
 characterize_film/characterize_film_grid wire to the real Tsuru gantry +
 Ocean HDX spectrometer drivers (this package); camera_capture wires to a USB
-webcam via camera.py. All are gated by a `live` flag so the exact same
-workflow code can run as a safe dry-run simulation or drive real hardware.
+webcam via camera.py. There is no dry-run/simulated mode here -- every
+activity always drives real hardware.
 
 All real hardware connections are opened once per worker process (see
 worker.py) and reused across every film in a run, not reconnected per
@@ -12,15 +12,13 @@ the Arduino's calibrated state, see tsuru_gantry.py) and for Ocean HDX
 (would lose the captured background).
 
 See mara_system/dobot/activities.py for the Dobot counterpart
-(transfer_film) and mara_system/activities.py for the OT2 synthesize_film
-stub.
+(transfer_film).
 """
 
 from __future__ import annotations
 
 import asyncio
 import csv
-import random
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,44 +32,32 @@ from mara_system.tsuru.tsuru_gantry import TsuruCharacterize
 from mara_system.tsuru.ocean_hdx import OceanHDX, format_oceanview_txt
 
 
-async def _simulate_stage(well: str, robot: str, min_seconds: float, max_seconds: float, detail: str) -> StageResult:
-    start = datetime.now(timezone.utc)
-    duration = random.uniform(min_seconds, max_seconds)
-    activity.logger.info(f"[{robot}] (simulated) starting {well} (est {duration:.1f}s)")
-    await asyncio.sleep(duration)
-    end = datetime.now(timezone.utc)
-    activity.logger.info(f"[{robot}] (simulated) finished {well} in {duration:.1f}s")
-    return StageResult(
-        well=well,
-        start_time=start.isoformat(),
-        end_time=end.isoformat(),
-        duration_seconds=duration,
-        detail=detail,
-    )
-
-
 class TsuruActivities:
     """Owns one persistent Tsuru serial session, Ocean HDX USB session, and
-    (optionally) a USB webcam session for the whole worker process. When
-    live, connect() opens the Ocean HDX session but does NOT capture its
-    background -- that's the separate capture_background activity, run
-    on demand (e.g. from the dashboard's "Capture background" button) once
-    a human has actually capped the probe / blocked excitation. This used
-    to be a blocking terminal input() prompt inside connect() itself; moving
-    it to its own activity means the worker doesn't block startup on it, but
-    the human action it represents -- physically capping the probe before
-    confirming -- is still just as deliberate, only confirmed by a button
-    click instead of an Enter keypress. Every characterize_film/
-    characterize_film_grid call is dark-corrected against whatever
-    background was captured most recently; both refuse to run live
-    (self._wavelengths is None) until capture_background has succeeded at
-    least once.
+    USB webcam session for the whole worker process. connect() opens the
+    Ocean HDX session but does NOT capture its background -- that's the
+    separate capture_background activity, run on demand (e.g. from the
+    dashboard's "Capture background" button) once a human has actually
+    capped the probe / blocked excitation. This used to be a blocking
+    terminal input() prompt inside connect() itself; moving it to its own
+    activity means the worker doesn't block startup on it, but the human
+    action it represents -- physically capping the probe before confirming
+    -- is still just as deliberate, only confirmed by a button click instead
+    of an Enter keypress. Every characterize_film/characterize_film_grid
+    call is dark-corrected against whatever background was captured most
+    recently; both refuse to run (self._wavelengths is None) until
+    capture_background has succeeded at least once.
 
-    `spectrometer_live` is independent of `live` so the gantry can be driven
-    for real (moves, park) while the Ocean HDX -- a separate USB device --
-    stays untouched: no connect(), no background-calibration prompt, no
-    get_spectrum() call. Useful for testing the gantry/collision-avoidance
-    wiring when the spectrometer isn't physically attached.
+    `spectrometer_live` is the one remaining opt-out: it lets the gantry be
+    driven for real (moves, park) while the Ocean HDX -- a separate USB
+    device -- stays untouched entirely: no connect(), no background
+    capture, no get_spectrum() call. Useful for testing the gantry/
+    collision-avoidance wiring when the spectrometer isn't physically
+    attached. It is not a dry-run/simulated mode -- characterize_film/
+    characterize_films still move the gantry for real when the
+    spectrometer is skipped, they just return a StageResult with no
+    spectrum/peak data; characterize_film_grid has no meaningful reduced
+    mode and refuses outright (see its own docstring).
 
     No activity here requires zero_gantry to have run first. That guard
     (self._zeroed / _require_zeroed) used to block park_for_transfer/
@@ -81,73 +67,61 @@ class TsuruActivities:
     redundant friction rather than a real safety backstop. zero_gantry
     itself is still a real activity (see its own docstring) but has no
     workflow wired to it anymore since ZeroGantryWorkflow was removed --
-    triggering it today needs a new one-off workflow/script calling the
-    "zero_gantry" activity by name.
-
-    `camera_live` is independent of both -- camera_capture only runs for
-    real when it's set; otherwise it simulates like the other activities do
-    when `live` is off."""
+    triggering it today means writing a new one-off workflow/script that
+    calls the "zero_gantry" activity by name."""
 
     def __init__(
         self,
         port: str,
         plate_type: str,
-        live: bool,
         results_dir: Path,
         arm_lock: asyncio.Lock,
         integration_time_us: int = 500_000,
         spectrometer_live: bool = True,
-        camera_live: bool = False,
         camera_index: int = DEFAULT_CAMERA_INDEX,
         camera_zoom: float | None = None,
     ):
-        self.live = live
         self.results_dir = results_dir
-        self._gantry = TsuruCharacterize(port=port, plate_type=plate_type) if live else None
-        self._spectrometer = OceanHDX(integration_time_us=integration_time_us) if live and spectrometer_live else None
+        self._gantry = TsuruCharacterize(port=port, plate_type=plate_type)
+        self._spectrometer = OceanHDX(integration_time_us=integration_time_us) if spectrometer_live else None
         self._wavelengths: list[float] | None = None
         self._arm_lock = arm_lock
-        self._camera_live = live and camera_live
         self._camera_index = camera_index
         self._camera_zoom = camera_zoom
         self._camera: cv2.VideoCapture | None = None
         self._camera_grabber: LiveFrameGrabber | None = None
 
     def connect(self) -> None:
-        if self._gantry is not None:
-            self._gantry.connect()
+        self._gantry.connect()
         if self._spectrometer is not None:
             self._spectrometer.connect()
             # No background capture here anymore -- see capture_background
             # activity below. self._wavelengths stays None (and
             # characterize_film/characterize_film_grid stay refused) until
             # that's been run at least once.
-        if self._camera_live:
-            # Best-effort: the webcam is the one piece of hardware here with
-            # no existing pipeline step that already depends on it (see the
-            # module docstring), so a bad/disconnected/driver-broken camera
-            # shouldn't take down Dobot+Tsuru+OT2 along with it. Falls back
-            # to camera_capture's simulated branch (self._camera stays None)
-            # instead of crashing worker startup.
-            try:
-                self._camera = open_camera(self._camera_index)
-                self._camera_grabber = LiveFrameGrabber(self._camera)
-                self._camera_grabber.start()
-                if self._camera_zoom is not None:
-                    apply_zoom(self._camera, self._camera_zoom)
-                time.sleep(WARMUP_SECONDS)
-            except Exception as exc:
-                print(
-                    f"WARNING: could not open live camera at index {self._camera_index}: {exc} "
-                    "-- camera_capture will run simulated instead. Check the camera "
-                    "index/driver/connection and restart the worker to pick up a fix."
-                )
-                self._camera = None
-                self._camera_grabber = None
+        # Best-effort: the webcam is the one piece of hardware here with no
+        # existing pipeline step that already depends on it (see the module
+        # docstring), so a bad/disconnected/driver-broken camera shouldn't
+        # take down Dobot+Tsuru+OT2 along with it. camera_capture/
+        # camera_captures raise if self._camera is still None when called.
+        try:
+            self._camera = open_camera(self._camera_index)
+            self._camera_grabber = LiveFrameGrabber(self._camera)
+            self._camera_grabber.start()
+            if self._camera_zoom is not None:
+                apply_zoom(self._camera, self._camera_zoom)
+            time.sleep(WARMUP_SECONDS)
+        except Exception as exc:
+            print(
+                f"WARNING: could not open live camera at index {self._camera_index}: {exc} "
+                "-- camera_capture/camera_captures will fail until this is fixed. Check the "
+                "camera index/driver/connection and restart the worker to pick up a fix."
+            )
+            self._camera = None
+            self._camera_grabber = None
 
     def close(self) -> None:
-        if self._gantry is not None:
-            self._gantry.close()
+        self._gantry.close()
         if self._spectrometer is not None:
             self._spectrometer.close()
         if self._camera_grabber is not None:
@@ -198,8 +172,6 @@ class TsuruActivities:
         move was home() -- only park() or an untracked/fresh position (a
         manual push, or a new connect()) are trusted; see that method's
         docstring."""
-        if not self.live or self._gantry is None:
-            return "simulated (no live gantry attached)"
         await asyncio.to_thread(self._gantry.zero)
         activity.logger.info("[Tsuru] gantry zeroed")
         return "zeroed"
@@ -213,8 +185,6 @@ class TsuruActivities:
         outside of an actual transfer, since park_for_transfer itself is
         only ever called internally by DobotActivities right before a
         DANGER_WELLS transfer."""
-        if not self.live or self._gantry is None:
-            return "simulated (no live gantry attached)"
         await asyncio.to_thread(self._gantry.park)
         activity.logger.info("[Tsuru] gantry parked")
         return "parked"
@@ -227,11 +197,12 @@ class TsuruActivities:
         after a human has physically capped the probe / blocked excitation.
         Replaces what used to be a blocking terminal input() prompt in
         connect(); characterize_film/characterize_films/characterize_film_grid
-        still refuse to run live until this has succeeded at least once --
-        a separate guard from gantry zeroing, and not affected by its
-        removal."""
-        if not self.live or self._spectrometer is None:
-            return "simulated (no live spectrometer attached)"
+        still refuse to run until this has succeeded at least once -- a
+        separate guard from gantry zeroing, and not affected by its
+        removal. Raises if the spectrometer was skipped entirely (see
+        spectrometer_live)."""
+        if self._spectrometer is None:
+            raise RuntimeError("capture_background requires an attached Ocean HDX spectrometer.")
 
         await asyncio.to_thread(self._spectrometer.capture_background)
         self._wavelengths = self._spectrometer.get_wavelengths()
@@ -243,9 +214,6 @@ class TsuruActivities:
         """Saves as "PL_{well}_{sample_id}_0.csv"/".txt" if sample_id is given,
         else "{well}_0.csv"/".txt" -- point is always 0 here (a single-point
         read), distinct from characterize_film_grid's 1-9 numbered points."""
-        if not self.live:
-            return await _simulate_stage(well, "Tsuru", 3, 8, "characterized")
-
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[Tsuru] starting {well}")
         # point is always 0 here -- a single-point read, distinct from
@@ -327,9 +295,6 @@ class TsuruActivities:
         picker. sample_id, if given, is shared across every well's saved
         file the same way characterize_film's is -- not very meaningful
         across different wells/samples, but kept for parity."""
-        if not self.live:
-            return [await _simulate_stage(well, "Tsuru", 3, 8, "characterized") for well in wells]
-
         if self._spectrometer is not None and self._wavelengths is None:
             raise RuntimeError(
                 "Ocean HDX background not captured yet -- run capture_background "
@@ -399,11 +364,6 @@ class TsuruActivities:
         "{well}_{point}", e.g. "A1_5"), each with its own CSV/.txt file --
         sample_id, if given, is folded into that file's stem the same way
         characterize_film's is (e.g. "A1_FUXIIW_5.csv")."""
-        if not self.live:
-            return [
-                await _simulate_stage(f"{well}_{point}", "Tsuru-grid", 1, 3, "characterized")
-                for point in range(1, 10)
-            ]
         if self._spectrometer is None:
             raise RuntimeError("characterize_film_grid requires an attached Ocean HDX spectrometer.")
         if self._wavelengths is None:
@@ -462,9 +422,10 @@ class TsuruActivities:
         photo with whichever sample is actually in that well right now,
         since this activity has no other way to know that on its own.
         Ported from the standalone characterize/tsuru_camera_scan.py
-        script's per-well capture."""
-        if not self.live or self._camera is None:
-            return await _simulate_stage(well, "Tsuru-camera", 1, 3, "photographed")
+        script's per-well capture. Raises if the webcam failed to open at
+        worker startup (see connect())."""
+        if self._camera is None:
+            raise RuntimeError("camera_capture requires a working USB webcam -- check CAMERA_INDEX and restart the worker.")
 
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[Tsuru-camera] starting {well}")
@@ -514,10 +475,12 @@ class TsuruActivities:
         TwoStepSynthesisWorkflow's batch-level camera sweep, which know each
         well's actual sample_id from the run's CSV, unlike the dashboard's
         ad hoc multi-well picker (CameraCaptureMultiWorkflow) which only
-        ever has one shared sample_id (or none) for the whole selection."""
+        ever has one shared sample_id (or none) for the whole selection.
+        Raises if the webcam failed to open at worker startup (see
+        connect())."""
         ids = sample_ids if sample_ids is not None else [None] * len(wells)
-        if not self.live or self._camera is None:
-            return [await _simulate_stage(well, "Tsuru-camera", 1, 3, "photographed") for well in wells]
+        if self._camera is None:
+            raise RuntimeError("camera_captures requires a working USB webcam -- check CAMERA_INDEX and restart the worker.")
 
         results: list[StageResult] = []
 

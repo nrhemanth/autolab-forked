@@ -1,7 +1,10 @@
 """Heater-facing activities: real I/O against the IKA RCT 5 hotplate over
-serial. Gated by a `live` flag, same simulate/real split as Dobot/Tsuru --
-see mara_system/dobot/activities.py and mara_system/tsuru/activities.py for
-the counterparts.
+serial. There is no dry-run/simulated mode here -- `live=False`
+(MARA_SKIP_HEATER in worker.py) doesn't fake a result, it just skips
+touching the hotplate entirely and returns instantly -- for testing
+Dobot/Tsuru in isolation when the hotplate/its serial adapter isn't
+attached or working. See mara_system/dobot/activities.py and
+mara_system/tsuru/activities.py for the counterparts.
 
 The connection is opened once per worker process (see worker.py) and reused
 for the life of the process, not reconnected per activity call.
@@ -31,13 +34,13 @@ class HeaterActivities:
     """Owns one persistent IKA RCT 5 serial connection for the whole worker
     process, like DobotActivities/TsuruActivities own their own devices."""
 
-    def __init__(self, port: str, live: bool):
-        self.live = live
+    def __init__(self, port: str, live: bool = True):
         self.port = port
+        self._live = live
         self._heater: IkaRct5 | None = None
 
     def connect(self) -> None:
-        if self.live:
+        if self._live:
             self._heater = IkaRct5(self.port)
 
     def close(self) -> None:
@@ -58,9 +61,8 @@ class HeaterActivities:
         anymore, only the fixed wait."""
         start = datetime.now(timezone.utc)
 
-        if not self.live:
-            activity.logger.info(f"[Heater] (simulated) setting {celsius:.1f} C")
-            await asyncio.sleep(2)
+        if self._heater is None:
+            activity.logger.info(f"[Heater] skipped (MARA_SKIP_HEATER) setting {celsius:.1f} C")
             end = datetime.now(timezone.utc)
             return HeaterResult(
                 target_celsius=celsius,
@@ -104,6 +106,6 @@ class HeaterActivities:
         end of a run (the real Mara repo's preflight_films.py has a
         heater_off_delay_min precedent for that); this exists for the
         dashboard's manual heater controls, and as a hook for that later."""
-        if not self.live:
+        if self._heater is None:
             return
         await asyncio.to_thread(self._heater.stop_heating)

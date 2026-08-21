@@ -1,22 +1,23 @@
 """Dobot-facing activities.
 
-transfer_film wires to the real Dobot E6 driver (dobot.py, this package),
-gated by a `live` flag so the exact same workflow code can run as a safe
-dry-run simulation or drive real hardware.
+transfer_film wires to the real Dobot E6 driver (dobot.py, this package).
+There is no dry-run/simulated mode here -- `live=False` (MARA_SKIP_DOBOT in
+worker.py) doesn't fake a result, it just skips touching the arm entirely
+and returns a StageResult labeled "skipped" -- for testing Tsuru/heaters in
+isolation when the arm isn't reachable or isn't needed for what's being
+tested, same rationale as TsuruActivities' spectrometer_live.
 
 The Dobot connection is opened once per worker process (see worker.py) and
 reused across every film in a run, not reconnected per activity call --
 reconnecting per call would be slow.
 
 See mara_system/tsuru/activities.py for the Tsuru gantry/Ocean HDX
-counterpart (characterize_film) and mara_system/activities.py for the
-OT2 synthesize_film stub.
+counterpart (characterize_film).
 """
 
 from __future__ import annotations
 
 import asyncio
-import random
 from datetime import datetime, timezone
 
 from temporalio import activity
@@ -39,20 +40,10 @@ from mara_system.tsuru.activities import TsuruActivities
 DANGER_WELLS = {"A1", "A2", "B1", "B2"}
 
 
-async def _simulate_stage(well: str, robot: str, min_seconds: float, max_seconds: float, detail: str) -> StageResult:
-    start = datetime.now(timezone.utc)
-    duration = random.uniform(min_seconds, max_seconds)
-    activity.logger.info(f"[{robot}] (simulated) starting {well} (est {duration:.1f}s)")
-    await asyncio.sleep(duration)
-    end = datetime.now(timezone.utc)
-    activity.logger.info(f"[{robot}] (simulated) finished {well} in {duration:.1f}s")
-    return StageResult(
-        well=well,
-        start_time=start.isoformat(),
-        end_time=end.isoformat(),
-        duration_seconds=duration,
-        detail=detail,
-    )
+def _skipped(well: str, detail: str) -> StageResult:
+    now = datetime.now(timezone.utc).isoformat()
+    activity.logger.info(f"[DOBOT] skipped (MARA_SKIP_DOBOT) {well}")
+    return StageResult(well=well, start_time=now, end_time=now, duration_seconds=0.0, detail=f"skipped ({detail})")
 
 
 class DobotActivities:
@@ -67,8 +58,7 @@ class DobotActivities:
     needs the gantry parked *and held there* (not just clear of one danger
     well) for the whole Dobot move, not merely during setup."""
 
-    def __init__(self, ip: str, live: bool, tsuru: TsuruActivities, arm_lock: asyncio.Lock):
-        self.live = live
+    def __init__(self, ip: str, tsuru: TsuruActivities, arm_lock: asyncio.Lock, live: bool = True):
         self._transfer = DobotTransfer(ip=ip) if live else None
         self._tsuru = tsuru
         self._arm_lock = arm_lock
@@ -82,8 +72,8 @@ class DobotActivities:
             self._transfer.close()
 
     async def _do_transfer(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred")
+        if self._transfer is None:
+            return _skipped(well, "transferred")
 
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[DOBOT] starting {well}")
@@ -103,8 +93,8 @@ class DobotActivities:
         return await self._do_transfer(well)
 
     async def _do_transfer_to_external_heater(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to external heater")
+        if self._transfer is None:
+            return _skipped(well, "transferred to external heater")
 
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[DOBOT] starting {well} -> external heater")
@@ -120,8 +110,8 @@ class DobotActivities:
         )
 
     async def _do_transfer_from_external_heater(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to internal hotplate")
+        if self._transfer is None:
+            return _skipped(well, "transferred to internal hotplate")
 
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[DOBOT] starting {well} external heater -> internal hotplate")
@@ -159,8 +149,8 @@ class DobotActivities:
         return await self._do_transfer_from_external_heater(well)
 
     async def _do_transfer_to_characterization(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to characterization plate")
+        if self._transfer is None:
+            return _skipped(well, "transferred to characterization plate")
 
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[DOBOT] starting {well} external heater -> characterization plate")
@@ -186,8 +176,10 @@ class DobotActivities:
         same lock, is the only way to guarantee nothing on TSURU_QUEUE
         (e.g. another well's characterize_film_grid) can move the gantry
         again in the gap between "parked" and "Dobot actually done
-        placing the film") and the Dobot move itself, live only."""
-        if not self.live:
+        placing the film") and the Dobot move itself. Skips the park
+        entirely when Dobot itself is skipped -- no point parking the
+        gantry for a transfer that isn't happening."""
+        if self._transfer is None:
             return await self._do_transfer_to_characterization(well)
 
         async with self._arm_lock:

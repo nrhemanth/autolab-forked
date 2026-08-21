@@ -367,3 +367,12 @@ Will watch the results directory and upload to datalab. Can be restarted with:
 ```
 
 provided the exe is in this directory. It will read `config.yaml`.
+
+
+
+
+```
+docker build -f docker/dashboard.Dockerfile -t mara-dashboard:manual-controls .
+
+docker compose -f docker/docker-compose.yml up -d --force-recreate dashboard-manual
+```
