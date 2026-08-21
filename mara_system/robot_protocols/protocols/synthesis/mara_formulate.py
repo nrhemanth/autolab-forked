@@ -1,6 +1,7 @@
 import json
 
 import csv
+import re
 from typing import List, Dict, Any, Tuple
 from dataclasses import dataclass
 from io import StringIO
@@ -44,14 +45,17 @@ RUN_TRANSFER_MAI = False
 RUN_TRANSFER_BAAC = False
 RUN_MIXING = False
 
-# Well plate starting column -- must match mara_drop_cast.py's own
-# START_INDEX, since that file reads precursor back out of the same
-# plate_96 column this run fills+mixes (both files compute the physical
-# well purely positionally from START_INDEX + arrival order in the CSV --
-# the CSV's own "well" label is just a same-mix grouping key, not a literal
-# plate_96 address -- so a mismatch here silently reads from the wrong
-# physical well instead of erroring).
-START_INDEX = 2  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
+# Destination wells are addressed *literally* from the CSV's own "well"
+# column (e.g. "A2") -- plate_96[well] directly, no repositioning. This
+# used to be computed positionally from a START_INDEX constant plus each
+# well's arrival order in the CSV, duplicated independently in both this
+# file and mara_drop_cast.py -- the two copies silently drifted out of
+# sync (2 here vs. 0 there), causing mara_drop_cast.py's own run to
+# aspirate from the wrong physical well with no error, since it recomputed
+# a *different* position from the *same* CSV instead of reading the
+# address this run actually filled. Literal addressing removes that whole
+# failure mode: both files read the same CSV column, so there's nothing
+# left to go out of sync.
 
 # Sample batch data (sample_id, film_num, film_well, well, anneal_time,
 # anneal_temperature, hotcast_temperature, PbI2_vol, MAI_vol, BAAc_vol,
@@ -200,22 +204,27 @@ def validate_sample_parameters(samples: List[SampleParameters]) -> Tuple[bool, s
     return True, "All samples valid"
 
 
-def validate_wells_fit_column(n_wells: int, start_index: int = 0) -> Tuple[bool, str]:
-    """Validate that the unique source wells fit in plate_96, spanning as
-    many consecutive 8-row columns starting at start_index as needed --
-    up to 2 columns (16 wells), since a batch can range from every film
-    sharing one well up to every one of the 16 films having its own."""
-    if start_index < 0 or start_index > 11:
-        return False, f"START_INDEX must be 0-11, got {start_index}"
-    if n_wells <= 0 or n_wells > 16:
-        return False, f"Need 1-16 unique source wells (max 2 plate_96 columns), got {n_wells}"
-    columns_needed = (n_wells + 7) // 8
-    if start_index + columns_needed > 12:
-        return False, (
-            f"{n_wells} unique source wells need {columns_needed} plate_96 column(s) "
-            f"starting at column {start_index + 1}, but only {12 - start_index} remain"
-        )
-    return True, "wells fit"
+_WELL_LABEL_RE = re.compile(r"^[A-H](?:[1-9]|1[0-2])$")
+
+
+def validate_well_labels(wells_in_order: List[str]) -> Tuple[bool, str]:
+    """Validate that each unique destination well label (the CSV's own
+    "well" column, e.g. "A2") is a real, syntactically valid plate_96
+    address -- row A-H, column 1-12. These are used as literal
+    plate_96[well] addresses now (see the module comment near where
+    START_INDEX used to live), so a malformed label needs to fail loudly
+    here rather than raising an opaque Opentrons KeyError deep inside a
+    run. Column-grouping/row-order (needed for the 8-channel batch
+    transfer/mix calls) is checked separately in run(), since that
+    constraint doesn't apply to every caller of this function."""
+    if not wells_in_order:
+        return False, "No unique destination wells found"
+    if len(wells_in_order) > 16:
+        return False, f"Need 1-16 unique destination wells (max 2 plate_96 columns worth), got {len(wells_in_order)}"
+    bad = [w for w in wells_in_order if not _WELL_LABEL_RE.match(w)]
+    if bad:
+        return False, f"Invalid plate_96 well label(s) {bad} -- expected e.g. 'A2' (row A-H, column 1-12)"
+    return True, "wells valid"
 
 
 def group_samples_by_well(samples: List[SampleParameters]) -> List[str]:
@@ -233,18 +242,6 @@ class Quasi2DProtocol:
     def _get_wells(self, plate, index: int = 0) -> list:
         """Return the target wells (one plate column) at the given index."""
         return plate.columns()[index]
-
-    def _get_wells_multi(self, plate, start_index: int, n_wells: int) -> list:
-        """Return n_wells destination wells, spanning as many consecutive
-        plate_96 columns (8 rows each) starting at start_index as needed --
-        e.g. 13 wells starting at column 0 returns all 8 wells of column 0
-        plus the first 5 of column 1."""
-        wells: list = []
-        col = start_index
-        while len(wells) < n_wells:
-            wells.extend(self._get_wells(plate, col))
-            col += 1
-        return wells[:n_wells]
 
     def _get_tips_config(self, n, tiprack):
         """Return tip pickup configuration based on number of tips.
@@ -384,7 +381,7 @@ def run(protocol):
     # draws repeatedly from that same physical well for every sample
     # assigned to it.
     wells_in_order = group_samples_by_well(samples)
-    is_valid, msg = validate_wells_fit_column(len(wells_in_order), start_index=START_INDEX)
+    is_valid, msg = validate_well_labels(wells_in_order)
     if not is_valid:
         raise ValueError(msg)
 
@@ -393,7 +390,10 @@ def run(protocol):
     baac = get_precursor("BAAc")
 
     n_wells = len(wells_in_order)
-    dest_wells = film._get_wells_multi(plate_96, START_INDEX, n_wells)
+    # Literal plate_96 address per label now (see the module comment above
+    # FALLBACK_BATCH_CSV) -- plate_96[well], not a position computed from
+    # START_INDEX.
+    dest_wells = [plate_96[w] for w in wells_in_order]
 
     def _volumes_by_well(attr: str) -> List[float]:
         # Every sample sharing a well must use the same stoichiometry, since
@@ -408,8 +408,38 @@ def run(protocol):
     # transfer_precursor_batch/mix_wells_column each move one physical
     # plate_96 column (<=8 rows) at a time via the 8-channel multi pipette --
     # chunk every list into per-column groups so a batch needing a second
-    # column (>8 unique source wells) still works, one call per column.
+    # column (>8 unique destination wells) still works, one call per column.
     column_chunks = [(i, min(8, n_wells - i)) for i in range(0, n_wells, 8)]
+
+    # Every chunk must land in a single physical plate_96 column, in row
+    # order starting from A -- transfer_precursor_batch/mix_wells_column
+    # both assume that shape (mix_wells_column in particular pulls the
+    # *whole* physical column via _get_wells and anchors on col_wells[n-1],
+    # which only means what it's supposed to if the chunk really is a
+    # A..-prefix of that column). Literal addressing means this is no
+    # longer guaranteed by construction the way it was when dest_wells came
+    # from _get_wells_multi -- it now depends on the CSV listing each
+    # column's wells together in row order, so check it explicitly instead
+    # of silently mixing/transferring into the wrong wells.
+    for start, length in column_chunks:
+        chunk = wells_in_order[start:start + length]
+        cols = {w[1:] for w in chunk}
+        if len(cols) != 1:
+            raise ValueError(
+                f"Wells {chunk} don't share a single physical plate_96 column "
+                f"(got columns {sorted(cols)}) -- the batch CSV's well column "
+                "must group each physical column's samples together so the "
+                "8-channel pipette can batch-process one column at a time"
+            )
+        expected_rows = "ABCDEFGH"[:length]
+        actual_rows = "".join(w[0] for w in chunk)
+        if actual_rows != expected_rows:
+            raise ValueError(
+                f"Wells {chunk} aren't in row order starting from A -- got rows "
+                f"{actual_rows}, expected {expected_rows}. transfer_precursor_batch/"
+                "mix_wells_column both assume each column's wells appear in the "
+                "CSV in A, B, C, ... row order."
+            )
 
     # Every chunk must be a whole number of repeat pairs -- see
     # PRECURSOR_PAIR_SIZE's own comment for why transfer_precursor_batch is
@@ -456,10 +486,15 @@ def run(protocol):
         protocol.comment(f"Skipped {baac.name} transfer")
 
     if RUN_MIXING:
-        for column_offset, (start, length) in enumerate(column_chunks):
+        for start, length in column_chunks:
+            # 0-indexed plate_96 column, read directly off the chunk's own
+            # literal well labels (already validated above to share one
+            # column) -- e.g. "A2" -> column index 1. Replaces the old
+            # START_INDEX + column_offset arithmetic.
+            dest_index = int(wells_in_order[start][1:]) - 1
             film.mix_wells_column(
                 plate_96, MIX_CYCLES, tiprack_300, mix_volume=150,
-                dest_index=START_INDEX + column_offset, n=length,
+                dest_index=dest_index, n=length,
             )
         protocol.comment("Mixing completed!")
     else:

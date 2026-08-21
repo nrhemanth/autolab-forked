@@ -327,18 +327,19 @@ class MaraBatchWorkflow:
 
     Once every PickupWorkflow child has finished its PL read (each stopping
     at FilmStatus.AWAITING_CAMERA -- see that workflow's docstring), this
-    workflow calls park_gantry then zero_gantry (both real hardware moves --
-    see their own docstrings) before doing anything camera-related, then
-    waits for a human to physically turn the light on and send
+    workflow calls park_gantry (a real hardware move -- see its own
+    docstring) to clear the gantry before doing anything camera-related,
+    then waits for a human to physically turn the light on and send
     confirm_lights_on, then runs a single camera_captures sweep activity
     call across every well continuously (park -> home -> A1..D4 -> home ->
     park, see that activity's own docstring) instead of one camera_capture
     activity call per well -- same batch-level camera sweep, gated the same
-    way, as TwoStepSynthesisWorkflow.run(). Unlike the dashboard's standalone
-    ZeroGantryWorkflow, this zero_gantry call isn't preceded by a human
-    physically pushing the gantry to its hard-stop corner -- it trusts that
-    park_gantry's true (0, 0) landing *is* that corner, with no fresh manual
-    verification each run.
+    way, as TwoStepSynthesisWorkflow.run(). Unlike MaraBatchWorkflow's
+    previous behavior, this no longer also calls zero_gantry -- the operator
+    already zeroes the gantry (e.g. the dashboard's "Zero gantry" button)
+    as part of calibration before starting the run at all, and re-zeroing
+    mid-run was redundant with that; park_gantry no longer requires a fresh
+    zero this session either way (see TsuruActivities' own class docstring).
     """
 
     def __init__(self) -> None:
@@ -358,9 +359,8 @@ class MaraBatchWorkflow:
         # True once every PickupWorkflow child has returned (all PL reads
         # done) -- see the status() query below and run()'s tail.
         self._pl_complete = False
-        # True once park_gantry + zero_gantry have both run, after PL and
-        # before the camera sweep -- see the status() query below and
-        # run()'s tail.
+        # True once park_gantry has run, after PL and before the camera
+        # sweep -- see the status() query below and run()'s tail.
         self._gantry_ready = False
         self._lights_on = False
         self._done = False
@@ -524,12 +524,6 @@ class MaraBatchWorkflow:
 
         await workflow.execute_activity(
             "park_gantry",
-            task_queue=TSURU_QUEUE,
-            result_type=str,
-            start_to_close_timeout=ACTIVITY_TIMEOUT,
-        )
-        await workflow.execute_activity(
-            "zero_gantry",
             task_queue=TSURU_QUEUE,
             result_type=str,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
@@ -701,11 +695,11 @@ class TwoStepSynthesisWorkflow:
     characterization plate, then PL-characterizes -- no human-in-the-loop
     step in between anymore, now that the characterization-plate transfer
     itself is automated. Once every well's PL read is done, this workflow
-    calls park_gantry then zero_gantry (real hardware moves -- see
-    MaraBatchWorkflow's own docstring for the same step and the caveat about
-    it skipping the usual manual hard-stop verification), then waits for a
-    human to physically turn the light on and send confirm_lights_on, then
-    runs a single camera_captures sweep activity call across every well
+    calls park_gantry (a real hardware move -- see MaraBatchWorkflow's own
+    docstring for the same step and why zero_gantry isn't also called here),
+    then waits for a human to physically turn the light on and send
+    confirm_lights_on, then runs a single camera_captures sweep activity
+    call across every well
     continuously (park -> home -> A1..D4 -> home -> park, see that
     activity's own docstring) instead of one camera_capture activity call
     per well -- passing each well's real sample_id from the batch CSV
@@ -759,9 +753,8 @@ class TwoStepSynthesisWorkflow:
         self._char_transferred: dict[str, StageResult] = {}
         self._ext_heater_off = False
         self._pl_done: list[FilmState] = []
-        # True once park_gantry + zero_gantry have both run, after PL and
-        # before the camera sweep -- see the status() query below and
-        # run()'s tail.
+        # True once park_gantry has run, after PL and before the camera
+        # sweep -- see the status() query below and run()'s tail.
         self._gantry_ready = False
         self._lights_on = False
         self._done = False
@@ -1131,12 +1124,6 @@ class TwoStepSynthesisWorkflow:
 
         await workflow.execute_activity(
             "park_gantry",
-            task_queue=TSURU_QUEUE,
-            result_type=str,
-            start_to_close_timeout=ACTIVITY_TIMEOUT,
-        )
-        await workflow.execute_activity(
-            "zero_gantry",
             task_queue=TSURU_QUEUE,
             result_type=str,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
@@ -1576,11 +1563,10 @@ class ZeroGantryWorkflow:
     hard-stop corner (probe fully left, plate fully away from the motor --
     see TsuruCharacterize.zero()'s own docstring). Every new serial
     connection resets the Arduino (and with it, its stepper position
-    counters), so this must be redone once per worker session --
-    camera_capture/camera_captures/park_for_transfer/park_gantry all refuse
-    to run live until this has succeeded at least once this session
-    (characterize_film/characterize_films/characterize_film_grid don't
-    guard on it -- see TsuruActivities._require_zeroed's docstring)."""
+    counters), so this must be redone once per worker session, as part of
+    calibration before starting a run -- nothing else in TsuruActivities
+    refuses to run live for lack of it anymore (see that class's own
+    docstring)."""
 
     @workflow.run
     async def run(self) -> str:
@@ -1597,8 +1583,7 @@ class ParkGantryWorkflow:
     """One-shot manual gantry park, triggered directly from the dashboard --
     moves the gantry clear via the same two-step sequence
     park_for_transfer uses (home waypoint, then true (0, 0) park), without
-    an actual Dobot transfer attached. Requires zero_gantry to have
-    succeeded this session first, same as park_for_transfer."""
+    an actual Dobot transfer attached."""
 
     @workflow.run
     async def run(self) -> str:
