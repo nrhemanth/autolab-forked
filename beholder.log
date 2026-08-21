@@ -1,0 +1,400 @@
+2026-08-18 18:42:13,661 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-18 18:42:13,670 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-18 18:42:13,670 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-18 18:42:13,672 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-18 18:42:14,689 [datalab_beholder.daemon] INFO: cold scan of mara: 176 new, 0 modified, 0 deleted
+2026-08-18 18:42:14,689 [datalab_beholder.daemon] INFO: Attaching 176 file(s) for mara
+2026-08-18 18:42:15,058 [datalab_beholder.client] INFO: Creating item OYEWNS (type=samples, group=None, collection=None)
+2026-08-18 18:42:15,899 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/A1_OYEWNS_0.txt -> item OYEWNS
+2026-08-18 18:42:17,232 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OYEWNS for 081426_105C_hotcast/A1_OYEWNS_0.txt
+2026-08-18 18:42:17,586 [datalab_beholder.client] INFO: Creating item RCALWP (type=samples, group=None, collection=None)
+2026-08-18 18:42:18,390 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/A2_RCALWP_0.txt -> item RCALWP
+2026-08-18 18:42:19,731 [datalab_beholder.daemon] INFO: Created photoluminescence block on item RCALWP for 081426_105C_hotcast/A2_RCALWP_0.txt
+2026-08-18 18:42:20,072 [datalab_beholder.client] INFO: Creating item DHUCMY (type=samples, group=None, collection=None)
+2026-08-18 18:42:20,867 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/A3_DHUCMY_0.txt -> item DHUCMY
+2026-08-18 18:42:22,358 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DHUCMY for 081426_105C_hotcast/A3_DHUCMY_0.txt
+2026-08-18 18:42:22,717 [datalab_beholder.client] INFO: Creating item CLXKBI (type=samples, group=None, collection=None)
+2026-08-18 18:42:23,584 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/A4_CLXKBI_0.txt -> item CLXKBI
+2026-08-18 18:42:24,883 [datalab_beholder.daemon] INFO: Created photoluminescence block on item CLXKBI for 081426_105C_hotcast/A4_CLXKBI_0.txt
+2026-08-18 18:42:25,241 [datalab_beholder.client] INFO: Creating item XPCERK (type=samples, group=None, collection=None)
+2026-08-18 18:42:26,019 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/B1_XPCERK_0.txt -> item XPCERK
+2026-08-18 18:42:27,351 [datalab_beholder.daemon] INFO: Created photoluminescence block on item XPCERK for 081426_105C_hotcast/B1_XPCERK_0.txt
+2026-08-18 18:42:27,705 [datalab_beholder.client] INFO: Creating item EWZBUV (type=samples, group=None, collection=None)
+2026-08-18 18:42:28,493 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/B2_EWZBUV_0.txt -> item EWZBUV
+2026-08-18 18:42:29,808 [datalab_beholder.daemon] INFO: Created photoluminescence block on item EWZBUV for 081426_105C_hotcast/B2_EWZBUV_0.txt
+2026-08-18 18:42:30,161 [datalab_beholder.client] INFO: Creating item MZBJSG (type=samples, group=None, collection=None)
+2026-08-18 18:42:30,945 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/B3_MZBJSG_0.txt -> item MZBJSG
+2026-08-18 18:42:32,342 [datalab_beholder.daemon] INFO: Created photoluminescence block on item MZBJSG for 081426_105C_hotcast/B3_MZBJSG_0.txt
+2026-08-18 18:42:32,685 [datalab_beholder.client] INFO: Creating item HZOVWT (type=samples, group=None, collection=None)
+2026-08-18 18:42:33,466 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/B4_HZOVWT_0.txt -> item HZOVWT
+2026-08-18 18:42:34,935 [datalab_beholder.daemon] INFO: Created photoluminescence block on item HZOVWT for 081426_105C_hotcast/B4_HZOVWT_0.txt
+2026-08-18 18:42:35,365 [datalab_beholder.client] INFO: Creating item VMLOXK (type=samples, group=None, collection=None)
+2026-08-18 18:42:36,684 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/C1_VMLOXK_0.txt -> item VMLOXK
+2026-08-18 18:42:38,071 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VMLOXK for 081426_105C_hotcast/C1_VMLOXK_0.txt
+2026-08-18 18:42:38,412 [datalab_beholder.client] INFO: Creating item NMYZOC (type=samples, group=None, collection=None)
+2026-08-18 18:42:39,191 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/C2_NMYZOC_0.txt -> item NMYZOC
+2026-08-18 18:42:40,754 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NMYZOC for 081426_105C_hotcast/C2_NMYZOC_0.txt
+2026-08-18 18:42:41,120 [datalab_beholder.client] INFO: Creating item XMEFWI (type=samples, group=None, collection=None)
+2026-08-18 18:42:42,008 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/C3_XMEFWI_0.txt -> item XMEFWI
+2026-08-18 18:42:43,541 [datalab_beholder.daemon] INFO: Created photoluminescence block on item XMEFWI for 081426_105C_hotcast/C3_XMEFWI_0.txt
+2026-08-18 18:42:43,892 [datalab_beholder.client] INFO: Creating item RTIJQM (type=samples, group=None, collection=None)
+2026-08-18 18:42:44,705 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/C4_RTIJQM_0.txt -> item RTIJQM
+2026-08-18 18:42:46,060 [datalab_beholder.daemon] INFO: Created photoluminescence block on item RTIJQM for 081426_105C_hotcast/C4_RTIJQM_0.txt
+2026-08-18 18:42:46,408 [datalab_beholder.client] INFO: Creating item XIBSOU (type=samples, group=None, collection=None)
+2026-08-18 18:42:47,207 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/D1_XIBSOU_0.txt -> item XIBSOU
+2026-08-18 18:42:48,588 [datalab_beholder.daemon] INFO: Created photoluminescence block on item XIBSOU for 081426_105C_hotcast/D1_XIBSOU_0.txt
+2026-08-18 18:42:48,950 [datalab_beholder.client] INFO: Creating item TOYJHX (type=samples, group=None, collection=None)
+2026-08-18 18:42:49,747 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/D2_TOYJHX_0.txt -> item TOYJHX
+2026-08-18 18:42:51,170 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TOYJHX for 081426_105C_hotcast/D2_TOYJHX_0.txt
+2026-08-18 18:42:51,521 [datalab_beholder.client] INFO: Creating item NKFWHR (type=samples, group=None, collection=None)
+2026-08-18 18:42:52,627 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/D3_NKFWHR_0.txt -> item NKFWHR
+2026-08-18 18:42:54,002 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NKFWHR for 081426_105C_hotcast/D3_NKFWHR_0.txt
+2026-08-18 18:42:54,371 [datalab_beholder.client] INFO: Creating item FQRGJK (type=samples, group=None, collection=None)
+2026-08-18 18:42:55,184 [datalab_beholder.daemon] INFO: Attached 081426_105C_hotcast/D4_FQRGJK_0.txt -> item FQRGJK
+2026-08-18 18:42:56,536 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FQRGJK for 081426_105C_hotcast/D4_FQRGJK_0.txt
+2026-08-18 18:42:56,979 [datalab_beholder.client] INFO: Creating item FUXIIW (type=samples, group=None, collection=None)
+2026-08-18 18:42:57,971 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1-FUXIIW.jpg -> item FUXIIW
+2026-08-18 18:42:59,113 [datalab_beholder.daemon] INFO: Created media block on item FUXIIW for 081826_roomtemp_cast/A1-FUXIIW.jpg
+2026-08-18 18:42:59,542 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_1.txt -> item FUXIIW
+2026-08-18 18:43:00,849 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_1.txt
+2026-08-18 18:43:01,298 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_2.txt -> item FUXIIW
+2026-08-18 18:43:02,838 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_2.txt
+2026-08-18 18:43:03,280 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_3.txt -> item FUXIIW
+2026-08-18 18:43:04,879 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_3.txt
+2026-08-18 18:43:05,309 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_4.txt -> item FUXIIW
+2026-08-18 18:43:06,782 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_4.txt
+2026-08-18 18:43:07,266 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_5.txt -> item FUXIIW
+2026-08-18 18:43:08,620 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_5.txt
+2026-08-18 18:43:09,072 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_6.txt -> item FUXIIW
+2026-08-18 18:43:10,398 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_6.txt
+2026-08-18 18:43:10,978 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_7.txt -> item FUXIIW
+2026-08-18 18:43:12,308 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_7.txt
+2026-08-18 18:43:12,755 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_8.txt -> item FUXIIW
+2026-08-18 18:43:14,162 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_8.txt
+2026-08-18 18:43:14,612 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A1_FUXIIW_9.txt -> item FUXIIW
+2026-08-18 18:43:15,989 [datalab_beholder.daemon] INFO: Created photoluminescence block on item FUXIIW for 081826_roomtemp_cast/A1_FUXIIW_9.txt
+2026-08-18 18:43:16,352 [datalab_beholder.client] INFO: Creating item DDATAO (type=samples, group=None, collection=None)
+2026-08-18 18:43:17,268 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2-DDATAO.jpg -> item DDATAO
+2026-08-18 18:43:18,331 [datalab_beholder.daemon] INFO: Created media block on item DDATAO for 081826_roomtemp_cast/A2-DDATAO.jpg
+2026-08-18 18:43:18,763 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_1.txt -> item DDATAO
+2026-08-18 18:43:20,158 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_1.txt
+2026-08-18 18:43:20,624 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_2.txt -> item DDATAO
+2026-08-18 18:43:21,920 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_2.txt
+2026-08-18 18:43:22,346 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_3.txt -> item DDATAO
+2026-08-18 18:43:23,685 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_3.txt
+2026-08-18 18:43:24,286 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_4.txt -> item DDATAO
+2026-08-18 18:43:25,704 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_4.txt
+2026-08-18 18:43:26,148 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_5.txt -> item DDATAO
+2026-08-18 18:43:27,483 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_5.txt
+2026-08-18 18:43:27,957 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_6.txt -> item DDATAO
+2026-08-18 18:43:29,395 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_6.txt
+2026-08-18 18:43:29,860 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_7.txt -> item DDATAO
+2026-08-18 18:43:31,203 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_7.txt
+2026-08-18 18:43:31,675 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_8.txt -> item DDATAO
+2026-08-18 18:43:33,009 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_8.txt
+2026-08-18 18:43:33,441 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A2_DDATAO_9.txt -> item DDATAO
+2026-08-18 18:43:34,779 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DDATAO for 081826_roomtemp_cast/A2_DDATAO_9.txt
+2026-08-18 18:43:35,114 [datalab_beholder.client] INFO: Creating item YLCXHZ (type=samples, group=None, collection=None)
+2026-08-18 18:43:35,991 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3-YLCXHZ.jpg -> item YLCXHZ
+2026-08-18 18:43:37,111 [datalab_beholder.daemon] INFO: Created media block on item YLCXHZ for 081826_roomtemp_cast/A3-YLCXHZ.jpg
+2026-08-18 18:43:37,560 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_1.txt -> item YLCXHZ
+2026-08-18 18:43:38,931 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_1.txt
+2026-08-18 18:43:39,377 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_2.txt -> item YLCXHZ
+2026-08-18 18:43:40,870 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_2.txt
+2026-08-18 18:43:41,307 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_3.txt -> item YLCXHZ
+2026-08-18 18:43:42,625 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_3.txt
+2026-08-18 18:43:43,070 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_4.txt -> item YLCXHZ
+2026-08-18 18:43:44,393 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_4.txt
+2026-08-18 18:43:44,856 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_5.txt -> item YLCXHZ
+2026-08-18 18:43:46,506 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_5.txt
+2026-08-18 18:43:46,964 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_6.txt -> item YLCXHZ
+2026-08-18 18:43:48,592 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_6.txt
+2026-08-18 18:43:49,039 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_7.txt -> item YLCXHZ
+2026-08-18 18:43:50,422 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_7.txt
+2026-08-18 18:43:50,873 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_8.txt -> item YLCXHZ
+2026-08-18 18:43:52,222 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_8.txt
+2026-08-18 18:43:52,642 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A3_YLCXHZ_9.txt -> item YLCXHZ
+2026-08-18 18:43:54,087 [datalab_beholder.daemon] INFO: Created photoluminescence block on item YLCXHZ for 081826_roomtemp_cast/A3_YLCXHZ_9.txt
+2026-08-18 18:43:54,525 [datalab_beholder.client] INFO: Creating item SZYSMQ (type=samples, group=None, collection=None)
+2026-08-18 18:43:55,491 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4-SZYSMQ.jpg -> item SZYSMQ
+2026-08-18 18:43:56,557 [datalab_beholder.daemon] INFO: Created media block on item SZYSMQ for 081826_roomtemp_cast/A4-SZYSMQ.jpg
+2026-08-18 18:43:57,139 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_1.txt -> item SZYSMQ
+2026-08-18 18:43:58,459 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_1.txt
+2026-08-18 18:43:58,890 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_2.txt -> item SZYSMQ
+2026-08-18 18:44:00,225 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_2.txt
+2026-08-18 18:44:00,653 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_3.txt -> item SZYSMQ
+2026-08-18 18:44:01,998 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_3.txt
+2026-08-18 18:44:02,460 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_4.txt -> item SZYSMQ
+2026-08-18 18:44:03,790 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_4.txt
+2026-08-18 18:44:04,211 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_5.txt -> item SZYSMQ
+2026-08-18 18:44:05,585 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_5.txt
+2026-08-18 18:44:06,030 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_6.txt -> item SZYSMQ
+2026-08-18 18:44:07,401 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_6.txt
+2026-08-18 18:44:07,860 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_7.txt -> item SZYSMQ
+2026-08-18 18:44:09,218 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_7.txt
+2026-08-18 18:44:09,643 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_8.txt -> item SZYSMQ
+2026-08-18 18:44:10,995 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_8.txt
+2026-08-18 18:44:11,577 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/A4_SZYSMQ_9.txt -> item SZYSMQ
+2026-08-18 18:44:12,999 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SZYSMQ for 081826_roomtemp_cast/A4_SZYSMQ_9.txt
+2026-08-18 18:44:13,347 [datalab_beholder.client] INFO: Creating item QFEOWT (type=samples, group=None, collection=None)
+2026-08-18 18:44:14,241 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1-QFEOWT.jpg -> item QFEOWT
+2026-08-18 18:44:15,307 [datalab_beholder.daemon] INFO: Created media block on item QFEOWT for 081826_roomtemp_cast/B1-QFEOWT.jpg
+2026-08-18 18:44:15,761 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_1.txt -> item QFEOWT
+2026-08-18 18:44:17,171 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_1.txt
+2026-08-18 18:44:17,757 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_2.txt -> item QFEOWT
+2026-08-18 18:44:19,241 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_2.txt
+2026-08-18 18:44:19,662 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_3.txt -> item QFEOWT
+2026-08-18 18:44:21,071 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_3.txt
+2026-08-18 18:44:21,525 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_4.txt -> item QFEOWT
+2026-08-18 18:44:22,844 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_4.txt
+2026-08-18 18:44:23,292 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_5.txt -> item QFEOWT
+2026-08-18 18:44:24,768 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_5.txt
+2026-08-18 18:44:25,200 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_6.txt -> item QFEOWT
+2026-08-18 18:44:26,637 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_6.txt
+2026-08-18 18:44:27,105 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_7.txt -> item QFEOWT
+2026-08-18 18:44:28,448 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_7.txt
+2026-08-18 18:44:28,877 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_8.txt -> item QFEOWT
+2026-08-18 18:44:30,223 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_8.txt
+2026-08-18 18:44:30,649 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B1_QFEOWT_9.txt -> item QFEOWT
+2026-08-18 18:44:31,983 [datalab_beholder.daemon] INFO: Created photoluminescence block on item QFEOWT for 081826_roomtemp_cast/B1_QFEOWT_9.txt
+2026-08-18 18:44:32,377 [datalab_beholder.client] INFO: Creating item VJNISN (type=samples, group=None, collection=None)
+2026-08-18 18:44:33,324 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2-VJNISN.jpg -> item VJNISN
+2026-08-18 18:44:34,391 [datalab_beholder.daemon] INFO: Created media block on item VJNISN for 081826_roomtemp_cast/B2-VJNISN.jpg
+2026-08-18 18:44:34,839 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_1.txt -> item VJNISN
+2026-08-18 18:44:36,179 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_1.txt
+2026-08-18 18:44:36,594 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_2.txt -> item VJNISN
+2026-08-18 18:44:37,950 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_2.txt
+2026-08-18 18:44:38,574 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_3.txt -> item VJNISN
+2026-08-18 18:44:39,988 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_3.txt
+2026-08-18 18:44:40,428 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_4.txt -> item VJNISN
+2026-08-18 18:44:41,790 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_4.txt
+2026-08-18 18:44:42,229 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_5.txt -> item VJNISN
+2026-08-18 18:44:43,601 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_5.txt
+2026-08-18 18:44:44,191 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_6.txt -> item VJNISN
+2026-08-18 18:44:45,589 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_6.txt
+2026-08-18 18:44:46,034 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_7.txt -> item VJNISN
+2026-08-18 18:44:47,643 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_7.txt
+2026-08-18 18:44:48,092 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_8.txt -> item VJNISN
+2026-08-18 18:44:49,410 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_8.txt
+2026-08-18 18:44:49,876 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B2_VJNISN_9.txt -> item VJNISN
+2026-08-18 18:44:51,192 [datalab_beholder.daemon] INFO: Created photoluminescence block on item VJNISN for 081826_roomtemp_cast/B2_VJNISN_9.txt
+2026-08-18 18:44:51,531 [datalab_beholder.client] INFO: Creating item OHBDBP (type=samples, group=None, collection=None)
+2026-08-18 18:44:52,474 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3-OHBDBP.jpg -> item OHBDBP
+2026-08-18 18:44:53,628 [datalab_beholder.daemon] INFO: Created media block on item OHBDBP for 081826_roomtemp_cast/B3-OHBDBP.jpg
+2026-08-18 18:44:54,062 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_1.txt -> item OHBDBP
+2026-08-18 18:44:55,399 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_1.txt
+2026-08-18 18:44:55,844 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_2.txt -> item OHBDBP
+2026-08-18 18:44:57,218 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_2.txt
+2026-08-18 18:44:57,643 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_3.txt -> item OHBDBP
+2026-08-18 18:44:58,960 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_3.txt
+2026-08-18 18:44:59,541 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_4.txt -> item OHBDBP
+2026-08-18 18:45:00,955 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_4.txt
+2026-08-18 18:45:01,398 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_5.txt -> item OHBDBP
+2026-08-18 18:45:02,718 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_5.txt
+2026-08-18 18:45:03,176 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_6.txt -> item OHBDBP
+2026-08-18 18:45:04,548 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_6.txt
+2026-08-18 18:45:05,010 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_7.txt -> item OHBDBP
+2026-08-18 18:45:06,366 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_7.txt
+2026-08-18 18:45:06,794 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_8.txt -> item OHBDBP
+2026-08-18 18:45:08,283 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_8.txt
+2026-08-18 18:45:08,884 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B3_OHBDBP_9.txt -> item OHBDBP
+2026-08-18 18:45:10,274 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OHBDBP for 081826_roomtemp_cast/B3_OHBDBP_9.txt
+2026-08-18 18:45:10,852 [datalab_beholder.client] INFO: Creating item SHXIQV (type=samples, group=None, collection=None)
+2026-08-18 18:45:12,004 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4-SHXIQV.jpg -> item SHXIQV
+2026-08-18 18:45:13,069 [datalab_beholder.daemon] INFO: Created media block on item SHXIQV for 081826_roomtemp_cast/B4-SHXIQV.jpg
+2026-08-18 18:45:13,511 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_1.txt -> item SHXIQV
+2026-08-18 18:45:14,849 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_1.txt
+2026-08-18 18:45:15,444 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_2.txt -> item SHXIQV
+2026-08-18 18:45:16,882 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_2.txt
+2026-08-18 18:45:17,343 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_3.txt -> item SHXIQV
+2026-08-18 18:45:18,696 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_3.txt
+2026-08-18 18:45:19,128 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_4.txt -> item SHXIQV
+2026-08-18 18:45:20,457 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_4.txt
+2026-08-18 18:45:21,040 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_5.txt -> item SHXIQV
+2026-08-18 18:45:22,622 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_5.txt
+2026-08-18 18:45:23,063 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_6.txt -> item SHXIQV
+2026-08-18 18:45:24,472 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_6.txt
+2026-08-18 18:45:24,916 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_7.txt -> item SHXIQV
+2026-08-18 18:45:26,234 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_7.txt
+2026-08-18 18:45:26,677 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_8.txt -> item SHXIQV
+2026-08-18 18:45:28,231 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_8.txt
+2026-08-18 18:45:28,661 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/B4_SHXIQV_9.txt -> item SHXIQV
+2026-08-18 18:45:30,071 [datalab_beholder.daemon] INFO: Created photoluminescence block on item SHXIQV for 081826_roomtemp_cast/B4_SHXIQV_9.txt
+2026-08-18 18:45:30,431 [datalab_beholder.client] INFO: Creating item OQKDGO (type=samples, group=None, collection=None)
+2026-08-18 18:45:31,290 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1-OQKDGO.jpg -> item OQKDGO
+2026-08-18 18:45:32,384 [datalab_beholder.daemon] INFO: Created media block on item OQKDGO for 081826_roomtemp_cast/C1-OQKDGO.jpg
+2026-08-18 18:45:32,816 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_1.txt -> item OQKDGO
+2026-08-18 18:45:34,187 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_1.txt
+2026-08-18 18:45:34,633 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_2.txt -> item OQKDGO
+2026-08-18 18:45:36,007 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_2.txt
+2026-08-18 18:45:36,459 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_3.txt -> item OQKDGO
+2026-08-18 18:45:37,804 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_3.txt
+2026-08-18 18:45:38,253 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_4.txt -> item OQKDGO
+2026-08-18 18:45:39,601 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_4.txt
+2026-08-18 18:45:40,076 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_5.txt -> item OQKDGO
+2026-08-18 18:45:41,455 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_5.txt
+2026-08-18 18:45:41,877 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_6.txt -> item OQKDGO
+2026-08-18 18:45:43,249 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_6.txt
+2026-08-18 18:45:43,824 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_7.txt -> item OQKDGO
+2026-08-18 18:45:45,222 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_7.txt
+2026-08-18 18:45:45,666 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_8.txt -> item OQKDGO
+2026-08-18 18:45:46,984 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_8.txt
+2026-08-18 18:45:47,428 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C1_OQKDGO_9.txt -> item OQKDGO
+2026-08-18 18:45:48,856 [datalab_beholder.daemon] INFO: Created photoluminescence block on item OQKDGO for 081826_roomtemp_cast/C1_OQKDGO_9.txt
+2026-08-18 18:45:49,296 [datalab_beholder.client] INFO: Creating item NRHOHH (type=samples, group=None, collection=None)
+2026-08-18 18:45:50,257 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2-NRHOHH.jpg -> item NRHOHH
+2026-08-18 18:45:51,407 [datalab_beholder.daemon] INFO: Created media block on item NRHOHH for 081826_roomtemp_cast/C2-NRHOHH.jpg
+2026-08-18 18:45:51,861 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_1.txt -> item NRHOHH
+2026-08-18 18:45:53,190 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_1.txt
+2026-08-18 18:45:53,644 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_2.txt -> item NRHOHH
+2026-08-18 18:45:55,135 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_2.txt
+2026-08-18 18:45:55,579 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_3.txt -> item NRHOHH
+2026-08-18 18:45:56,977 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_3.txt
+2026-08-18 18:45:57,430 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_4.txt -> item NRHOHH
+2026-08-18 18:45:58,823 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_4.txt
+2026-08-18 18:45:59,247 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_5.txt -> item NRHOHH
+2026-08-18 18:46:00,616 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_5.txt
+2026-08-18 18:46:01,061 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_6.txt -> item NRHOHH
+2026-08-18 18:46:02,393 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_6.txt
+2026-08-18 18:46:02,810 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_7.txt -> item NRHOHH
+2026-08-18 18:46:04,332 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_7.txt
+2026-08-18 18:46:04,915 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_8.txt -> item NRHOHH
+2026-08-18 18:46:06,243 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_8.txt
+2026-08-18 18:46:06,675 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C2_NRHOHH_9.txt -> item NRHOHH
+2026-08-18 18:46:08,056 [datalab_beholder.daemon] INFO: Created photoluminescence block on item NRHOHH for 081826_roomtemp_cast/C2_NRHOHH_9.txt
+2026-08-18 18:46:08,423 [datalab_beholder.client] INFO: Creating item TFHMUT (type=samples, group=None, collection=None)
+2026-08-18 18:46:09,308 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3-TFHMUT.jpg -> item TFHMUT
+2026-08-18 18:46:10,375 [datalab_beholder.daemon] INFO: Created media block on item TFHMUT for 081826_roomtemp_cast/C3-TFHMUT.jpg
+2026-08-18 18:46:10,957 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_1.txt -> item TFHMUT
+2026-08-18 18:46:12,411 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_1.txt
+2026-08-18 18:46:12,860 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_2.txt -> item TFHMUT
+2026-08-18 18:46:14,233 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_2.txt
+2026-08-18 18:46:14,660 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_3.txt -> item TFHMUT
+2026-08-18 18:46:15,992 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_3.txt
+2026-08-18 18:46:16,558 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_4.txt -> item TFHMUT
+2026-08-18 18:46:17,989 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_4.txt
+2026-08-18 18:46:18,447 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_5.txt -> item TFHMUT
+2026-08-18 18:46:20,061 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_5.txt
+2026-08-18 18:46:20,496 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_6.txt -> item TFHMUT
+2026-08-18 18:46:21,864 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_6.txt
+2026-08-18 18:46:22,329 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_7.txt -> item TFHMUT
+2026-08-18 18:46:23,658 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_7.txt
+2026-08-18 18:46:24,095 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_8.txt -> item TFHMUT
+2026-08-18 18:46:25,537 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_8.txt
+2026-08-18 18:46:25,995 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C3_TFHMUT_9.txt -> item TFHMUT
+2026-08-18 18:46:27,427 [datalab_beholder.daemon] INFO: Created photoluminescence block on item TFHMUT for 081826_roomtemp_cast/C3_TFHMUT_9.txt
+2026-08-18 18:46:27,790 [datalab_beholder.client] INFO: Creating item LXFRKC (type=samples, group=None, collection=None)
+2026-08-18 18:46:28,657 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4-LXFRKC.jpg -> item LXFRKC
+2026-08-18 18:46:29,710 [datalab_beholder.daemon] INFO: Created media block on item LXFRKC for 081826_roomtemp_cast/C4-LXFRKC.jpg
+2026-08-18 18:46:30,175 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_1.txt -> item LXFRKC
+2026-08-18 18:46:31,475 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_1.txt
+2026-08-18 18:46:31,922 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_2.txt -> item LXFRKC
+2026-08-18 18:46:33,339 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_2.txt
+2026-08-18 18:46:33,778 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_3.txt -> item LXFRKC
+2026-08-18 18:46:35,110 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_3.txt
+2026-08-18 18:46:35,555 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_4.txt -> item LXFRKC
+2026-08-18 18:46:36,856 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_4.txt
+2026-08-18 18:46:37,320 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_5.txt -> item LXFRKC
+2026-08-18 18:46:38,706 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_5.txt
+2026-08-18 18:46:39,291 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_6.txt -> item LXFRKC
+2026-08-18 18:46:40,674 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_6.txt
+2026-08-18 18:46:41,109 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_7.txt -> item LXFRKC
+2026-08-18 18:46:42,443 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_7.txt
+2026-08-18 18:46:42,893 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_8.txt -> item LXFRKC
+2026-08-18 18:46:44,208 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_8.txt
+2026-08-18 18:46:44,659 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/C4_LXFRKC_9.txt -> item LXFRKC
+2026-08-18 18:46:45,975 [datalab_beholder.daemon] INFO: Created photoluminescence block on item LXFRKC for 081826_roomtemp_cast/C4_LXFRKC_9.txt
+2026-08-18 18:46:46,330 [datalab_beholder.client] INFO: Creating item DJHVEX (type=samples, group=None, collection=None)
+2026-08-18 18:46:47,207 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1-DJHVEX.jpg -> item DJHVEX
+2026-08-18 18:46:48,291 [datalab_beholder.daemon] INFO: Created media block on item DJHVEX for 081826_roomtemp_cast/D1-DJHVEX.jpg
+2026-08-18 18:46:48,742 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_1.txt -> item DJHVEX
+2026-08-18 18:46:50,100 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_1.txt
+2026-08-18 18:46:50,543 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_2.txt -> item DJHVEX
+2026-08-18 18:46:51,876 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_2.txt
+2026-08-18 18:46:52,299 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_3.txt -> item DJHVEX
+2026-08-18 18:46:53,896 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_3.txt
+2026-08-18 18:46:54,375 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_4.txt -> item DJHVEX
+2026-08-18 18:46:55,719 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_4.txt
+2026-08-18 18:46:56,129 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_5.txt -> item DJHVEX
+2026-08-18 18:46:57,488 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_5.txt
+2026-08-18 18:46:58,060 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_6.txt -> item DJHVEX
+2026-08-18 18:46:59,631 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_6.txt
+2026-08-18 18:47:00,054 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_7.txt -> item DJHVEX
+2026-08-18 18:47:01,515 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_7.txt
+2026-08-18 18:47:02,116 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_8.txt -> item DJHVEX
+2026-08-18 18:47:03,537 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_8.txt
+2026-08-18 18:47:03,963 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D1_DJHVEX_9.txt -> item DJHVEX
+2026-08-18 18:47:05,319 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DJHVEX for 081826_roomtemp_cast/D1_DJHVEX_9.txt
+2026-08-18 18:47:05,664 [datalab_beholder.client] INFO: Creating item UPQFQG (type=samples, group=None, collection=None)
+2026-08-18 18:47:06,507 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2-UPQFQG.jpg -> item UPQFQG
+2026-08-18 18:47:07,674 [datalab_beholder.daemon] INFO: Created media block on item UPQFQG for 081826_roomtemp_cast/D2-UPQFQG.jpg
+2026-08-18 18:47:08,258 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_1.txt -> item UPQFQG
+2026-08-18 18:47:09,592 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_1.txt
+2026-08-18 18:47:10,026 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_2.txt -> item UPQFQG
+2026-08-18 18:47:11,382 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_2.txt
+2026-08-18 18:47:11,827 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_3.txt -> item UPQFQG
+2026-08-18 18:47:13,238 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_3.txt
+2026-08-18 18:47:13,677 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_4.txt -> item UPQFQG
+2026-08-18 18:47:15,056 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_4.txt
+2026-08-18 18:47:15,509 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_5.txt -> item UPQFQG
+2026-08-18 18:47:16,831 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_5.txt
+2026-08-18 18:47:17,290 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_6.txt -> item UPQFQG
+2026-08-18 18:47:18,627 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_6.txt
+2026-08-18 18:47:19,240 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_7.txt -> item UPQFQG
+2026-08-18 18:47:20,622 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_7.txt
+2026-08-18 18:47:21,044 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_8.txt -> item UPQFQG
+2026-08-18 18:47:22,397 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_8.txt
+2026-08-18 18:47:22,836 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D2_UPQFQG_9.txt -> item UPQFQG
+2026-08-18 18:47:24,206 [datalab_beholder.daemon] INFO: Created photoluminescence block on item UPQFQG for 081826_roomtemp_cast/D2_UPQFQG_9.txt
+2026-08-18 18:47:24,633 [datalab_beholder.client] INFO: Creating item DSPECK (type=samples, group=None, collection=None)
+2026-08-18 18:47:25,691 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3-DSPECK.jpg -> item DSPECK
+2026-08-18 18:47:26,824 [datalab_beholder.daemon] INFO: Created media block on item DSPECK for 081826_roomtemp_cast/D3-DSPECK.jpg
+2026-08-18 18:47:27,441 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_1.txt -> item DSPECK
+2026-08-18 18:47:28,871 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_1.txt
+2026-08-18 18:47:29,474 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_2.txt -> item DSPECK
+2026-08-18 18:47:30,807 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_2.txt
+2026-08-18 18:47:31,232 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_3.txt -> item DSPECK
+2026-08-18 18:47:32,565 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_3.txt
+2026-08-18 18:47:33,024 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_4.txt -> item DSPECK
+2026-08-18 18:47:34,354 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_4.txt
+2026-08-18 18:47:34,779 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_5.txt -> item DSPECK
+2026-08-18 18:47:36,149 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_5.txt
+2026-08-18 18:47:36,592 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_6.txt -> item DSPECK
+2026-08-18 18:47:37,995 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_6.txt
+2026-08-18 18:47:38,449 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_7.txt -> item DSPECK
+2026-08-18 18:47:39,807 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_7.txt
+2026-08-18 18:47:40,269 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_8.txt -> item DSPECK
+2026-08-18 18:47:41,652 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_8.txt
+2026-08-18 18:47:42,078 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D3_DSPECK_9.txt -> item DSPECK
+2026-08-18 18:47:43,436 [datalab_beholder.daemon] INFO: Created photoluminescence block on item DSPECK for 081826_roomtemp_cast/D3_DSPECK_9.txt
+2026-08-18 18:47:43,861 [datalab_beholder.client] INFO: Creating item JYNECE (type=samples, group=None, collection=None)
+2026-08-18 18:47:44,751 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4-JYNECE.jpg -> item JYNECE
+2026-08-18 18:47:45,807 [datalab_beholder.daemon] INFO: Created media block on item JYNECE for 081826_roomtemp_cast/D4-JYNECE.jpg
+2026-08-18 18:47:46,254 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_1.txt -> item JYNECE
+2026-08-18 18:47:47,607 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_1.txt
+2026-08-18 18:47:48,045 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_2.txt -> item JYNECE
+2026-08-18 18:47:49,352 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_2.txt
+2026-08-18 18:47:49,797 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_3.txt -> item JYNECE
+2026-08-18 18:47:51,107 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_3.txt
+2026-08-18 18:47:51,564 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_4.txt -> item JYNECE
+2026-08-18 18:47:52,956 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_4.txt
+2026-08-18 18:47:53,392 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_5.txt -> item JYNECE
+2026-08-18 18:47:54,746 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_5.txt
+2026-08-18 18:47:55,206 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_6.txt -> item JYNECE
+2026-08-18 18:47:56,526 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_6.txt
+2026-08-18 18:47:56,997 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_7.txt -> item JYNECE
+2026-08-18 18:47:58,353 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_7.txt
+2026-08-18 18:47:59,064 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_8.txt -> item JYNECE
+2026-08-18 18:48:00,444 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_8.txt
+2026-08-18 18:48:00,932 [datalab_beholder.daemon] INFO: Attached 081826_roomtemp_cast/D4_JYNECE_9.txt -> item JYNECE
+2026-08-18 18:48:02,543 [datalab_beholder.daemon] INFO: Created photoluminescence block on item JYNECE for 081826_roomtemp_cast/D4_JYNECE_9.txt
+2026-08-18 18:48:37,455 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
+2026-08-18 18:48:37,458 [datalab_beholder.daemon] INFO: Stopping daemon...
+2026-08-18 18:48:37,596 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-08-18 18:53:37,854 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-18 18:53:37,870 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-18 18:53:37,870 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-18 18:53:37,870 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-18 19:06:08,577 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
+2026-08-18 19:06:08,582 [datalab_beholder.daemon] INFO: Stopping daemon...
+2026-08-18 19:06:08,713 [datalab_beholder.daemon] INFO: Daemon stopped.
