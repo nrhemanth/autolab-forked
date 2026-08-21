@@ -20,7 +20,7 @@ from tsuru_sdk.tsuru import _well_row_col, iter_wells
 from mara_system.robot_protocols.tests.tsuru_test import park_sequence
 
 DEFAULT_PORT = "COM6"
-DEFAULT_PLATE_TYPE = "Thinfilm_20"
+DEFAULT_PLATE_TYPE = "Thinfilm_16"
 
 # 3x3-grid PL scan (characterize_grid) -- see that method's docstring for the
 # scratch-PlateType derivation this mirrors from the original

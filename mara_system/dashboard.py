@@ -468,9 +468,8 @@ PickupWorkflow children.</p>
 probe fully left, plate fully away from the motor -- before clicking this. It does
 no motion itself, just tells the firmware "position 0 is here." Every worker restart
 resets the Arduino's internal position tracking (a fresh serial connection resets it),
-so this needs to be redone once per worker session -- camera capture, park gantry,
-and Dobot transfers into the danger-well corner all refuse to run live until it's done
-(PL characterize does not; it moves regardless of zero state).</p>
+so this needs to be redone once per worker session, as part of calibration before
+starting a run -- nothing else here refuses to run live for lack of it anymore.</p>
 <form method="post" action="/manual/zero-gantry">
   <button type="submit">Zero gantry</button>
 </form>
@@ -478,7 +477,7 @@ and Dobot transfers into the danger-well corner all refuse to run live until it'
 <h2>Park gantry</h2>
 <p>Moves the gantry clear (same two-step sequence a danger-well Dobot transfer
 uses to park first) without an actual transfer attached -- e.g. before reaching
-into the rig by hand. Requires zero gantry to have succeeded this worker session.</p>
+into the rig by hand.</p>
 <form method="post" action="/manual/park-gantry">
   <button type="submit">Park gantry</button>
 </form>
@@ -609,6 +608,13 @@ async def run_status(run_id: str) -> HTMLResponse:
 
     stage = status.get("stage", "unknown")
     body = f'<h1>{run_id}</h1><p>Stage: <span class="stage">{stage}</span></p>'
+    body += f"""
+<h2>Ocean HDX calibration</h2>
+<p>Cap the probe / block excitation on the bench <strong>before</strong> clicking this --
+it captures the dark/background spectrum every PL characterization is corrected
+against. Required at least once before PL characterization will run live.</p>
+<form method="post" action="/runs/{run_id}/capture-background"><button>Capture background</button></form>
+"""
 
     if stage == "awaiting_approval":
         body += f"""
@@ -667,6 +673,31 @@ async def approve(run_id: str):
 @app.post("/runs/{run_id}/reject")
 async def reject(run_id: str):
     return await _send_approval(run_id, False)
+
+
+async def _capture_background_for_run(run_id: str, status_path: str = "/runs"):
+    """Same CaptureBackgroundWorkflow the dashboard's standalone "Ocean HDX
+    calibration" control (the index page's global button) runs -- this is
+    just the per-run version, redirecting back to the run's own status page
+    afterward instead of the index, so an operator doesn't have to leave the
+    run they're watching to (re-)capture a background mid-run."""
+    client: Client = app.state.client
+    background_run_id = f"manual-capture-background-{uuid.uuid4().hex[:8]}"
+    try:
+        await client.execute_workflow(
+            CaptureBackgroundWorkflow.run,
+            id=background_run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>{run_id}</h1><p>Capture background failed: {exc}</p>'
+                     f'<p><a href="{status_path}/{run_id}">&larr; back</a></p>')
+    return RedirectResponse(f"{status_path}/{run_id}", status_code=303)
+
+
+@app.post("/runs/{run_id}/capture-background")
+async def capture_background_for_run(run_id: str):
+    return await _capture_background_for_run(run_id)
 
 
 @app.post("/runs/{run_id}/lights-on")
@@ -754,6 +785,13 @@ async def twostep_run_status(run_id: str) -> HTMLResponse:
 
     stage = status.get("stage", "unknown")
     body = f'<h1>{run_id} (two-step synthesis)</h1><p>Stage: <span class="stage">{stage}</span></p>'
+    body += f"""
+<h2>Ocean HDX calibration</h2>
+<p>Cap the probe / block excitation on the bench <strong>before</strong> clicking this --
+it captures the dark/background spectrum every PL characterization is corrected
+against. Required at least once before PL characterization will run live.</p>
+<form method="post" action="/twostep/runs/{run_id}/capture-background"><button>Capture background</button></form>
+"""
 
     if stage == "awaiting_approval":
         body += f"""
@@ -799,6 +837,11 @@ async def twostep_approve(run_id: str):
 @app.post("/twostep/runs/{run_id}/reject")
 async def twostep_reject(run_id: str):
     return await _send_approval(run_id, False, status_path="/twostep/runs")
+
+
+@app.post("/twostep/runs/{run_id}/capture-background")
+async def twostep_capture_background_for_run(run_id: str):
+    return await _capture_background_for_run(run_id, status_path="/twostep/runs")
 
 
 @app.post("/twostep/runs/{run_id}/lights-on")
@@ -973,9 +1016,7 @@ async def manual_park_gantry() -> HTMLResponse:
     """No well involved -- moves the gantry clear via the same two-step
     sequence TsuruActivities.park_for_transfer uses (no longer called
     automatically from a Dobot transfer -- see dobot/activities.py's
-    DANGER_WELLS comment -- but still available here as a manual action).
-    Requires zero_gantry to have succeeded this worker session first (same
-    guard as park_for_transfer)."""
+    DANGER_WELLS comment -- but still available here as a manual action)."""
     run_id = f"manual-park-gantry-{uuid.uuid4().hex[:8]}"
     client: Client = app.state.client
     try:

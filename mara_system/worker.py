@@ -38,6 +38,14 @@ aren't working or aren't physically attached. MaraBatchWorkflow/
 TwoStepSynthesisWorkflow still call activate_heater as normal; it just
 completes instantly against a fake setpoint instead of a real one.
 
+Set MARA_SKIP_DOBOT=1 to drive Tsuru (and the heaters, unless also skipped)
+for real while leaving the Dobot E6 untouched entirely -- no connect(),
+transfer_film/etc. run simulated -- for testing Tsuru gantry/PL/camera work
+in isolation when the arm isn't reachable (e.g. powered off, wrong IP,
+network down) or you just don't need it for what you're testing. Combine
+with MARA_SKIP_HEATER and/or MARA_SKIP_OCEAN_HDX to isolate the gantry
+alone.
+
 synthesize_film always runs as a simulation -- it's only used by the older
 fully-simulated MaraRunWorkflow/FilmWorkflow demo path. A real batch run
 goes through MaraBatchWorkflow instead, which drives the real OT2 over HTTP
@@ -122,6 +130,11 @@ SKIP_OCEAN_HDX = os.environ.get("MARA_SKIP_OCEAN_HDX", "0") == "1"
 # runs simulated) while still driving Dobot/Tsuru/camera for real -- for
 # testing when the hotplate/its serial adapter isn't working or attached.
 SKIP_HEATER = os.environ.get("MARA_SKIP_HEATER", "0") == "1"
+# Set to skip the Dobot E6 specifically (no connect(), transfer_film/etc.
+# run simulated) while still driving Tsuru/camera/heaters for real -- for
+# testing the gantry in isolation when the arm isn't reachable or isn't
+# needed for what's being tested.
+SKIP_DOBOT = os.environ.get("MARA_SKIP_DOBOT", "0") == "1"
 # camera_capture only drives a real USB webcam when explicitly opted into --
 # unlike the spectrometer, there's no existing pipeline step that already
 # needs it live, so it defaults off even under MARA_LIVE_HARDWARE.
@@ -138,6 +151,15 @@ async def main() -> None:
 
     mode = "LIVE HARDWARE" if LIVE_HARDWARE else "dry run (simulated)"
     print(f"Mara workers starting in {mode} mode.")
+    # Diagnostic: print exactly what this process resolved TSURU_PLATE_TYPE's
+    # geometry/offsets to, straight from tsuru_sdk.config -- to catch a stale
+    # worker process, a wrong TSURU_PLATE_TYPE, or an unexpected tsuru_sdk
+    # install (e.g. not the editable ../Tsuru checkout) without guessing.
+    from tsuru_sdk import config as _tsuru_config
+    print(f"[Tsuru] tsuru_sdk resolved from: {_tsuru_config.__file__}")
+    print(f"[Tsuru] TSURU_PLATE_TYPE={TSURU_PLATE_TYPE} -> {_tsuru_config.PLATE_TYPES.get(TSURU_PLATE_TYPE)}")
+    print(f"[Tsuru] PL offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('PL')}")
+    print(f"[Tsuru] Camera offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('Camera')}")
 
     # Used to be shared with DobotActivities for every DANGER_WELLS transfer
     # leg (holding Tsuru parked via park_for_transfer while the arm moved in)
@@ -162,7 +184,9 @@ async def main() -> None:
         camera_index=CAMERA_INDEX,
         camera_zoom=CAMERA_ZOOM,
     )
-    dobot_activities = DobotActivities(ip=DOBOT_IP, live=LIVE_HARDWARE, tsuru=tsuru_activities, arm_lock=arm_lock)
+    dobot_activities = DobotActivities(
+        ip=DOBOT_IP, live=LIVE_HARDWARE and not SKIP_DOBOT, tsuru=tsuru_activities, arm_lock=arm_lock
+    )
     heater_activities = HeaterActivities(port=IKA_PORT, live=LIVE_HARDWARE and not SKIP_HEATER)
     # Second, physically separate IKA RCT 5 -- the external annealing heater
     # TwoStepSynthesisWorkflow drives on EXTERNAL_HEATER_QUEUE. Same

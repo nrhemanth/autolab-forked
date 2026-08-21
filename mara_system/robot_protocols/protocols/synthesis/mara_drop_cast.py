@@ -1,4 +1,5 @@
 import csv
+import re
 from typing import List, Dict, Any, Tuple
 from dataclasses import dataclass
 from io import StringIO
@@ -42,10 +43,14 @@ DROPCAST_Z_OFFSET = 1.8 # mm added to the heater-top Z (80 mm, set in set_film_p
 # from, so these booleans are the only way to skip a step there.
 RUN_DROP_CASTING = True
 
-# Well plate starting column -- must match mara_formulate.py's own
-# START_INDEX, since this file reads precursor out of the same plate_96
-# column that run mixed.
-START_INDEX = 2  # 0-indexed plate column to start filling from (e.g. 2 = column 3, 4 = column 5, etc.) -- must be 0-11 and leave enough room for all samples to fit in the 12-column plate_96
+# Source wells are addressed *literally* from the CSV's own "well" column
+# (e.g. "A2") -- plate_96[well] directly, no repositioning. This used to be
+# computed positionally from a START_INDEX constant plus each well's
+# arrival order in the CSV, duplicated independently in both this file and
+# mara_formulate.py -- the two copies silently drifted out of sync (0 here
+# vs. 2 there), causing a real run to aspirate from the wrong physical well
+# with no error. Literal addressing removes that whole failure mode: both
+# files read the same CSV column, so there's nothing left to go out of sync.
 
 # Sample batch data (sample_id, film_num, film_well, well, anneal_time,
 # anneal_temperature, hotcast_temperature, PbI2_vol, MAI_vol, BAAc_vol,
@@ -196,22 +201,24 @@ def validate_sample_parameters(samples: List[SampleParameters]) -> Tuple[bool, s
     return True, "All samples valid"
 
 
-def validate_wells_fit_column(n_wells: int, start_index: int = 0) -> Tuple[bool, str]:
-    """Validate that the unique source wells fit in plate_96, spanning as
-    many consecutive 8-row columns starting at start_index as needed --
-    up to 2 columns (16 wells), since a batch can range from every film
-    sharing one well up to every one of the 16 films having its own."""
-    if start_index < 0 or start_index > 11:
-        return False, f"START_INDEX must be 0-11, got {start_index}"
-    if n_wells <= 0 or n_wells > 16:
-        return False, f"Need 1-16 unique source wells (max 2 plate_96 columns), got {n_wells}"
-    columns_needed = (n_wells + 7) // 8
-    if start_index + columns_needed > 12:
-        return False, (
-            f"{n_wells} unique source wells need {columns_needed} plate_96 column(s) "
-            f"starting at column {start_index + 1}, but only {12 - start_index} remain"
-        )
-    return True, "wells fit"
+_WELL_LABEL_RE = re.compile(r"^[A-H](?:[1-9]|1[0-2])$")
+
+
+def validate_well_labels(wells_in_order: List[str]) -> Tuple[bool, str]:
+    """Validate that each unique source well label (the CSV's own "well"
+    column, e.g. "A2") is a real, syntactically valid plate_96 address --
+    row A-H, column 1-12. These are used as literal plate_96[well]
+    addresses now (see the module comment near where START_INDEX used to
+    live), so a malformed label needs to fail loudly here rather than
+    raising an opaque Opentrons KeyError deep inside a run."""
+    if not wells_in_order:
+        return False, "No unique source wells found"
+    if len(wells_in_order) > 16:
+        return False, f"Need 1-16 unique source wells (max 2 plate_96 columns worth), got {len(wells_in_order)}"
+    bad = [w for w in wells_in_order if not _WELL_LABEL_RE.match(w)]
+    if bad:
+        return False, f"Invalid plate_96 well label(s) {bad} -- expected e.g. 'A2' (row A-H, column 1-12)"
+    return True, "wells valid"
 
 
 def group_samples_by_well(samples: List[SampleParameters]) -> List[str]:
@@ -227,22 +234,6 @@ class Quasi2DProtocol:
         self.protocol = protocol
         self.pip20 = pip20
         self.n_wells = 8
-
-    def _get_wells(self, plate, index: int = 0) -> list:
-        """Return the target wells (one plate column) at the given index."""
-        return plate.columns()[index]
-
-    def _get_wells_multi(self, plate, start_index: int, n_wells: int) -> list:
-        """Return n_wells destination wells, spanning as many consecutive
-        plate_96 columns (8 rows each) starting at start_index as needed --
-        e.g. 13 wells starting at column 0 returns all 8 wells of column 0
-        plus the first 5 of column 1."""
-        wells: list = []
-        col = start_index
-        while len(wells) < n_wells:
-            wells.extend(self._get_wells(plate, col))
-            col += 1
-        return wells[:n_wells]
 
     def _get_tips_config(self, n, tiprack, start_row: str = "A"):
         """Return tip pickup configuration based on number of tips.
@@ -467,10 +458,10 @@ def run(protocol):
 
     # This run only drop-casts ONE film -- target_film_id picks which one
     # (see add_parameters). The full CSV is still loaded/validated above
-    # (and wells_in_order/dest_wells still computed for the whole batch
-    # below) because the *source* precursor well a film draws from, and
-    # that well's position in plate_96, both depend on every other sample's
-    # well assignment too -- not just this one film's own row.
+    # even though each film's own source well is now a literal address
+    # (independent of every other sample's) -- validate_well_labels below
+    # still needs every sample's well to catch a malformed CSV up front,
+    # and target itself is looked up from the full sample list.
     try:
         target = next(s for s in samples if s.film_id == protocol.params.target_film_id)
     except StopIteration:
@@ -483,15 +474,15 @@ def run(protocol):
     # Group samples by source well ("A1", "A2", ...) -- each unique well was
     # already filled with precursor and mixed once by mara_formulate.py's own
     # run; drop-cast draws repeatedly from that same physical well across
-    # separate runs, one per film.
+    # separate runs, one per film. The label is now the literal plate_96
+    # address (plate_96[well]), not a position computed from START_INDEX --
+    # see the module comment above FALLBACK_BATCH_CSV.
     wells_in_order = group_samples_by_well(samples)
-    is_valid, msg = validate_wells_fit_column(len(wells_in_order), start_index=START_INDEX)
+    is_valid, msg = validate_well_labels(wells_in_order)
     if not is_valid:
         raise ValueError(msg)
 
-    n_wells = len(wells_in_order)
-    dest_wells = film._get_wells_multi(plate_96, START_INDEX, n_wells)
-    well_to_dest = dict(zip(wells_in_order, dest_wells))
+    well_to_dest = {w: plate_96[w] for w in wells_in_order}
 
     protocol.comment("=== Starting Hot Drop-Cast Protocol ===")
     if RUN_DROP_CASTING:

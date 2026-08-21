@@ -74,6 +74,15 @@ class TsuruActivities:
     get_spectrum() call. Useful for testing the gantry/collision-avoidance
     wiring when the spectrometer isn't physically attached.
 
+    No activity here requires zero_gantry to have run first. That guard
+    (self._zeroed / _require_zeroed) used to block park_for_transfer/
+    park_gantry/camera_capture/camera_captures until zero_gantry succeeded
+    this worker session -- removed since calibration now happens once,
+    by hand, before a run is ever started, making a mid-session re-check
+    redundant friction rather than a real safety backstop. zero_gantry
+    itself is still available (e.g. the dashboard's "Zero gantry" button)
+    for that upfront calibration step.
+
     `camera_live` is independent of both -- camera_capture only runs for
     real when it's set; otherwise it simulates like the other activities do
     when `live` is off."""
@@ -96,17 +105,6 @@ class TsuruActivities:
         self._gantry = TsuruCharacterize(port=port, plate_type=plate_type) if live else None
         self._spectrometer = OceanHDX(integration_time_us=integration_time_us) if live and spectrometer_live else None
         self._wavelengths: list[float] | None = None
-        # True once zero_gantry has succeeded this worker session. Every new
-        # serial connection resets the Arduino (see
-        # tsuru_sdk.connection.TsuruConnection.open's reset_delay), which
-        # resets its stepper position counters -- so a zero from a previous
-        # session doesn't carry over. park_for_transfer/park_gantry/
-        # camera_capture/camera_captures refuse to run live until this is
-        # True again for the current session (see _require_zeroed); characterize_film/
-        # characterize_films/characterize_film_grid deliberately don't
-        # guard on it -- operator zeroes manually before every session as a
-        # matter of routine, and the extra hard block was just friction.
-        self._zeroed = False
         self._arm_lock = arm_lock
         self._camera_live = live and camera_live
         self._camera_index = camera_index
@@ -175,25 +173,10 @@ class TsuruActivities:
         path.write_text(format_oceanview_txt(path.name, metadata, self._wavelengths, intensities))
         return path
 
-    def _require_zeroed(self) -> None:
-        """Guards camera_capture/camera_captures/park_for_transfer/park_gantry -- see
-        zero_gantry's own docstring for why a fresh worker session can't
-        trust absolute coordinates until this has run at least once against
-        the current serial connection. characterize_film/characterize_films/
-        characterize_film_grid deliberately don't call this -- see
-        TsuruActivities.__init__'s comment on self._zeroed for why."""
-        if not self._zeroed:
-            raise RuntimeError(
-                "Gantry not zeroed yet this session -- push it by hand to its "
-                "hard-stop corner and run zero_gantry (e.g. the dashboard's "
-                '"Zero gantry" button) before trusting any gantry move.'
-            )
-
     def park_for_transfer(self) -> None:
         """Called by DobotActivities (holding arm_lock) before transferring
         into a DANGER_WELLS well, so the probe is clear before the arm
         moves in."""
-        self._require_zeroed()
         self._gantry.park()
 
     @activity.defn(name="zero_gantry")
@@ -203,22 +186,16 @@ class TsuruActivities:
         triggered explicitly (e.g. the dashboard's "Zero gantry" button)
         only after a human has physically pushed the gantry by hand to its
         true hard-stop corner (probe fully left, plate fully away from the
-        motor -- see TsuruCharacterize.zero()'s own docstring). Every new
-        serial connection resets the Arduino, and with it the stepper
-        position counters, so this must be redone once per worker session
-        -- camera_capture/camera_captures/park_for_transfer/park_gantry all
-        refuse to run live until this has succeeded at least once this session
-        (characterize_film/characterize_films/characterize_film_grid don't
-        guard on it -- operator zeroes manually as routine before every
-        session, so the extra hard block there was just friction).
-        TsuruCharacterize.zero() itself additionally refuses to run at all
-        if this class's own last commanded gantry move was home() -- only
-        park() or an untracked/fresh position (a manual push, or a new
-        connect()) are trusted; see that method's docstring."""
+        motor -- see TsuruCharacterize.zero()'s own docstring). Nothing else
+        in this class requires this to have run -- see TsuruActivities'
+        own class docstring for why that requirement was removed.
+        TsuruCharacterize.zero() itself still refuses to run at all if this
+        class's own last commanded gantry move was home() -- only park() or
+        an untracked/fresh position (a manual push, or a new connect()) are
+        trusted; see that method's docstring."""
         if not self.live or self._gantry is None:
             return "simulated (no live gantry attached)"
         await asyncio.to_thread(self._gantry.zero)
-        self._zeroed = True
         activity.logger.info("[Tsuru] gantry zeroed")
         return "zeroed"
 
@@ -230,13 +207,9 @@ class TsuruActivities:
         dashboard's "Park gantry" button) for clearing the gantry by hand
         outside of an actual transfer, since park_for_transfer itself is
         only ever called internally by DobotActivities right before a
-        DANGER_WELLS transfer. Refuses to run live until zero_gantry has
-        succeeded this session, same as park_for_transfer/camera_capture/
-        camera_captures (see _require_zeroed) -- park() ends at an absolute
-        coordinate, so it's just as dependent on a fresh zero as those are."""
+        DANGER_WELLS transfer."""
         if not self.live or self._gantry is None:
             return "simulated (no live gantry attached)"
-        self._require_zeroed()
         await asyncio.to_thread(self._gantry.park)
         activity.logger.info("[Tsuru] gantry parked")
         return "parked"
@@ -249,9 +222,9 @@ class TsuruActivities:
         after a human has physically capped the probe / blocked excitation.
         Replaces what used to be a blocking terminal input() prompt in
         connect(); characterize_film/characterize_films/characterize_film_grid
-        still refuse to run live until this has succeeded at least once (this
-        is the background-capture guard, separate from -- and unaffected by
-        the removal of -- the zeroing guard; see _require_zeroed)."""
+        still refuse to run live until this has succeeded at least once --
+        a separate guard from gantry zeroing, and not affected by its
+        removal."""
         if not self.live or self._spectrometer is None:
             return "simulated (no live spectrometer attached)"
 
@@ -487,7 +460,6 @@ class TsuruActivities:
         script's per-well capture."""
         if not self.live or self._camera is None:
             return await _simulate_stage(well, "Tsuru-camera", 1, 3, "photographed")
-        self._require_zeroed()
 
         start = datetime.now(timezone.utc)
         activity.logger.info(f"[Tsuru-camera] starting {well}")
@@ -541,7 +513,6 @@ class TsuruActivities:
         ids = sample_ids if sample_ids is not None else [None] * len(wells)
         if not self.live or self._camera is None:
             return [await _simulate_stage(well, "Tsuru-camera", 1, 3, "photographed") for well in wells]
-        self._require_zeroed()
 
         results: list[StageResult] = []
 
