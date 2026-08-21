@@ -79,8 +79,10 @@ class TsuruActivities:
     this worker session -- removed since calibration now happens once,
     by hand, before a run is ever started, making a mid-session re-check
     redundant friction rather than a real safety backstop. zero_gantry
-    itself is still available (e.g. the dashboard's "Zero gantry" button)
-    for that upfront calibration step.
+    itself is still a real activity (see its own docstring) but has no
+    workflow wired to it anymore since ZeroGantryWorkflow was removed --
+    triggering it today needs a new one-off workflow/script calling the
+    "zero_gantry" activity by name.
 
     `camera_live` is independent of both -- camera_capture only runs for
     real when it's set; otherwise it simulates like the other activities do
@@ -182,16 +184,20 @@ class TsuruActivities:
     async def zero_gantry(self) -> str:
         """Re-anchors the gantry's coordinate origin at wherever it
         physically is right now -- a real hardware action, meant to be
-        triggered explicitly (e.g. the dashboard's "Zero gantry" button)
-        only after a human has physically pushed the gantry by hand to its
-        true hard-stop corner (probe fully left, plate fully away from the
-        motor -- see TsuruCharacterize.zero()'s own docstring). Nothing else
-        in this class requires this to have run -- see TsuruActivities'
-        own class docstring for why that requirement was removed.
-        TsuruCharacterize.zero() itself still refuses to run at all if this
-        class's own last commanded gantry move was home() -- only park() or
-        an untracked/fresh position (a manual push, or a new connect()) are
-        trusted; see that method's docstring."""
+        triggered explicitly, only after a human has physically pushed the
+        gantry by hand to its true hard-stop corner (probe fully left,
+        plate fully away from the motor -- see TsuruCharacterize.zero()'s
+        own docstring). No workflow in this codebase currently calls this
+        activity (ZeroGantryWorkflow, its former one-shot dashboard
+        wrapper, was removed) -- reaching it today means writing a new
+        one-off workflow/script that calls "zero_gantry" by name against
+        TSURU_QUEUE. Nothing else in this class requires this to have run
+        -- see TsuruActivities' own class docstring for why that
+        requirement was removed. TsuruCharacterize.zero() itself still
+        refuses to run at all if this class's own last commanded gantry
+        move was home() -- only park() or an untracked/fresh position (a
+        manual push, or a new connect()) are trusted; see that method's
+        docstring."""
         if not self.live or self._gantry is None:
             return "simulated (no live gantry attached)"
         await asyncio.to_thread(self._gantry.zero)

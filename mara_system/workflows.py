@@ -328,11 +328,13 @@ class MaraBatchWorkflow:
     park, see that activity's own docstring) instead of one camera_capture
     activity call per well -- same batch-level camera sweep, gated the same
     way, as TwoStepSynthesisWorkflow.run(). Unlike MaraBatchWorkflow's
-    previous behavior, this no longer also calls zero_gantry -- the operator
-    already zeroes the gantry (e.g. the dashboard's "Zero gantry" button)
-    as part of calibration before starting the run at all, and re-zeroing
-    mid-run was redundant with that; park_gantry no longer requires a fresh
-    zero this session either way (see TsuruActivities' own class docstring).
+    previous behavior, this no longer also calls zero_gantry -- gantry
+    zeroing is a one-time-per-session manual calibration step, not
+    something any workflow in this file triggers itself (there's currently
+    no workflow wired to the zero_gantry activity at all -- see
+    TsuruActivities.zero_gantry's own docstring); park_gantry doesn't
+    require a fresh zero this session either way (see TsuruActivities'
+    own class docstring).
     """
 
     def __init__(self) -> None:
@@ -1500,28 +1502,6 @@ class CaptureBackgroundWorkflow:
     async def run(self) -> str:
         return await workflow.execute_activity(
             "capture_background",
-            task_queue=TSURU_QUEUE,
-            result_type=str,
-            start_to_close_timeout=ACTIVITY_TIMEOUT,
-        )
-
-
-@workflow.defn
-class ZeroGantryWorkflow:
-    """One-shot manual gantry zero, triggered directly from the dashboard
-    once a human has physically pushed the gantry by hand to its true
-    hard-stop corner (probe fully left, plate fully away from the motor --
-    see TsuruCharacterize.zero()'s own docstring). Every new serial
-    connection resets the Arduino (and with it, its stepper position
-    counters), so this must be redone once per worker session, as part of
-    calibration before starting a run -- nothing else in TsuruActivities
-    refuses to run live for lack of it anymore (see that class's own
-    docstring)."""
-
-    @workflow.run
-    async def run(self) -> str:
-        return await workflow.execute_activity(
-            "zero_gantry",
             task_queue=TSURU_QUEUE,
             result_type=str,
             start_to_close_timeout=ACTIVITY_TIMEOUT,

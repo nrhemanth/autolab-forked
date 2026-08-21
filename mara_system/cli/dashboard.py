@@ -65,7 +65,6 @@ from mara_system.workflows import (
     TransferToCharacterizationWorkflow,
     TransferToExternalHeaterWorkflow,
     TwoStepSynthesisWorkflow,
-    ZeroGantryWorkflow,
 )
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
@@ -452,15 +451,6 @@ async def index() -> HTMLResponse:
 
 <h2>Gantry</h2>
 <div class="manual-actions">
-  <form method="post" action="/manual/zero-gantry">
-    <p><strong>Push the gantry by hand to its true hard-stop corner first</strong> --
-    probe fully left, plate fully away from the motor -- before clicking this. It does
-    no motion itself, just tells the firmware "position 0 is here." Every worker restart
-    resets the Arduino's internal position tracking (a fresh serial connection resets it),
-    so this needs to be redone once per worker session, as part of calibration before
-    starting a run -- nothing else here refuses to run live for lack of it anymore.</p>
-    <button type="submit">Zero gantry</button>
-  </form>
   <form method="post" action="/manual/park-gantry">
     <p>Moves the gantry clear (same two-step sequence a danger-well Dobot transfer
     uses to park first) without an actual transfer attached -- e.g. before reaching
@@ -978,26 +968,6 @@ async def manual_capture_background() -> HTMLResponse:
         return _page(f'<h1>Capture background</h1><p>Failed: {exc}</p>'
                      '<p><a href="/">&larr; back</a></p>')
     return _page(f'<h1>Capture background</h1><p>{result}</p><p><a href="/">&larr; back</a></p>')
-
-
-@app.post("/manual/zero-gantry", response_class=HTMLResponse)
-async def manual_zero_gantry() -> HTMLResponse:
-    """No well involved -- this re-anchors the gantry's own coordinate
-    origin. Only meaningful right after physically pushing the gantry by
-    hand to its true hard-stop corner (see the index page's own warning
-    text above this button)."""
-    run_id = f"manual-zero-gantry-{uuid.uuid4().hex[:8]}"
-    client: Client = app.state.client
-    try:
-        result = await client.execute_workflow(
-            ZeroGantryWorkflow.run,
-            id=run_id,
-            task_queue=ORCHESTRATION_QUEUE,
-        )
-    except Exception as exc:
-        return _page(f'<h1>Zero gantry</h1><p>Failed: {exc}</p>'
-                     '<p><a href="/">&larr; back</a></p>')
-    return _page(f'<h1>Zero gantry</h1><p>{result}</p><p><a href="/">&larr; back</a></p>')
 
 
 @app.post("/manual/park-gantry", response_class=HTMLResponse)

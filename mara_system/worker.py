@@ -107,7 +107,6 @@ from mara_system.workflows import (
     TransferToExternalHeaterWorkflow,
     TwoStepFilmWorkflow,
     TwoStepSynthesisWorkflow,
-    ZeroGantryWorkflow,
 )
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
@@ -223,7 +222,6 @@ async def main() -> None:
                     CaptureBackgroundWorkflow,
                     HeaterActivateWorkflow,
                     ExternalHeaterActivateWorkflow,
-                    ZeroGantryWorkflow,
                     ParkGantryWorkflow,
                 ],
             )

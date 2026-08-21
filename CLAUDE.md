@@ -388,16 +388,14 @@ to the real pipeline: `FilmWorkflow` (the simulated demo path) still uses
 stays fast (seconds) as a quick sanity check rather than a physical-timing
 simulation. `PickupWorkflow` itself stops at `FilmStatus.AWAITING_CAMERA`
 once its PL read is done, not `DONE` — once every well's PL read is done,
-`MaraBatchWorkflow` calls `park_gantry` then `zero_gantry` (real hardware
-moves, run back-to-back with no human check in between — this specific
-`zero_gantry` call trusts that `park_gantry`'s landing spot *is* the true
-hard-stop corner, unlike the dashboard's standalone `ZeroGantryWorkflow`,
-which is only ever triggered after a human has actually pushed the gantry
-there by hand), then waits for a human to signal `confirm_lights_on` before
-running the real `camera_captures` sweep activity once for the whole batch
-(same gate/shape and `park_gantry`+`zero_gantry` step as
-`TwoStepSynthesisWorkflow`'s own camera sweep, see below), before marking
-each film `DONE`.
+`MaraBatchWorkflow` calls `park_gantry` (a real hardware move) to clear the
+gantry, then waits for a human to signal `confirm_lights_on` before running
+the real `camera_captures` sweep activity once for the whole batch (same
+gate/shape and `park_gantry` step as `TwoStepSynthesisWorkflow`'s own camera
+sweep, see below), before marking each film `DONE`. It does not also call
+`zero_gantry` — that's a one-time-per-session manual calibration step, and
+as of the removal of `ZeroGantryWorkflow` there's no workflow left in this
+codebase wired to that activity at all (see the Safety notes below).
 
 **`ManualFilmWorkflow` has no activities at all** — it's advanced purely by
 signals (`mark_synthesized`, `mark_pl_characterized`,
@@ -477,17 +475,13 @@ mara_system/
 - `MARA_LIVE_HARDWARE` defaults to off. Nothing physical moves unless
   explicitly set.
 - The deck-confirm gate (`approve_run` signal, blocking `wait_condition` in
-  `MaraBatchWorkflow`), the Ocean HDX background capture (the
+  `MaraBatchWorkflow`) and the Ocean HDX background capture (the
   `capture_background` activity, triggered on demand via
   `CaptureBackgroundWorkflow` — e.g. the dashboard's "Capture background"
-  button), and the gantry zero (the `zero_gantry` activity, via
-  `ZeroGantryWorkflow` — the dashboard's "Zero gantry" button) are all real,
-  deliberate human gates — not something to automate away. Sending
-  `approve_run(True)` without a human having actually checked the deck
-  photo, triggering `capture_background` without having actually capped the
-  probe first, or triggering `zero_gantry` without having actually pushed
-  the gantry by hand to its true hard-stop corner first, defeats the whole
-  point of the gate.
+  button) are real, deliberate human gates — not something to automate
+  away. Sending `approve_run(True)` without a human having actually checked
+  the deck photo, or triggering `capture_background` without having
+  actually capped the probe first, defeats the whole point of the gate.
 - **The Tsuru gantry's coordinate system doesn't survive a worker
   restart.** `tsuru_sdk.connection.TsuruConnection.open()` resets the
   Arduino on every new serial connection (see its own `reset_delay`
@@ -497,21 +491,29 @@ mara_system/
   (`TsuruCharacterize.zero()`, `tsuru/activities.py`) re-anchors it, but
   only means anything if the gantry was manually pushed to its real
   hard-stop corner (probe fully left, plate fully away from the motor)
-  immediately beforehand. `characterize_film`/`characterize_films`/
-  `characterize_film_grid`/`camera_capture`/`park_for_transfer` all call
-  `TsuruActivities._require_zeroed()` and refuse to run live until
-  `zero_gantry` has succeeded at least once against the *current* worker
-  session's connection — a zero from a previous session doesn't carry
-  over. This was the real root cause behind a recurring "home moves to the
+  immediately beforehand. **`ZeroGantryWorkflow` — the only workflow that
+  ever called the `zero_gantry` activity — was removed**, so as of now
+  nothing in this codebase can actually trigger that calibration step; a
+  new one-off workflow/script would need to call `"zero_gantry"` by name
+  against `TSURU_QUEUE` to run it again. This was already a soft
+  requirement rather than a hard-enforced one:
+  `TsuruActivities._require_zeroed()`, which used to block
+  `characterize_film`/`characterize_films`/`characterize_film_grid`/
+  `camera_capture`/`park_for_transfer` from running live until `zero_gantry`
+  had succeeded that session, was itself removed earlier as "redundant
+  friction" once calibration became a one-time manual step before a run
+  (see `TsuruActivities`' own class docstring) — so none of those
+  activities refuse to run live for lack of a zero anymore, they'll just
+  silently trust whatever origin the Arduino picked up on its last serial
+  reset. This was the real root cause behind a recurring "home moves to the
   wrong place" bug that looked at first like a Python/coordinate bug but
-  wasn't. On top of that, `TsuruCharacterize` (`tsuru_gantry.py`) tracks
-  its own last commanded waypoint (`_last_position`) and `zero()` refuses
-  to run at all if that was `home()` — `HOME_POSITIONS["home"]` is only a
-  verified-safe waypoint, not the true hard-stop corner, so zeroing there
-  would silently corrupt every later absolute move exactly like the
+  wasn't — worth remembering if it resurfaces now that nothing re-zeroes
+  automatically. On top of that, `TsuruCharacterize` (`tsuru_gantry.py`)
+  tracks its own last commanded waypoint (`_last_position`) and `zero()`
+  refuses to run at all if that was `home()` — `HOME_POSITIONS["home"]` is
+  only a verified-safe waypoint, not the true hard-stop corner, so zeroing
+  there would silently corrupt every later absolute move exactly like the
   home/park mixups above. Only `park()` (the real corner) or an
   untracked/fresh position — a new `connect()`, or a human physically
   pushing the gantry by hand, neither of which software can observe — are
-  trusted. `park_gantry`/`zero_gantry` in `MaraBatchWorkflow`/
-  `TwoStepSynthesisWorkflow` already call `park_gantry` immediately before
-  `zero_gantry` for exactly this reason.
+  trusted.

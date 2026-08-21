@@ -4,3 +4,4 @@ __pycache__/
 preflight.jpg
 results/
 uploads/
+.claude/
