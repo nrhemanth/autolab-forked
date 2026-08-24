@@ -15,7 +15,7 @@ Configure:
                                    is only the controller's factory-default address,
                                    see dobot/dobot.py's module docstring)
     TSURU_PORT=COM6               (default shown; the gantry's serial port)
-    TSURU_PLATE_TYPE=Thinfilm_20
+    TSURU_PLATE_TYPE=Thinfilm_16
     TSURU_INTEGRATION_US=500000   (Ocean HDX integration time, microseconds)
     MARA_RESULTS_DIR=results      (where PL spectra + summaries get written)
     IKA_PORT=COM8                 (default shown; the internal/deck IKA RCT 5's serial port)
@@ -92,6 +92,8 @@ from mara_system.workflows import (
     OT2ActivateWorkflow,
     ParkGantryWorkflow,
     PickupWorkflow,
+    ScanCameraPlateWorkflow,
+    ScanPlPlateGridWorkflow,
     TransferFromExternalHeaterWorkflow,
     TransferToCharacterizationWorkflow,
     TransferToExternalHeaterWorkflow,
@@ -103,7 +105,7 @@ ORCHESTRATION_QUEUE = "mara-orchestration"
 
 DOBOT_IP = os.environ.get("DOBOT_IP", "192.168.1.106")
 TSURU_PORT = os.environ.get("TSURU_PORT", "COM6")
-TSURU_PLATE_TYPE = os.environ.get("TSURU_PLATE_TYPE", "Thinfilm_20")
+TSURU_PLATE_TYPE = os.environ.get("TSURU_PLATE_TYPE", "Thinfilm_16")
 TSURU_INTEGRATION_US = int(os.environ.get("TSURU_INTEGRATION_US", "500000"))
 RESULTS_DIR = Path(os.environ.get("MARA_RESULTS_DIR", "results"))
 # Per-device skip flags -- see this module's own docstring for what each
@@ -195,6 +197,8 @@ async def main() -> None:
                     HeaterActivateWorkflow,
                     ExternalHeaterActivateWorkflow,
                     ParkGantryWorkflow,
+                    ScanPlPlateGridWorkflow,
+                    ScanCameraPlateWorkflow,
                 ],
             )
             ot2_worker = Worker(
@@ -227,6 +231,7 @@ async def main() -> None:
                     tsuru_activities.characterize_film,
                     tsuru_activities.characterize_films,
                     tsuru_activities.characterize_film_grid,
+                    tsuru_activities.characterize_films_grid,
                     tsuru_activities.camera_capture,
                     tsuru_activities.camera_captures,
                     tsuru_activities.capture_background,

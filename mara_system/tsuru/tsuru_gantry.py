@@ -30,6 +30,15 @@ GRID_COL_DIST = GRID_STEP_MM  # +X = further right, matching every real PlateTyp
 GRID_ROW_DIST = GRID_STEP_MM  # see "Sign caveat" in characterize_grid's docstring
 GRID_KEY = "_pl_grid_scan_scratch"  # scratch PLATE_TYPES entry, overwritten per well
 GRID_SETTLE_SECONDS = 0.4  # dwell after each grid point before the next move_well, see characterize_grid
+# Dwell after home()'s own move before the caller's next command goes out --
+# the firmware's "At park: home" ack apparently confirms the move was
+# *accepted*, not that the gantry has physically arrived/settled, so a
+# characterize()/characterize_grid() call right after home() could still
+# send its move_to_well while the home move was still in flight, blending
+# the two into one continuous park -> well path with no visible stop at
+# home. Same class of issue GRID_SETTLE_SECONDS already guards against
+# between grid points.
+HOME_SETTLE_SECONDS = 0.5
 
 # virtual-grid well label ("A1".."C3") -> numpad-style point label (1-9)
 GRID_POINT_LABEL = {f"{row}{col}": (r - 1) * 3 + col for r, row in enumerate("ABC", 1) for col in (1, 2, 3)}
@@ -54,8 +63,22 @@ class TsuruCharacterize:
         self._last_position = None
 
     def close(self) -> None:
+        """Parks (not just homes) before disconnecting -- home() is only a
+        safe mid-move waypoint (see its own docstring), not full clearance;
+        leaving the gantry there as the final resting state on worker
+        shutdown/cancel defeats the reason park() exists as the separate,
+        further step. park() also leaves _last_position as "park", which is
+        what zero() trusts on the next session anyway.
+
+        Skips the park move entirely if the gantry is already parked --
+        park() unconditionally re-runs the full home -> park sequence
+        (see its own docstring), so calling it on an already-parked gantry
+        just re-homes and re-parks for no reason. Anything else -- "home",
+        "well", or unknown/None -- still gets a real park() call, since
+        those aren't full Dobot clearance."""
         if self._gantry is not None:
-            self.home()
+            if self._last_position != "park":
+                self.park()
             self._gantry.disconnect()
             self._gantry = None
 
@@ -103,12 +126,22 @@ class TsuruCharacterize:
         nearly collided and the gantry had to be powered off. Sends the
         same raw "park,home,{X},{Y}" command park_sequence()'s first leg
         uses (tsuru_sdk.Tsuru doesn't expose this as a method of its own),
-        landing at HOME_POSITIONS["home"] instead of the firmware's (0, 0)."""
+        landing at HOME_POSITIONS["home"] instead of the firmware's (0, 0).
+
+        Sleeps HOME_SETTLE_SECONDS after the firmware's "At park: home" ack
+        -- that ack confirms the move was accepted, not that the gantry has
+        physically arrived, so without this dwell a caller's very next move
+        command (e.g. characterize()'s move_to_well) could go out while the
+        gantry was still travelling to home, blending the two moves into one
+        continuous path with no visible stop at home. Confirmed on real
+        hardware: a live characterize_film_grid run went straight from
+        park() to well A1 with no pause at home."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         home_x, home_y = tsuru_config.HOME_POSITIONS["home"]
         self._gantry.conn.send(f"park,home,{home_x},{home_y}")
         self._gantry.conn.read_until("At park: home")
+        time.sleep(HOME_SETTLE_SECONDS)
         self._last_position = "home"
 
     def position_camera(self, well: str) -> None:
@@ -178,6 +211,25 @@ class TsuruCharacterize:
         gantry has arrived and settled -- point_label is "1".."9" (str).
         Caller is responsible for capturing/saving a spectrum inside it.
 
+        Full trip is home -> [9-point scan] -> home -> park -- park only on
+        exit, not entry. Entry only needs home(): that's already documented
+        as safe from an arbitrary prior position (see home()'s own
+        docstring), so a leading park() there added nothing but three
+        wasted moves (park() is itself a two-leg home-then-park sequence,
+        so "park() then home()" was actually home -> park -> home before
+        the scan even started -- confirmed live: back-to-back grid scans
+        were re-homing and re-parking every single call regardless of
+        where the gantry already was, since neither park() nor this
+        entry had an "already there" check). Exit still parks, though --
+        each film's grid characterize runs one-by-one, in between which the
+        Dobot needs the gantry fully parked to move the next film onto/off
+        the characterization plate (transfer_to_characterization holds
+        arm_lock across its own park_for_transfer call, but this method
+        can't assume it's still parked from that by the time this
+        particular call runs, nor that nothing else moved it in between)
+        -- so this still leaves the gantry parked on exit, just no longer
+        requires it parked (or re-parks it) on entry too.
+
         Walks the 9 points with our own loop over move_to_well() rather than
         tsuru_sdk.Tsuru.scan_plate() -- scan_plate() (and by extension this
         method, before this rewrite) has never actually been exercised
@@ -198,15 +250,51 @@ class TsuruCharacterize:
             raise RuntimeError("Not connected - call connect() first.")
         self._register_grid_plate_type(well)
 
-        # home -> [9-point scan] -> home, same as characterize() -- home is a
-        # required waypoint before the grid traversal starts, and again once
-        # it's done.
+        # home -> [9-point scan] -> home -> park -- see this method's own
+        # docstring for why entry only homes (no leading park) while exit
+        # still parks.
         self.home()
         for grid_well in iter_wells("A1", "C3"):
             self._gantry.move_to_well(Mode.PL, GRID_KEY, grid_well)
             on_point(str(GRID_POINT_LABEL[grid_well]))
             time.sleep(GRID_SETTLE_SECONDS)
         self.home()
+        self.park()
+
+    def characterize_grid_multi(self, wells: list[str], on_point) -> None:
+        """Multi-well version of characterize_grid for a continuous,
+        plate-wide scan (e.g. ScanPlPlateGridWorkflow) where every well is
+        scanned back-to-back with no Dobot transfer interleaved in between.
+
+        characterize_grid's own park -> home -> [9pt] -> home -> park per
+        call exists because PickupWorkflow/TwoStepFilmWorkflow spread
+        separate wells' grid scans out over time, each interleaved with
+        that well's own Dobot transfer -- which needs the gantry parked
+        clear before/after. Here, nothing else touches the gantry mid-
+        sweep, so parking after every single well is pure overhead (and
+        extra unnecessary motion) -- this only parks once, right at the
+        very end. It still homes before the first well and again after
+        every well's own 9-point scan (including the last, right before
+        that final park), same as characterize_grid -- well-to-well with no
+        home in between has only been confirmed safe for a single-point
+        read (see characterize_films), not specifically verified after a
+        full grid scan, so each well's grid still gets its own clean
+        entry/exit through the safe home waypoint.
+
+        `on_point(well, point_label)` is called once per grid point, same
+        timing guarantee as characterize_grid's own on_point -- just with
+        `well` added since one call now spans multiple wells."""
+        if self._gantry is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        self.home()
+        for well in wells:
+            self._register_grid_plate_type(well)
+            for grid_well in iter_wells("A1", "C3"):
+                self._gantry.move_to_well(Mode.PL, GRID_KEY, grid_well)
+                on_point(well, str(GRID_POINT_LABEL[grid_well]))
+                time.sleep(GRID_SETTLE_SECONDS)
+            self.home()
+        self.park()
 
     def park(self) -> None:
         """Move the probe fully out of the way -- e.g. so the Dobot can drop
@@ -221,7 +309,17 @@ class TsuruCharacterize:
         unverified position that risked a real collision when tried
         directly from a well (see home()'s own docstring); adding it here
         would just reintroduce that same unsafe direct jump before the
-        actually-safe staged sequence even started."""
+        actually-safe staged sequence even started.
+
+        park_sequence() itself sleeps PARK_SETTLE_SECONDS after each leg's
+        own ack before returning -- same reasoning as this class's own
+        home()'s HOME_SETTLE_SECONDS dwell (the ack only confirms the move
+        was accepted, not physically completed). Matters most for callers
+        like dobot/activities.py's transfer_to_characterization, which
+        starts the actual Dobot move the instant this method returns -- the
+        characterization plate sits on this gantry, so without that dwell
+        the Dobot could start moving in before the plate has physically
+        finished arriving."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         park_sequence(self._gantry.conn)

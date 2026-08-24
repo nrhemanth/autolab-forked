@@ -552,3 +552,232 @@
 2026-08-21 18:06:38,077 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
 2026-08-21 18:06:38,087 [datalab_beholder.daemon] INFO: Stopping daemon...
 2026-08-21 18:06:38,823 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-08-24 18:47:39,558 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-24 18:47:39,576 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-24 18:47:39,576 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-24 18:47:39,576 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-24 18:47:40,672 [datalab_beholder.daemon] INFO: cold scan of mara: 170 new, 0 modified, 0 deleted
+2026-08-24 18:47:40,685 [datalab_beholder.daemon] INFO: Attaching 170 file(s) for mara
+2026-08-24 18:47:42,298 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A1_OHDCSE.jpg -> item OHDCSE
+2026-08-24 18:47:44,086 [datalab_beholder.daemon] INFO: Created media block on item OHDCSE for 082426_theoretical/CAMERA_A1_OHDCSE.jpg
+2026-08-24 18:47:45,571 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A2_GDFSGM.jpg -> item GDFSGM
+2026-08-24 18:47:47,372 [datalab_beholder.daemon] INFO: Created media block on item GDFSGM for 082426_theoretical/CAMERA_A2_GDFSGM.jpg
+2026-08-24 18:47:48,725 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A3_UAFVRC.jpg -> item UAFVRC
+2026-08-24 18:47:50,515 [datalab_beholder.daemon] INFO: Created media block on item UAFVRC for 082426_theoretical/CAMERA_A3_UAFVRC.jpg
+2026-08-24 18:47:51,818 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A4_GDYOUL.jpg -> item GDYOUL
+2026-08-24 18:47:53,759 [datalab_beholder.daemon] INFO: Created media block on item GDYOUL for 082426_theoretical/CAMERA_A4_GDYOUL.jpg
+2026-08-24 18:47:55,098 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B1_YNHEGX.jpg -> item YNHEGX
+2026-08-24 18:47:56,911 [datalab_beholder.daemon] INFO: Created media block on item YNHEGX for 082426_theoretical/CAMERA_B1_YNHEGX.jpg
+2026-08-24 18:47:58,236 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B2_VFUNDX.jpg -> item VFUNDX
+2026-08-24 18:48:00,114 [datalab_beholder.daemon] INFO: Created media block on item VFUNDX for 082426_theoretical/CAMERA_B2_VFUNDX.jpg
+2026-08-24 18:48:01,625 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B3_UHNSZE.jpg -> item UHNSZE
+2026-08-24 18:48:03,363 [datalab_beholder.daemon] INFO: Created media block on item UHNSZE for 082426_theoretical/CAMERA_B3_UHNSZE.jpg
+2026-08-24 18:48:04,666 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B4_ZMMFDI.jpg -> item ZMMFDI
+2026-08-24 18:48:06,574 [datalab_beholder.daemon] INFO: Created media block on item ZMMFDI for 082426_theoretical/CAMERA_B4_ZMMFDI.jpg
+2026-08-24 18:48:08,004 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C1_EEKJRW.jpg -> item EEKJRW
+2026-08-24 18:48:09,810 [datalab_beholder.daemon] INFO: Created media block on item EEKJRW for 082426_theoretical/CAMERA_C1_EEKJRW.jpg
+2026-08-24 18:48:11,116 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C2_LZFFKM.jpg -> item LZFFKM
+2026-08-24 18:48:12,907 [datalab_beholder.daemon] INFO: Created media block on item LZFFKM for 082426_theoretical/CAMERA_C2_LZFFKM.jpg
+2026-08-24 18:48:14,268 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C3_TZEFJW.jpg -> item TZEFJW
+2026-08-24 18:48:16,010 [datalab_beholder.daemon] INFO: Created media block on item TZEFJW for 082426_theoretical/CAMERA_C3_TZEFJW.jpg
+2026-08-24 18:48:17,317 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C4_JTSJGI.jpg -> item JTSJGI
+2026-08-24 18:48:19,106 [datalab_beholder.daemon] INFO: Created media block on item JTSJGI for 082426_theoretical/CAMERA_C4_JTSJGI.jpg
+2026-08-24 18:48:20,432 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D1_TQTFWT.jpg -> item TQTFWT
+2026-08-24 18:48:22,206 [datalab_beholder.daemon] INFO: Created media block on item TQTFWT for 082426_theoretical/CAMERA_D1_TQTFWT.jpg
+2026-08-24 18:48:23,437 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D2_AUYQSQ.jpg -> item AUYQSQ
+2026-08-24 18:48:25,185 [datalab_beholder.daemon] INFO: Created media block on item AUYQSQ for 082426_theoretical/CAMERA_D2_AUYQSQ.jpg
+2026-08-24 18:48:26,500 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D3_IWOHWU.jpg -> item IWOHWU
+2026-08-24 18:48:28,315 [datalab_beholder.daemon] INFO: Created media block on item IWOHWU for 082426_theoretical/CAMERA_D3_IWOHWU.jpg
+2026-08-24 18:48:29,650 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D4_TLRXZZ.jpg -> item TLRXZZ
+2026-08-24 18:48:31,514 [datalab_beholder.daemon] INFO: Created media block on item TLRXZZ for 082426_theoretical/CAMERA_D4_TLRXZZ.jpg
+2026-08-24 18:48:32,310 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_1.txt -> item OHDCSE
+2026-08-24 18:48:32,967 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_2.txt -> item OHDCSE
+2026-08-24 18:48:33,633 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_3.txt -> item OHDCSE
+2026-08-24 18:48:34,336 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_4.txt -> item OHDCSE
+2026-08-24 18:48:34,965 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_5.txt -> item OHDCSE
+2026-08-24 18:48:35,650 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_6.txt -> item OHDCSE
+2026-08-24 18:48:36,332 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_7.txt -> item OHDCSE
+2026-08-24 18:48:37,008 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_8.txt -> item OHDCSE
+2026-08-24 18:48:37,848 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A1_OHDCSE_9.txt -> item OHDCSE
+2026-08-24 18:48:38,499 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_1.txt -> item GDFSGM
+2026-08-24 18:48:39,331 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_2.txt -> item GDFSGM
+2026-08-24 18:48:39,966 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_3.txt -> item GDFSGM
+2026-08-24 18:48:40,616 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_4.txt -> item GDFSGM
+2026-08-24 18:48:41,437 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_5.txt -> item GDFSGM
+2026-08-24 18:48:42,133 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_6.txt -> item GDFSGM
+2026-08-24 18:48:42,772 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_7.txt -> item GDFSGM
+2026-08-24 18:48:43,484 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_8.txt -> item GDFSGM
+2026-08-24 18:48:44,132 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A2_GDFSGM_9.txt -> item GDFSGM
+2026-08-24 18:48:44,781 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_1.txt -> item UAFVRC
+2026-08-24 18:48:45,418 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_2.txt -> item UAFVRC
+2026-08-24 18:48:46,055 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_3.txt -> item UAFVRC
+2026-08-24 18:48:46,833 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_4.txt -> item UAFVRC
+2026-08-24 18:48:47,536 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_5.txt -> item UAFVRC
+2026-08-24 18:48:48,350 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_6.txt -> item UAFVRC
+2026-08-24 18:48:49,048 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_7.txt -> item UAFVRC
+2026-08-24 18:48:49,719 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_8.txt -> item UAFVRC
+2026-08-24 18:48:50,399 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A3_UAFVRC_9.txt -> item UAFVRC
+2026-08-24 18:48:51,048 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_1.txt -> item GDYOUL
+2026-08-24 18:48:51,699 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_2.txt -> item GDYOUL
+2026-08-24 18:48:52,383 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_3.txt -> item GDYOUL
+2026-08-24 18:48:53,039 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_4.txt -> item GDYOUL
+2026-08-24 18:48:53,708 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_5.txt -> item GDYOUL
+2026-08-24 18:48:54,519 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_6.txt -> item GDYOUL
+2026-08-24 18:48:55,226 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_7.txt -> item GDYOUL
+2026-08-24 18:48:55,882 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_8.txt -> item GDYOUL
+2026-08-24 18:48:56,567 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_A4_GDYOUL_9.txt -> item GDYOUL
+2026-08-24 18:48:57,237 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_1.txt -> item YNHEGX
+2026-08-24 18:48:57,920 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_2.txt -> item YNHEGX
+2026-08-24 18:48:58,583 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_3.txt -> item YNHEGX
+2026-08-24 18:48:59,274 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_4.txt -> item YNHEGX
+2026-08-24 18:49:00,001 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_5.txt -> item YNHEGX
+2026-08-24 18:49:00,635 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_6.txt -> item YNHEGX
+2026-08-24 18:49:01,415 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_7.txt -> item YNHEGX
+2026-08-24 18:49:02,075 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_8.txt -> item YNHEGX
+2026-08-24 18:49:02,902 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B1_YNHEGX_9.txt -> item YNHEGX
+2026-08-24 18:49:03,550 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_1.txt -> item VFUNDX
+2026-08-24 18:49:04,375 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_2.txt -> item VFUNDX
+2026-08-24 18:49:05,067 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_3.txt -> item VFUNDX
+2026-08-24 18:49:05,752 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_4.txt -> item VFUNDX
+2026-08-24 18:49:06,488 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_5.txt -> item VFUNDX
+2026-08-24 18:49:07,145 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_6.txt -> item VFUNDX
+2026-08-24 18:49:07,832 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_7.txt -> item VFUNDX
+2026-08-24 18:49:08,508 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_8.txt -> item VFUNDX
+2026-08-24 18:49:09,182 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B2_VFUNDX_9.txt -> item VFUNDX
+2026-08-24 18:49:10,004 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_1.txt -> item UHNSZE
+2026-08-24 18:49:10,669 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_2.txt -> item UHNSZE
+2026-08-24 18:49:11,338 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_3.txt -> item UHNSZE
+2026-08-24 18:49:12,151 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_4.txt -> item UHNSZE
+2026-08-24 18:49:12,866 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_5.txt -> item UHNSZE
+2026-08-24 18:49:13,714 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_6.txt -> item UHNSZE
+2026-08-24 18:49:14,429 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_7.txt -> item UHNSZE
+2026-08-24 18:49:15,086 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_8.txt -> item UHNSZE
+2026-08-24 18:49:15,778 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B3_UHNSZE_9.txt -> item UHNSZE
+2026-08-24 18:49:16,466 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_1.txt -> item ZMMFDI
+2026-08-24 18:49:17,183 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_2.txt -> item ZMMFDI
+2026-08-24 18:49:17,873 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_3.txt -> item ZMMFDI
+2026-08-24 18:49:18,702 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_4.txt -> item ZMMFDI
+2026-08-24 18:49:19,416 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_5.txt -> item ZMMFDI
+2026-08-24 18:49:20,038 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_6.txt -> item ZMMFDI
+2026-08-24 18:49:20,788 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_7.txt -> item ZMMFDI
+2026-08-24 18:49:21,499 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_8.txt -> item ZMMFDI
+2026-08-24 18:49:22,189 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_B4_ZMMFDI_9.txt -> item ZMMFDI
+2026-08-24 18:49:22,943 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_1.txt -> item EEKJRW
+2026-08-24 18:49:23,544 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_2.txt -> item EEKJRW
+2026-08-24 18:49:24,099 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_3.txt -> item EEKJRW
+2026-08-24 18:49:24,842 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_4.txt -> item EEKJRW
+2026-08-24 18:49:25,527 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_5.txt -> item EEKJRW
+2026-08-24 18:49:26,234 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_6.txt -> item EEKJRW
+2026-08-24 18:49:26,933 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_7.txt -> item EEKJRW
+2026-08-24 18:49:27,679 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_8.txt -> item EEKJRW
+2026-08-24 18:49:28,332 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C1_EEKJRW_9.txt -> item EEKJRW
+2026-08-24 18:49:29,022 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_1.txt -> item LZFFKM
+2026-08-24 18:49:29,735 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_2.txt -> item LZFFKM
+2026-08-24 18:49:30,442 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_3.txt -> item LZFFKM
+2026-08-24 18:49:31,141 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_4.txt -> item LZFFKM
+2026-08-24 18:49:31,772 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_5.txt -> item LZFFKM
+2026-08-24 18:49:32,601 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_6.txt -> item LZFFKM
+2026-08-24 18:49:33,249 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_7.txt -> item LZFFKM
+2026-08-24 18:49:34,033 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_8.txt -> item LZFFKM
+2026-08-24 18:49:34,748 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C2_LZFFKM_9.txt -> item LZFFKM
+2026-08-24 18:49:35,428 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_1.txt -> item TZEFJW
+2026-08-24 18:49:36,095 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_2.txt -> item TZEFJW
+2026-08-24 18:49:36,783 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_3.txt -> item TZEFJW
+2026-08-24 18:49:37,863 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_4.txt -> item TZEFJW
+2026-08-24 18:49:38,634 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_5.txt -> item TZEFJW
+2026-08-24 18:49:39,591 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_6.txt -> item TZEFJW
+2026-08-24 18:49:40,647 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_7.txt -> item TZEFJW
+2026-08-24 18:49:41,886 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_8.txt -> item TZEFJW
+2026-08-24 18:49:42,806 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C3_TZEFJW_9.txt -> item TZEFJW
+2026-08-24 18:49:43,599 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_1.txt -> item JTSJGI
+2026-08-24 18:49:44,429 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_2.txt -> item JTSJGI
+2026-08-24 18:49:45,201 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_3.txt -> item JTSJGI
+2026-08-24 18:49:45,915 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_4.txt -> item JTSJGI
+2026-08-24 18:49:46,854 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_5.txt -> item JTSJGI
+2026-08-24 18:49:47,798 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_6.txt -> item JTSJGI
+2026-08-24 18:49:48,568 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_7.txt -> item JTSJGI
+2026-08-24 18:49:49,519 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_8.txt -> item JTSJGI
+2026-08-24 18:49:50,354 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_C4_JTSJGI_9.txt -> item JTSJGI
+2026-08-24 18:49:51,078 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_1.txt -> item TQTFWT
+2026-08-24 18:49:51,847 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_2.txt -> item TQTFWT
+2026-08-24 18:49:52,717 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_3.txt -> item TQTFWT
+2026-08-24 18:49:53,612 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_4.txt -> item TQTFWT
+2026-08-24 18:49:54,401 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_5.txt -> item TQTFWT
+2026-08-24 18:49:55,129 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_6.txt -> item TQTFWT
+2026-08-24 18:49:55,938 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_7.txt -> item TQTFWT
+2026-08-24 18:49:56,968 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_8.txt -> item TQTFWT
+2026-08-24 18:49:57,711 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D1_TQTFWT_9.txt -> item TQTFWT
+2026-08-24 18:49:58,491 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_1.txt -> item AUYQSQ
+2026-08-24 18:49:59,361 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_2.txt -> item AUYQSQ
+2026-08-24 18:50:00,215 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_3.txt -> item AUYQSQ
+2026-08-24 18:50:01,038 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_4.txt -> item AUYQSQ
+2026-08-24 18:50:01,817 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_5.txt -> item AUYQSQ
+2026-08-24 18:50:02,644 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_6.txt -> item AUYQSQ
+2026-08-24 18:50:03,454 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_7.txt -> item AUYQSQ
+2026-08-24 18:50:04,216 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_8.txt -> item AUYQSQ
+2026-08-24 18:50:05,043 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D2_AUYQSQ_9.txt -> item AUYQSQ
+2026-08-24 18:50:05,933 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_1.txt -> item IWOHWU
+2026-08-24 18:50:06,938 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_2.txt -> item IWOHWU
+2026-08-24 18:50:07,998 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_3.txt -> item IWOHWU
+2026-08-24 18:50:09,110 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_4.txt -> item IWOHWU
+2026-08-24 18:50:10,136 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_5.txt -> item IWOHWU
+2026-08-24 18:50:11,095 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_6.txt -> item IWOHWU
+2026-08-24 18:50:12,034 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_7.txt -> item IWOHWU
+2026-08-24 18:50:13,283 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_8.txt -> item IWOHWU
+2026-08-24 18:50:14,114 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D3_IWOHWU_9.txt -> item IWOHWU
+2026-08-24 18:50:15,027 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_1.txt -> item TLRXZZ
+2026-08-24 18:50:15,892 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_2.txt -> item TLRXZZ
+2026-08-24 18:50:16,715 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_3.txt -> item TLRXZZ
+2026-08-24 18:50:17,432 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_4.txt -> item TLRXZZ
+2026-08-24 18:50:18,268 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_5.txt -> item TLRXZZ
+2026-08-24 18:50:19,009 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_6.txt -> item TLRXZZ
+2026-08-24 18:50:19,766 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_7.txt -> item TLRXZZ
+2026-08-24 18:50:20,547 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_8.txt -> item TLRXZZ
+2026-08-24 18:50:21,329 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/PL_D4_TLRXZZ_9.txt -> item TLRXZZ
+2026-08-24 18:50:21,996 [datalab_beholder.client] INFO: Creating item AAAAAA (type=samples, group=None, collection=None)
+2026-08-24 18:50:23,503 [datalab_beholder.daemon] INFO: Attached CAMERA_A1_AAAAAA.jpg -> item AAAAAA
+2026-08-24 18:50:25,714 [datalab_beholder.daemon] INFO: Created media block on item AAAAAA for CAMERA_A1_AAAAAA.jpg
+2026-08-24 18:50:26,583 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_1.txt -> item AAAAAA
+2026-08-24 18:50:27,283 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_2.txt -> item AAAAAA
+2026-08-24 18:50:27,985 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_3.txt -> item AAAAAA
+2026-08-24 18:50:28,676 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_4.txt -> item AAAAAA
+2026-08-24 18:50:29,376 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_5.txt -> item AAAAAA
+2026-08-24 18:50:30,137 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_6.txt -> item AAAAAA
+2026-08-24 18:50:30,788 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_7.txt -> item AAAAAA
+2026-08-24 18:50:31,457 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_8.txt -> item AAAAAA
+2026-08-24 18:50:32,267 [datalab_beholder.daemon] INFO: Attached PL_A1_AAAAAA_9.txt -> item AAAAAA
+2026-08-24 18:57:41,158 [datalab_beholder.daemon] INFO: warm scan of mara: 16 new, 0 modified, 0 deleted
+2026-08-24 18:58:41,288 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 7 modified, 0 deleted
+2026-08-24 18:59:41,396 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 9 modified, 0 deleted
+2026-08-24 19:02:41,783 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 2 modified, 0 deleted
+2026-08-24 19:03:41,899 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 12 modified, 0 deleted
+2026-08-24 19:04:41,999 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 2 modified, 0 deleted
+2026-08-24 19:05:42,121 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 4 modified, 0 deleted
+2026-08-24 19:06:42,226 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 12 modified, 0 deleted
+2026-08-24 19:07:41,343 [datalab_beholder.daemon] INFO: Attaching 16 file(s) for mara
+2026-08-24 19:07:42,774 [datalab_beholder.daemon] INFO: Attached CAMERA_A1_OHDCSE.jpg -> item OHDCSE (replaced file 6a8c83bf5d96ba23ddd81255)
+2026-08-24 19:07:44,290 [datalab_beholder.daemon] INFO: Attached CAMERA_A2_GDFSGM.jpg -> item GDFSGM (replaced file 6a8c83c229ad6be88b61746e)
+2026-08-24 19:07:45,761 [datalab_beholder.daemon] INFO: Attached CAMERA_A3_UAFVRC.jpg -> item UAFVRC (replaced file 6a8c83c5b4d3d36cd2ccd75a)
+2026-08-24 19:07:47,294 [datalab_beholder.daemon] INFO: Attached CAMERA_A4_GDYOUL.jpg -> item GDYOUL (replaced file 6a8c83c829ad6be88b61746f)
+2026-08-24 19:07:48,980 [datalab_beholder.daemon] INFO: Attached CAMERA_B1_YNHEGX.jpg -> item YNHEGX (replaced file 6a8c83cbb4d3d36cd2ccd75b)
+2026-08-24 19:07:50,633 [datalab_beholder.daemon] INFO: Attached CAMERA_B2_VFUNDX.jpg -> item VFUNDX (replaced file 6a8c83cef410dcb4567213b3)
+2026-08-24 19:07:52,159 [datalab_beholder.daemon] INFO: Attached CAMERA_B3_UHNSZE.jpg -> item UHNSZE (replaced file 6a8c83d2f410dcb4567213b4)
+2026-08-24 19:07:53,873 [datalab_beholder.daemon] INFO: Attached CAMERA_B4_ZMMFDI.jpg -> item ZMMFDI (replaced file 6a8c83d529ad6be88b617470)
+2026-08-24 19:07:55,476 [datalab_beholder.daemon] INFO: Attached CAMERA_C1_EEKJRW.jpg -> item EEKJRW (replaced file 6a8c83d8b4d3d36cd2ccd75c)
+2026-08-24 19:07:56,786 [datalab_beholder.daemon] INFO: Attached CAMERA_C2_LZFFKM.jpg -> item LZFFKM (replaced file 6a8c83dbb4d3d36cd2ccd75d)
+2026-08-24 19:07:58,083 [datalab_beholder.daemon] INFO: Attached CAMERA_C3_TZEFJW.jpg -> item TZEFJW (replaced file 6a8c83de29ad6be88b617471)
+2026-08-24 19:07:59,366 [datalab_beholder.daemon] INFO: Attached CAMERA_C4_JTSJGI.jpg -> item JTSJGI (replaced file 6a8c83e25d96ba23ddd81256)
+2026-08-24 19:08:00,688 [datalab_beholder.daemon] INFO: Attached CAMERA_D1_TQTFWT.jpg -> item TQTFWT (replaced file 6a8c83e5f410dcb4567213b5)
+2026-08-24 19:08:01,954 [datalab_beholder.daemon] INFO: Attached CAMERA_D2_AUYQSQ.jpg -> item AUYQSQ (replaced file 6a8c83e85d96ba23ddd81257)
+2026-08-24 19:08:03,254 [datalab_beholder.daemon] INFO: Attached CAMERA_D3_IWOHWU.jpg -> item IWOHWU (replaced file 6a8c83eb29ad6be88b617472)
+2026-08-24 19:08:04,690 [datalab_beholder.daemon] INFO: Attached CAMERA_D4_TLRXZZ.jpg -> item TLRXZZ (replaced file 6a8c83ee5d96ba23ddd81258)
+2026-08-24 19:08:41,767 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 5 modified, 0 deleted
+2026-08-24 19:09:41,868 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 11 modified, 0 deleted
+2026-08-24 19:11:42,092 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 1 modified, 0 deleted
+2026-08-24 19:12:42,189 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 11 modified, 0 deleted
+2026-08-24 19:13:42,294 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 4 modified, 0 deleted
+2026-08-24 19:14:42,408 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 4 modified, 0 deleted
+2026-08-24 19:15:42,517 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 12 modified, 0 deleted
+2026-08-24 19:18:41,850 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 16 modified, 0 deleted
+2026-08-24 19:20:42,088 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 9 modified, 0 deleted
+2026-08-24 19:21:42,208 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 16 modified, 16 deleted

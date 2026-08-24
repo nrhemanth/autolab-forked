@@ -59,6 +59,8 @@ from mara_system.workflows import (
     MaraBatchWorkflow,
     OT2ActivateWorkflow,
     ParkGantryWorkflow,
+    ScanCameraPlateWorkflow,
+    ScanPlPlateGridWorkflow,
     TransferFromExternalHeaterWorkflow,
     TransferToCharacterizationWorkflow,
     TransferToExternalHeaterWorkflow,
@@ -490,6 +492,26 @@ async def index() -> HTMLResponse:
   <form method="post" action="/manual/transfer-char">
     <label>Well<select name="well">{WELL_OPTIONS}</select></label>
     <button type="submit">Transfer to characterization plate</button>
+  </form>
+</div>
+
+<h2>Full-plate scan from CSV</h2>
+<div class="manual-actions">
+  <form method="post" action="/manual/scan-pl-plate" enctype="multipart/form-data">
+    <p>9-point grid-scans every well in the CSV, using each well's own real sample_id --
+    for re-running just PL characterization on a plate that already has films on it
+    (e.g. after cancelling a run mid-characterization), without redoing synthesis/
+    transfer/heater activation. Requires "Capture background" above to have been run
+    first.</p>
+    <label>Batch CSV<input type="file" name="csv_file" accept=".csv" required></label>
+    <button type="submit">Scan PL plate (grid)</button>
+  </form>
+  <form method="post" action="/manual/scan-camera-plate" enctype="multipart/form-data">
+    <p>Camera-sweeps every well in the CSV, using each well's own real sample_id --
+    the camera counterpart of the PL scan above. Turn the light on before submitting --
+    there's no lights_on gate on this manual action.</p>
+    <label>Batch CSV<input type="file" name="csv_file" accept=".csv" required></label>
+    <button type="submit">Scan camera plate</button>
   </form>
 </div>
 
@@ -1113,6 +1135,91 @@ async def manual_camera(wells: list[str] = Form(...), sample_id: str = Form(""))
 </tr>""" for r in results)
     return _page(f"""
 <h1>Characterize camera &ndash; {well_desc}</h1>
+<table>
+<tr><th>Well</th><th>Detail</th><th>Image file</th><th>Duration</th></tr>
+{rows}
+</table>
+<p><a href="/">&larr; back</a></p>
+""")
+
+
+@app.post("/manual/scan-pl-plate", response_class=HTMLResponse)
+async def manual_scan_pl_plate(csv_file: UploadFile) -> HTMLResponse:
+    """CSV-driven 9-point 3x3 PL grid scan of every well in the uploaded
+    batch CSV, via ScanPlPlateGridWorkflow -- for re-running just PL
+    characterization on a plate that already has films sitting on it (e.g.
+    after cancelling a run mid-characterization), without redoing synthesis/
+    transfer/heater activation. Unlike /manual/characterize's well picker,
+    each well gets its own real sample_id from the CSV instead of one
+    shared id. The CSV is only parsed here to build the sample list -- it's
+    never re-saved for the worker to open, since ScanPlPlateGridWorkflow
+    only needs well/sample_id pairs, not the file itself."""
+    run_id = f"scan-pl-{uuid.uuid4().hex[:8]}"
+    csv_path = UPLOAD_DIR / f"{run_id}.csv"
+    csv_path.write_bytes(await csv_file.read())
+    samples = build_sample_rows(read_sample_data(csv_path))
+
+    client: Client = app.state.client
+    try:
+        results = await client.execute_workflow(
+            ScanPlPlateGridWorkflow.run,
+            samples,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Scan PL plate (grid)</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    rows = "".join(f"""<tr>
+<td>{r.well}</td><td>{r.detail}</td>
+<td>{f"{r.peak_wavelength_nm:.1f}" if r.peak_wavelength_nm is not None else "-"}</td>
+<td>{f"{r.peak_intensity:.1f}" if r.peak_intensity is not None else "-"}</td>
+<td>{r.duration_seconds:.1f}s</td>
+</tr>""" for r in results)
+    return _page(f"""
+<h1>Scan PL plate (grid) &ndash; {len(samples)} well(s)</h1>
+<table>
+<tr><th>Well</th><th>Detail</th><th>Peak (nm)</th><th>Peak (int)</th><th>Duration</th></tr>
+{rows}
+</table>
+<p><a href="/">&larr; back</a></p>
+""")
+
+
+@app.post("/manual/scan-camera-plate", response_class=HTMLResponse)
+async def manual_scan_camera_plate(csv_file: UploadFile) -> HTMLResponse:
+    """CSV-driven camera sweep of every well in the uploaded batch CSV, via
+    ScanCameraPlateWorkflow -- the camera counterpart of
+    manual_scan_pl_plate above, same recovery scenario, same per-well real
+    sample_id from the CSV. Make sure the light is physically on before
+    submitting this -- there's no lights_on gate here, unlike
+    MaraBatchWorkflow/TwoStepSynthesisWorkflow's own batch-level camera
+    sweep, since this is a manually-triggered one-shot run."""
+    run_id = f"scan-camera-{uuid.uuid4().hex[:8]}"
+    csv_path = UPLOAD_DIR / f"{run_id}.csv"
+    csv_path.write_bytes(await csv_file.read())
+    samples = build_sample_rows(read_sample_data(csv_path))
+
+    client: Client = app.state.client
+    try:
+        results = await client.execute_workflow(
+            ScanCameraPlateWorkflow.run,
+            samples,
+            id=run_id,
+            task_queue=ORCHESTRATION_QUEUE,
+        )
+    except Exception as exc:
+        return _page(f'<h1>Scan camera plate</h1><p>Failed: {exc}</p>'
+                     '<p><a href="/">&larr; back</a></p>')
+
+    rows = "".join(f"""<tr>
+<td>{r.well}</td><td>{r.detail}</td>
+<td>{r.image_path or "-"}</td>
+<td>{r.duration_seconds:.1f}s</td>
+</tr>""" for r in results)
+    return _page(f"""
+<h1>Scan camera plate &ndash; {len(samples)} well(s)</h1>
 <table>
 <tr><th>Well</th><th>Detail</th><th>Image file</th><th>Duration</th></tr>
 {rows}

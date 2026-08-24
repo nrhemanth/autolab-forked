@@ -40,10 +40,10 @@ PRECURSOR_PAIR_SIZE = 2
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
 # from, so these booleans are the only way to skip a step there.
-RUN_TRANSFER_PBI2 = False
-RUN_TRANSFER_MAI = False
-RUN_TRANSFER_BAAC = False
-RUN_MIXING = False
+RUN_TRANSFER_PBI2 = True
+RUN_TRANSFER_MAI = True
+RUN_TRANSFER_BAAC = True
+RUN_MIXING = True
 
 # Destination wells are addressed *literally* from the CSV's own "well"
 # column (e.g. "A2") -- plate_96[well] directly, no repositioning. This
@@ -76,15 +76,15 @@ RUN_MIXING = False
 # never used for an actual run.
 FALLBACK_BATCH_CSV = """sample_id,film_num,film_well,well,anneal_time,anneal_temperature,hotcast_temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
 FALLBACK1,1,A1,A9,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
-FALLBACK2,2,A2,A10,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
+FALLBACK2,2,A2,B9,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
 """
 
 # change well index to change the well in the precusor reservoir.
 # default is 0,1,2
 PRECURSORS = json.loads("""{
-    "PbI2": {"name": "PbI2", "well_index": 5, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "MAI":  {"name": "MAI",  "well_index": 4, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "BAAc": {"name": "BAAc", "well_index": 3, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
+    "PbI2": {"name": "PbI2", "well_index": 11, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "MAI":  {"name": "MAI",  "well_index": 10, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "BAAc": {"name": "BAAc", "well_index": 9, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
 }
 """)
 

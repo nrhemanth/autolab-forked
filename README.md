@@ -170,7 +170,7 @@ simulated -- nothing physical moves. To drive real hardware:
 $env:MARA_LIVE_HARDWARE = "1"
 $env:DOBOT_IP = "192.168.5.1"              # the arm's real IP
 $env:TSURU_PORT = "COM6"                   # the gantry's serial port
-$env:TSURU_PLATE_TYPE = "Thinfilm_20"
+$env:TSURU_PLATE_TYPE = "Thinfilm_16"
 $env:TSURU_INTEGRATION_US = "500000"       # Ocean HDX integration time
 $env:MARA_RESULTS_DIR = "results"          # where PL spectra + summaries land
 
@@ -343,7 +343,7 @@ Activate worker:
 $env:MARA_LIVE_HARDWARE = "1"
 $env:DOBOT_IP = "192.168.1.106"
 $env:TSURU_PORT = "COM6"
-$env:TSURU_PLATE_TYPE = "Thinfilm_20"
+$env:TSURU_PLATE_TYPE = "Thinfilm_16"
 $env:TSURU_INTEGRATION_US = "500000"
 $env:MARA_RESULTS_DIR = "results"
 $env:MARA_CAMERA_LIVE = "1"

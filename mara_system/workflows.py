@@ -1433,6 +1433,82 @@ class CameraCaptureMultiWorkflow:
 
 
 @workflow.defn
+class ScanPlPlateGridWorkflow:
+    """Standalone, CSV-driven 9-point 3x3 PL grid scan of every well in a
+    batch CSV -- for re-running just the PL characterization stage on a
+    plate that already has films sitting on it (e.g. after cancelling a
+    MaraBatchWorkflow/TwoStepSynthesisWorkflow run partway through
+    characterization, such as a collision on the Tsuru gantry), without
+    redoing synthesis/transfer/heater activation. Takes the same
+    `list[SampleRow]` a batch run does (build_sample_rows(read_sample_data(csv))
+    -- see batch_starter.py/scan_pl_starter.py) and derives each well's real
+    sample_id from film_id, same well_by_sample mapping MaraBatchWorkflow/
+    TwoStepSynthesisWorkflow use -- unlike CharacterizeFilmGridWorkflow's
+    dashboard picker, which only ever has one sample_id shared across every
+    selected well. Scans in film_id order (A1..D4, not CSV row order) for a
+    predictable plate sweep.
+
+    Single characterize_films_grid activity call (not a loop of
+    characterize_film_grid's per-well calls): home once, then for each well
+    walk its own 9-point grid and home again before the next one, parking
+    only once at the very end -- unlike CharacterizeFilmGridWorkflow's own
+    per-well park -> home -> [9pt] -> home -> park loop, which exists
+    because PickupWorkflow/TwoStepFilmWorkflow interleave each well's grid
+    scan with that well's own Dobot transfer (needing the gantry parked in
+    between). Nothing else touches the gantry mid-sweep here, so repeating
+    that park after every single well was pure overhead. See
+    TsuruCharacterize.characterize_grid_multi's own docstring. No progress
+    query -- it's one activity call now, not N, so there's no per-well
+    checkpoint to report until the whole sweep returns. The CSV itself is
+    only read client-side (by whatever starts this workflow) to build the
+    SampleRow list -- the worker never needs to open the file, so this
+    doesn't share batch_starter.py's same-filesystem requirement."""
+
+    @workflow.run
+    async def run(self, samples: list[SampleRow]) -> list[StageResult]:
+        ordered = sorted(samples, key=lambda s: s.film_id)
+        wells = [all_wells()[s.film_id - 1] for s in ordered]
+        sample_ids = [s.sample_id for s in ordered]
+        return await workflow.execute_activity(
+            "characterize_films_grid",
+            args=[wells, sample_ids],
+            task_queue=TSURU_QUEUE,
+            result_type=list[StageResult],
+            start_to_close_timeout=ACTIVITY_TIMEOUT * 3 * max(len(wells), 1),
+        )
+
+
+@workflow.defn
+class ScanCameraPlateWorkflow:
+    """Standalone, CSV-driven camera sweep of every well in a batch CSV --
+    the camera counterpart of ScanPlPlateGridWorkflow, for the same
+    already-transferred-but-not-yet-characterized recovery scenario, and
+    the same film_id-derived per-well sample_id (unlike
+    CameraCaptureMultiWorkflow's dashboard picker, which only has one
+    sample_id shared across every selected well). Unlike
+    ScanPlPlateGridWorkflow's per-well loop, this is a single camera_captures
+    activity call -- one continuous park -> home -> well.. -> home -> park
+    sweep, same as MaraBatchWorkflow/TwoStepSynthesisWorkflow's own
+    batch-level camera sweep (well-to-well with no park/home in between has
+    been confirmed safe under camera positioning), just triggered standalone
+    here instead of chained after a batch run's own PL stage. Scans in
+    film_id order (A1..D4), same as ScanPlPlateGridWorkflow."""
+
+    @workflow.run
+    async def run(self, samples: list[SampleRow]) -> list[StageResult]:
+        ordered = sorted(samples, key=lambda s: s.film_id)
+        wells = [all_wells()[s.film_id - 1] for s in ordered]
+        sample_ids = [s.sample_id for s in ordered]
+        return await workflow.execute_activity(
+            "camera_captures",
+            args=[wells, sample_ids],
+            task_queue=TSURU_QUEUE,
+            result_type=list[StageResult],
+            start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells), 1),
+        )
+
+
+@workflow.defn
 class ManualFilmWorkflow:
     """One film where synthesis, transfer, PL characterization, and camera
     characterization are all done by hand -- no robot activities are ever

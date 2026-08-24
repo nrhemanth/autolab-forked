@@ -19,11 +19,25 @@ Usage:
 
 from __future__ import annotations
 
+import time
+
 from tsuru_sdk import config
 from tsuru_sdk.connection import TsuruConnection
 
 PORT = "COM6"
 HOME_X, HOME_Y = config.HOME_POSITIONS["home"]
+
+# Dwell after each leg's own "At park: ..." ack before sending/returning --
+# same fix as tsuru_gantry.py's HOME_SETTLE_SECONDS, for the same reason:
+# the ack apparently confirms the move was *accepted*, not that the gantry
+# has physically arrived. Matters most on the final "At park: park" leg,
+# since park_for_transfer (tsuru_gantry.py's park(), called from
+# dobot/activities.py's transfer_to_characterization) returns control to
+# the Dobot transfer immediately after this function returns -- the
+# characterization plate sits on the gantry itself, so without this dwell
+# the Dobot could start moving in before the plate has physically finished
+# arriving at the park position it's expected to be dropped onto.
+PARK_SETTLE_SECONDS = 0.5
 
 
 def park_sequence(conn: TsuruConnection) -> None:
@@ -34,12 +48,14 @@ def park_sequence(conn: TsuruConnection) -> None:
     conn.send(f"park,home,{HOME_X},{HOME_Y}")
     for line in conn.read_until("At park: home"):
         print(line)
+    time.sleep(PARK_SETTLE_SECONDS)
 
     # Park position (x=0, y=0) - out of the way of everything, e.g. for a
     # robot arm to drop off a film.
     conn.send("park,park,0,0")
     for line in conn.read_until("At park: park"):
         print(line)
+    time.sleep(PARK_SETTLE_SECONDS)
 
 
 def main(port: str = PORT) -> None:

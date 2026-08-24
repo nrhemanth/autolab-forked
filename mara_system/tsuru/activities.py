@@ -401,8 +401,9 @@ class TsuruActivities:
             )
 
         def _do_grid() -> None:
-            # characterize_grid() itself does the full home -> [9-point scan]
-            # -> home trip -- no separate park() call needed/wanted here.
+            # characterize_grid() itself does the full park -> home ->
+            # [9-point scan] -> home -> park trip -- no separate park() call
+            # needed here.
             self._gantry.characterize_grid(well, _on_point)
 
         activity.logger.info(f"[Tsuru] starting {well} grid scan")
@@ -410,6 +411,73 @@ class TsuruActivities:
         async with self._arm_lock:
             await asyncio.to_thread(_do_grid)
         activity.logger.info(f"[Tsuru] finished {well} grid scan ({len(results)} points)")
+
+        return results
+
+    @activity.defn(name="characterize_films_grid")
+    async def characterize_films_grid(
+        self, wells: list[str], sample_ids: list[str | None] | None = None
+    ) -> list[StageResult]:
+        """9-point 3x3 PL grid scan of several wells in one continuous
+        sweep -- home once, then for each well: register its scratch grid
+        PlateType, walk its own 9-point grid, home again before the next
+        well -- park only once, right at the very end, not after every
+        well. Unlike characterize_film_grid's own per-call park -> home ->
+        [9pt] -> home -> park (needed there since PickupWorkflow/
+        TwoStepFilmWorkflow spread each well's own grid scan out over
+        time, interleaved with a Dobot transfer that needs the gantry
+        parked in between), this is for ScanPlPlateGridWorkflow's
+        whole-plate scan, where nothing else touches the gantry mid-sweep.
+        sample_ids, if given, is matched positionally to `wells` so each
+        well's saved files keep their own real sample_id, same as
+        camera_captures."""
+        ids = sample_ids if sample_ids is not None else [None] * len(wells)
+        if self._spectrometer is None:
+            raise RuntimeError("characterize_films_grid requires an attached Ocean HDX spectrometer.")
+        if self._wavelengths is None:
+            raise RuntimeError(
+                "Ocean HDX background not captured yet -- run capture_background "
+                "(e.g. the dashboard's \"Capture background\" button) after capping "
+                "the probe, before characterizing any well."
+            )
+
+        results: list[StageResult] = []
+        sample_id_by_well = dict(zip(wells, ids))
+
+        def _on_point(well: str, point: str) -> None:
+            sample_id = sample_id_by_well[well]
+            point_start = datetime.now(timezone.utc)
+            stem = f"PL_{well}_{sample_id}_{point}" if sample_id else f"PL_{well}_{point}"
+            intensities = self._spectrometer.get_spectrum()
+            point_end = datetime.now(timezone.utc)
+            spectrum_path = self._write_spectrum_csv(stem, intensities)
+            self._write_spectrum_txt(stem, intensities)
+            peak_intensity = max(intensities)
+            peak_wavelength = self._wavelengths[intensities.index(peak_intensity)]
+            activity.logger.info(
+                f"[Tsuru] {well} point {point}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
+            )
+            results.append(
+                StageResult(
+                    well=stem,
+                    start_time=point_start.isoformat(),
+                    end_time=point_end.isoformat(),
+                    duration_seconds=(point_end - point_start).total_seconds(),
+                    detail="characterized",
+                    peak_wavelength_nm=peak_wavelength,
+                    peak_intensity=peak_intensity,
+                    spectrum_path=str(spectrum_path),
+                )
+            )
+
+        def _do_grid() -> None:
+            self._gantry.characterize_grid_multi(wells, _on_point)
+
+        activity.logger.info(f"[Tsuru] starting grid scan of {len(wells)} well(s)")
+        # Shared with DobotActivities.transfer_film, same as characterize_film_grid.
+        async with self._arm_lock:
+            await asyncio.to_thread(_do_grid)
+        activity.logger.info(f"[Tsuru] finished grid scan of {len(wells)} well(s) ({len(results)} points)")
 
         return results
 
@@ -463,13 +531,22 @@ class TsuruActivities:
     async def camera_captures(
         self, wells: list[str], sample_ids: list[str | None] | None = None
     ) -> list[StageResult]:
-        """Photographs several wells in one continuous sweep: park, then
-        home, then move directly well-to-well (no home in between --
-        confirmed physically safe on this rig for direct well-to-well moves
-        under camera positioning, same as characterize_films's PL
-        confirmation), then home and park again once every well is done --
-        leaving the gantry fully clear at the end, the same safe state
-        park_for_transfer leaves it in before a Dobot transfer. sample_ids,
+        """Photographs several wells in one continuous sweep: home once,
+        then move directly well-to-well (no home in between -- confirmed
+        physically safe on this rig for direct well-to-well moves under
+        camera positioning, same as characterize_films's PL confirmation),
+        then home and park once every well is done -- leaving the gantry
+        fully clear at the end, the same safe state park_for_transfer
+        leaves it in before a Dobot transfer. Entry only homes, no leading
+        park -- home() is already documented safe from an arbitrary prior
+        position (see TsuruCharacterize.home()'s own docstring), so a
+        leading park() there was pure overhead: park() is itself a two-leg
+        home-then-park sequence, so "park() then home()" was actually
+        home -> park -> home before the sweep even started, same redundant
+        motion characterize_grid used to have on entry (see its own
+        docstring for that fix). Exit still parks, though, since that's
+        what actually leaves the gantry clear for the next Dobot transfer.
+        sample_ids,
         if given, is matched positionally to `wells` so each well's saved
         file keeps its own real sample_id -- e.g. MaraBatchWorkflow/
         TwoStepSynthesisWorkflow's batch-level camera sweep, which know each
@@ -485,7 +562,6 @@ class TsuruActivities:
         results: list[StageResult] = []
 
         def _do() -> None:
-            self._gantry.park()
             self._gantry.home()
             for well, sample_id in zip(wells, ids):
                 start = datetime.now(timezone.utc)
