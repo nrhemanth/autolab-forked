@@ -70,6 +70,11 @@ HEATER_QUEUE = "mara-heater"
 # not the same device as HEATER_QUEUE's internal/deck hotplate -- each gets its
 # own queue/concurrency slot like every other physical device in this file.
 EXTERNAL_HEATER_QUEUE = "mara-heater-external"
+# TwoStepSynthesisWorkflow only: marks each sample's status in Datalab
+# (active at formulation start, completed once PL + camera are both done)
+# -- see mara_system/datalab/activities.py. Its own queue since a slow/
+# flaky Datalab call shouldn't be able to block any real hardware activity.
+DATALAB_QUEUE = "mara-datalab"
 
 ACTIVITY_TIMEOUT = timedelta(minutes=10)
 TERMINAL_RUN_STATUSES = {"stopped", "failed", "succeeded"}
@@ -97,6 +102,10 @@ TRANSFER_START_DELAY = timedelta(seconds=20)
 # human is asked to move it to the characterization plate -- gives it time
 # to cool so it isn't handled hot.
 POST_ANNEAL_COOLDOWN = timedelta(minutes=5)
+# TwoStepSynthesisWorkflow only: timeout for a single update_sample_status
+# call -- a plain HTTPS POST, not a physical action, so a short ceiling is
+# plenty.
+DATALAB_ACTIVITY_TIMEOUT = timedelta(seconds=30)
 
 
 def _summarize_characterize_grid(points: list[StageResult]) -> StageResult:
@@ -612,6 +621,13 @@ class TwoStepSynthesisWorkflow:
     multi-well picker which only ever has one shared sample_id, or none,
     for its whole selection).
 
+    Also marks each sample's status in Datalab (see datalab/activities.py):
+    "active" for every sample at once, right as formulation (Step 1)
+    begins, and "completed" per well, right after that well's own
+    camera_captures result lands (i.e. once PL characterization AND camera
+    imaging are both done for it) -- items are expected to already exist in
+    Datalab before a batch starts, so these only ever update, never create.
+
     Physically, the external heater is the same "{well}_external" Dobot
     position transfer_film already uses (see
     dobot/dobot.py::DobotTransfer.transfer_to_external_heater's docstring),
@@ -774,7 +790,24 @@ class TwoStepSynthesisWorkflow:
             )
 
         # --- Step 1: formulate (mara_formulate.py) -- fills + mixes
-        # plate_96, no film plate/drop-casting involved yet.
+        # plate_96, no film plate/drop-casting involved yet. Mark every
+        # sample active in Datalab right as formulation begins -- items are
+        # expected to already exist there (created upstream of this
+        # pipeline), so this only ever updates, never creates (see
+        # datalab/activities.py's own docstring).
+        await asyncio.gather(
+            *[
+                workflow.execute_activity(
+                    "update_sample_status",
+                    args=[s.sample_id, "active"],
+                    task_queue=DATALAB_QUEUE,
+                    result_type=str,
+                    start_to_close_timeout=DATALAB_ACTIVITY_TIMEOUT,
+                )
+                for s in input.samples
+            ]
+        )
+
         self._preflight = await workflow.execute_activity(
             "upload_and_snap_preflight",
             input,
@@ -1052,6 +1085,19 @@ class TwoStepSynthesisWorkflow:
             state.timings.camera_end = camera.end_time
             state.camera_image_path = camera.image_path
             state.status = FilmStatus.DONE
+            # Mark completed in Datalab now that PL characterization AND
+            # camera imaging are both done for this well -- see run()'s own
+            # "mark active" call at the start of Step 1 for the matching
+            # bookend.
+            sample_id = sample_id_by_well.get(state.well)
+            if sample_id is not None:
+                await workflow.execute_activity(
+                    "update_sample_status",
+                    args=[sample_id, "completed"],
+                    task_queue=DATALAB_QUEUE,
+                    result_type=str,
+                    start_to_close_timeout=DATALAB_ACTIVITY_TIMEOUT,
+                )
 
         self._done = True
         return self._pl_done

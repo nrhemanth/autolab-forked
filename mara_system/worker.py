@@ -68,11 +68,13 @@ from pathlib import Path
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from mara_system.datalab.activities import DatalabActivities
 from mara_system.dobot.activities import DobotActivities
 from mara_system.hotplate.activities import HeaterActivities
 from mara_system.tsuru.activities import TsuruActivities
 from mara_system.ot2.activities import get_run_status, list_new_markers, start_confirmed_run, upload_and_snap_preflight
 from mara_system.workflows import (
+    DATALAB_QUEUE,
     DOBOT_QUEUE,
     EXTERNAL_HEATER_QUEUE,
     HEATER_QUEUE,
@@ -117,6 +119,12 @@ CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
 CAMERA_ZOOM = float(os.environ["CAMERA_ZOOM"]) if "CAMERA_ZOOM" in os.environ else None
 IKA_PORT = os.environ.get("IKA_PORT", "COM8")
 IKA_EXTERNAL_PORT = os.environ.get("IKA_EXTERNAL_PORT", "COM9")
+# TwoStepSynthesisWorkflow's Datalab status updates (see
+# datalab/activities.py) -- defaults to the same instance config.yaml
+# points datalab-beholder at. Auth is DATALAB_API_KEY, read automatically
+# by the datalab-api client itself (not read here) -- see config.yaml's own
+# "# or set DATALAB_API_KEY env var" comment.
+DATALAB_URL = os.environ.get("DATALAB_URL", "https://datalab.camsunlab.com")
 
 
 async def main() -> None:
@@ -167,11 +175,25 @@ async def main() -> None:
     # HeaterActivities class, its own serial connection/port, gated by the
     # same MARA_SKIP_HEATER flag as the internal one.
     external_heater_activities = HeaterActivities(port=IKA_EXTERNAL_PORT, live=not SKIP_HEATER)
+    datalab_activities = DatalabActivities(url=DATALAB_URL)
 
     dobot_activities.connect()
     tsuru_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
     heater_activities.connect()
     external_heater_activities.connect()
+    try:
+        datalab_activities.connect()
+    except Exception as exc:
+        # Best-effort, like the webcam in TsuruActivities.connect() -- an
+        # unreachable Datalab instance or a missing/bad DATALAB_API_KEY
+        # shouldn't take down OT2/Dobot/Tsuru/Heater along with it.
+        # update_sample_status will simply fail (self._client stays None)
+        # if TwoStepSynthesisWorkflow tries to call it later.
+        print(
+            f"WARNING: could not connect to Datalab at {DATALAB_URL}: {exc} -- "
+            "TwoStepSynthesisWorkflow's status updates will fail until this is fixed. "
+            "Check DATALAB_URL/DATALAB_API_KEY and restart the worker to pick up a fix."
+        )
     try:
         with ThreadPoolExecutor(max_workers=10) as ot2_pool:
             orchestration_worker = Worker(
@@ -258,8 +280,18 @@ async def main() -> None:
                 ],
                 max_concurrent_activities=1,
             )
+            # No max_concurrent_activities cap -- unlike every queue above,
+            # this isn't a single physical device with a one-at-a-time
+            # constraint, just an HTTPS API call.
+            datalab_worker = Worker(
+                client,
+                task_queue=DATALAB_QUEUE,
+                activities=[
+                    datalab_activities.update_sample_status,
+                ],
+            )
 
-            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru, Heater (internal), Heater (external).")
+            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru, Heater (internal), Heater (external), Datalab.")
             await asyncio.gather(
                 orchestration_worker.run(),
                 ot2_worker.run(),
@@ -267,11 +299,13 @@ async def main() -> None:
                 tsuru_worker.run(),
                 heater_worker.run(),
                 external_heater_worker.run(),
+                datalab_worker.run(),
             )
     finally:
         dobot_activities.close()
         tsuru_activities.close()
         heater_activities.close()
+        datalab_activities.close()
         external_heater_activities.close()
 
 

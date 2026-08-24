@@ -781,3 +781,20 @@
 2026-08-24 19:18:41,850 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 16 modified, 0 deleted
 2026-08-24 19:20:42,088 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 9 modified, 0 deleted
 2026-08-24 19:21:42,208 [datalab_beholder.daemon] INFO: hot scan of mara: 0 new, 16 modified, 16 deleted
+2026-08-24 19:27:42,001 [datalab_beholder.daemon] INFO: Attaching 16 file(s) for mara
+2026-08-24 19:27:44,250 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A1_OHDCSE.jpg -> item OHDCSE (replaced file 6a8c83bf5d96ba23ddd81255)
+2026-08-24 19:27:46,519 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A2_GDFSGM.jpg -> item GDFSGM (replaced file 6a8c83c229ad6be88b61746e)
+2026-08-24 19:27:48,873 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A3_UAFVRC.jpg -> item UAFVRC (replaced file 6a8c83c5b4d3d36cd2ccd75a)
+2026-08-24 19:27:51,233 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_A4_GDYOUL.jpg -> item GDYOUL (replaced file 6a8c83c829ad6be88b61746f)
+2026-08-24 19:27:53,519 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B1_YNHEGX.jpg -> item YNHEGX (replaced file 6a8c83cbb4d3d36cd2ccd75b)
+2026-08-24 19:27:55,801 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B2_VFUNDX.jpg -> item VFUNDX (replaced file 6a8c83cef410dcb4567213b3)
+2026-08-24 19:27:58,074 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B3_UHNSZE.jpg -> item UHNSZE (replaced file 6a8c83d2f410dcb4567213b4)
+2026-08-24 19:28:00,497 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_B4_ZMMFDI.jpg -> item ZMMFDI (replaced file 6a8c83d529ad6be88b617470)
+2026-08-24 19:28:02,684 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C1_EEKJRW.jpg -> item EEKJRW (replaced file 6a8c83d8b4d3d36cd2ccd75c)
+2026-08-24 19:28:04,899 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C2_LZFFKM.jpg -> item LZFFKM (replaced file 6a8c83dbb4d3d36cd2ccd75d)
+2026-08-24 19:28:07,324 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C3_TZEFJW.jpg -> item TZEFJW (replaced file 6a8c83de29ad6be88b617471)
+2026-08-24 19:28:09,672 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_C4_JTSJGI.jpg -> item JTSJGI (replaced file 6a8c83e25d96ba23ddd81256)
+2026-08-24 19:28:11,439 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D1_TQTFWT.jpg -> item TQTFWT (replaced file 6a8c83e5f410dcb4567213b5)
+2026-08-24 19:28:13,651 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D2_AUYQSQ.jpg -> item AUYQSQ (replaced file 6a8c83e85d96ba23ddd81257)
+2026-08-24 19:28:15,941 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D3_IWOHWU.jpg -> item IWOHWU (replaced file 6a8c83eb29ad6be88b617472)
+2026-08-24 19:28:18,530 [datalab_beholder.daemon] INFO: Attached 082426_theoretical/CAMERA_D4_TLRXZZ.jpg -> item TLRXZZ (replaced file 6a8c83ee5d96ba23ddd81258)
