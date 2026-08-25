@@ -8,4 +8,5 @@ uploads/
 
 beholder.log
 state.db
-
+.env
+config.yaml
