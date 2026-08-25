@@ -19,24 +19,25 @@ class FilmStatus(str, Enum):
     FAILED = "failed"
     # TwoStepFilmWorkflow only (see workflows.py) -- the real film physically
     # leaves the OT2 deck for an external heater immediately after dropcast,
-    # anneals there, then transfers straight to the characterization plate
-    # (on the Tsuru gantry -- see transfer_to_characterization) once its
-    # anneal is done. TRANSFERRING is reused for both Dobot legs (deck ->
-    # external heater, external heater -> characterization plate) --
-    # ANNEALING_EXTERNAL is the one state that doesn't exist in the
+    # anneals there, then transfers straight onto its own characterization
+    # plate (a separate, human-placed plate -- see transfer_to_characterization)
+    # once its anneal is done. TRANSFERRING is reused for both Dobot legs
+    # (deck -> external heater, external heater -> characterization plate)
+    # -- ANNEALING_EXTERNAL is the one state that doesn't exist in the
     # single-hotplate pipelines.
     ANNEALING_EXTERNAL = "annealing_external"
     # TwoStepFilmWorkflow only: set for whatever's left of POST_ANNEAL_COOLDOWN
-    # (workflows.py) right after the film lands on the characterization
+    # (workflows.py) right after the film lands on its characterization
     # plate, before PL characterization starts -- gives it time to cool off
     # the external heater before it's read.
     COOLING = "cooling"
-    # PickupWorkflow only: set once the Dobot's transferred the film onto the
-    # characterization plate, while it waits for a human to click
-    # "Characterize" (mark_characterize_ready) confirming the film is
-    # actually prepared there -- grid PL characterization starts
-    # CHARACTERIZE_START_DELAY after that click, not immediately. See
-    # PickupWorkflow's own docstring.
+    # PickupWorkflow/TwoStepFilmWorkflow: set once the Dobot's transferred
+    # the film onto its characterization plate, while it waits for a human
+    # to click "Characterize" (mark_characterize_ready) confirming the film
+    # -- and, for TwoStepFilmWorkflow, its whole plate -- is actually
+    # prepared/placed there. PickupWorkflow's grid PL characterization
+    # starts CHARACTERIZE_START_DELAY after that click; TwoStepFilmWorkflow's
+    # starts immediately. See each workflow's own docstring.
     AWAITING_CHARACTERIZE_CONFIRM = "awaiting_characterize_confirm"
     # Set once a well's PL read is done but before the batch-level camera
     # sweep (gated on the lights_on signal) has run for it -- see
@@ -98,9 +99,10 @@ class FilmTimings:
     # Only set by TwoStepFilmWorkflow/TwoStepSynthesisWorkflow (see
     # workflows.py): the deck -> external heater Dobot leg, the anneal dwell
     # on the external heater itself, the external heater -> characterization
-    # plate Dobot leg (transfer_to_characterization, on the Tsuru gantry),
-    # and the batch-level camera sweep that runs once for every well after
-    # the lights_on signal.
+    # plate Dobot leg (transfer_to_characterization -- onto its own
+    # separate, human-placed plate, not the Tsuru gantry), and the
+    # batch-level camera sweep that runs once for every well after the
+    # lights_on signal.
     ext_heater_transfer_start: str | None = None
     ext_heater_transfer_end: str | None = None
     anneal_start: str | None = None
@@ -109,10 +111,12 @@ class FilmTimings:
     characterization_transfer_end: str | None = None
     camera_start: str | None = None
     camera_end: str | None = None
-    # PickupWorkflow only: when a human clicked "Characterize"
-    # (mark_characterize_ready) confirming the film is prepared on the
-    # characterization plate -- grid PL characterization itself starts
-    # CHARACTERIZE_START_DELAY later, not at this timestamp.
+    # PickupWorkflow/TwoStepFilmWorkflow: when a human clicked "Characterize"
+    # (mark_characterize_ready) confirming the film (and, for
+    # TwoStepFilmWorkflow, its plate) is prepared on/at the characterization
+    # plate/gantry. PickupWorkflow's grid PL characterization starts
+    # CHARACTERIZE_START_DELAY later, not at this timestamp; TwoStepFilmWorkflow's
+    # starts right here.
     characterize_confirmed_at: str | None = None
 
     def duration(self, start_key: str, end_key: str) -> float | None:

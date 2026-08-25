@@ -65,6 +65,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from dotenv import load_dotenv
 from temporalio.client import Client
 from temporalio.worker import Worker
 
@@ -104,6 +105,14 @@ from mara_system.workflows import (
 )
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
+
+# Loads .env (gitignored, repo root) into this process's environment before
+# any of the os.environ.get() calls below run -- e.g. DATALAB_API_KEY, read
+# internally by the datalab-api client itself (see datalab/activities.py),
+# not by this file. Doesn't override an already-set real env var (default
+# override=False), so `$env:DATALAB_API_KEY = "..."` still wins if set
+# directly. A missing .env file is a silent no-op, not an error.
+load_dotenv()
 
 DOBOT_IP = os.environ.get("DOBOT_IP", "192.168.1.106")
 TSURU_PORT = os.environ.get("TSURU_PORT", "COM6")
@@ -147,15 +156,18 @@ async def main() -> None:
     print(f"[Tsuru] PL offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('PL')}")
     print(f"[Tsuru] Camera offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('Camera')}")
 
-    # Used to be shared with DobotActivities for every DANGER_WELLS transfer
-    # leg (holding Tsuru parked via park_for_transfer while the arm moved in)
-    # -- removed 2026-08-17 for those legs once the rig's geometry no longer
-    # put the Dobot near the Tsuru probe on any of them (see DANGER_WELLS's
-    # comment in dobot/activities.py). Wired back into DobotActivities below
-    # for transfer_to_characterization specifically -- the characterization
-    # plate sits on the Tsuru gantry, so that leg needs the gantry parked and
-    # held there (via this same lock, shared with TsuruActivities) for the
-    # whole Dobot move.
+    # Used to be shared with DobotActivities too -- every DANGER_WELLS
+    # transfer leg held Tsuru parked via park_for_transfer while the arm
+    # moved in, and later just transfer_to_characterization alone (parking
+    # the gantry for the whole move, since the characterization plate used
+    # to sit on it). Both removed: DANGER_WELLS's legs once the rig's
+    # geometry no longer put the Dobot near the Tsuru probe (see
+    # DANGER_WELLS's comment in dobot/activities.py), transfer_to_characterization
+    # once the characterization plate became its own separate, human-placed
+    # plate instead of a gantry-mounted one. DobotActivities no longer takes
+    # this lock (or a TsuruActivities reference) at all -- it's kept here
+    # only for TsuruActivities' own internal use, serializing its activities
+    # against each other.
     arm_lock = asyncio.Lock()
 
     tsuru_activities = TsuruActivities(
@@ -168,7 +180,7 @@ async def main() -> None:
         camera_index=CAMERA_INDEX,
         camera_zoom=CAMERA_ZOOM,
     )
-    dobot_activities = DobotActivities(ip=DOBOT_IP, tsuru=tsuru_activities, arm_lock=arm_lock, live=not SKIP_DOBOT)
+    dobot_activities = DobotActivities(ip=DOBOT_IP, live=not SKIP_DOBOT)
     heater_activities = HeaterActivities(port=IKA_PORT, live=not SKIP_HEATER)
     # Second, physically separate IKA RCT 5 -- the external annealing heater
     # TwoStepSynthesisWorkflow drives on EXTERNAL_HEATER_QUEUE. Same

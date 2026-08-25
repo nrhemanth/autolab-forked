@@ -11,8 +11,10 @@ mirror the relevant subset and ignore fields we don't use.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Iterator
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, Generic, Literal, TypeVar
 
@@ -182,13 +184,28 @@ class MaraClient:
     def health(self) -> dict[str, Any]:
         return self._request("GET", "/health").json()
 
-    def upload_protocol(self, path: Path, *, protocol_kind: str = "standard") -> Protocol:
-        """Upload a protocol file. Returns immediately; analysis runs server-side."""
-        with path.open("rb") as fh:
+    def upload_protocol(
+        self,
+        path: Path,
+        *,
+        protocol_kind: str = "standard",
+        labware_paths: list[Path] | None = None,
+    ) -> Protocol:
+        """Upload a protocol file, optionally bundling custom labware
+        definition(s) (e.g. a load_labware(..., namespace="custom_beta")
+        call the protocol makes) in the same multipart request -- this robot
+        API scopes custom labware per protocol upload, not as something
+        installed globally, so any protocol referencing one must attach it
+        here every time. Returns immediately; analysis runs server-side."""
+        with ExitStack() as stack:
+            files = [("files", (path.name, stack.enter_context(path.open("rb")), "text/x-python"))]
+            for labware_path in labware_paths or []:
+                fh = stack.enter_context(labware_path.open("rb"))
+                files.append(("files", (labware_path.name, fh, "application/json")))
             r = self._request(
                 "POST",
                 "/protocols",
-                files={"files": (path.name, fh, "text/x-python")},
+                files=files,
                 data={"protocolKind": protocol_kind},
             )
         return Envelope[Protocol].model_validate(r.json()).data
@@ -241,6 +258,33 @@ class MaraClient:
             body["data"]["runTimeParameterFiles"] = run_time_parameter_files
         r = self._request("POST", "/runs", json=body)
         return Envelope[Run].model_validate(r.json()).data
+
+    def attach_labware_definition(self, run_id: str, labware_path: Path) -> str:
+        """Register a custom labware definition against an already-created
+        (still-idle -- this 409s once the run has started) run, returning
+        its definitionUri. Bundling a custom labware JSON into
+        upload_protocol's own multipart request makes it available for
+        server-side analysis, but a Python-API protocol's own
+        load_labware(..., namespace=...) call resolves against definitions
+        attached to the *run* it's playing under -- analysis passing isn't
+        proof this step is unnecessary. Request/response shapes (RequestModel/
+        SimpleBody envelopes, discriminated on the definition's own
+        schemaVersion field) confirmed against this fleet's actual
+        openapi.json -- POST /runs/{runId}/labware_definitions, 2026-08-25."""
+        # encoding="utf-8" is required -- Path.read_text() otherwise falls
+        # back to the platform's preferred encoding (cp1252 on most Windows
+        # installs), which silently mangles this file's non-ASCII
+        # displayVolumeUnits value ("µL") into a garbled 3-character
+        # string that fails the robot's enum check with a confusing 422
+        # (confirmed live: cp1252-decoding the UTF-8 bytes for that field
+        # turns "µL" into "ÂµL").
+        definition = json.loads(labware_path.read_text(encoding="utf-8"))
+        r = self._request(
+            "POST",
+            f"/runs/{run_id}/labware_definitions",
+            json={"data": definition},
+        )
+        return Envelope[_Loose].model_validate(r.json()).data.definitionUri
 
     def list_runs(self) -> ListEnvelope[Run]:
         r = self._request("GET", "/runs")

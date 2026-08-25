@@ -30,10 +30,15 @@ mara_drop_cast.py, e.g.:
 
     temporal workflow signal --workflow-id <run_id> --name approve_run --input true
 
-Once each well anneals, it's transferred straight onto the characterization
-plate automatically (no human signal needed for that leg anymore -- see
-workflows.py's transfer_to_characterization). Once every well's PL read is
-done, the run pauses again for a human to turn
+Once each well anneals, it's transferred automatically onto its own
+characterization plate (see workflows.py's transfer_to_characterization) --
+a separate, human-placed plate, not mounted on the Tsuru gantry. Move that
+plate onto the gantry by hand, then signal that well's own TwoStepFilmWorkflow
+child so grid PL characterization can start:
+
+    temporal workflow signal --workflow-id twostep-<well>-<run_id> --name mark_characterize_ready
+
+Once every well's PL read is done, the run pauses again for a human to turn
 the light on before the camera sweep:
 
     temporal workflow signal --workflow-id <run_id> --name confirm_lights_on
@@ -57,6 +62,14 @@ from mara_system.workflows import TwoStepSynthesisWorkflow
 
 ORCHESTRATION_QUEUE = "mara-orchestration"
 
+# mara_formulate.py's own load_labware("corning_48_reservoir_5000ul", ...,
+# namespace="custom_beta") call needs this bundled into the upload -- see
+# BatchRunInput.labware_paths.
+FORMULATE_LABWARE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "robot_protocols" / "protocols" / "synthesis" / "labware" / "corning_48_reservoir_5000ul.json"
+)
+
 
 async def main(formulate_protocol_path: Path, drop_cast_protocol_path: Path, csv_path: Path) -> int:
     robot_url = os.environ.get("ROBOT_URL", "http://192.168.1.101:31950")
@@ -74,6 +87,7 @@ async def main(formulate_protocol_path: Path, drop_cast_protocol_path: Path, csv
         heater_celsius=hotcast_celsius,
         drop_cast_protocol_path=str(drop_cast_protocol_path),
         external_heater_celsius=anneal_celsius,
+        labware_paths=[str(FORMULATE_LABWARE_PATH)],
     )
 
     client = await Client.connect("localhost:7233")

@@ -148,12 +148,6 @@ class TsuruActivities:
         path.write_text(format_oceanview_txt(path.name, metadata, self._wavelengths, intensities))
         return path
 
-    def park_for_transfer(self) -> None:
-        """Called by DobotActivities (holding arm_lock) before transferring
-        into a DANGER_WELLS well, so the probe is clear before the arm
-        moves in."""
-        self._gantry.park()
-
     @activity.defn(name="zero_gantry")
     async def zero_gantry(self) -> str:
         """Re-anchors the gantry's coordinate origin at wherever it
@@ -178,13 +172,14 @@ class TsuruActivities:
 
     @activity.defn(name="park_gantry")
     async def park_gantry(self) -> str:
-        """Moves the gantry through the same two-step sequence
-        park_for_transfer uses (home waypoint, then true (0, 0) park) --
-        a real hardware action, meant to be triggered explicitly (e.g. the
-        dashboard's "Park gantry" button) for clearing the gantry by hand
-        outside of an actual transfer, since park_for_transfer itself is
-        only ever called internally by DobotActivities right before a
-        DANGER_WELLS transfer."""
+        """Moves the gantry through TsuruCharacterize.park()'s two-step
+        sequence (home waypoint, then true (0, 0) park) -- a real hardware
+        action, meant to be triggered explicitly (e.g. the dashboard's
+        "Park gantry" button, or automatically once every well's PL read is
+        done -- see MaraBatchWorkflow/TwoStepSynthesisWorkflow) for clearing
+        the gantry by hand or ahead of the camera sweep. No Dobot transfer
+        leg calls this itself anymore -- none of them touch the gantry (see
+        dobot/activities.py)."""
         await asyncio.to_thread(self._gantry.park)
         activity.logger.info("[Tsuru] gantry parked")
         return "parked"
@@ -229,8 +224,8 @@ class TsuruActivities:
 
         if self._spectrometer is None:
             # No Ocean HDX attached -- move the gantry for real (still
-            # shares arm_lock with DobotActivities.transfer_film) but skip
-            # spectrum capture entirely.
+            # serialized via arm_lock against this class's other gantry
+            # moves) but skip spectrum capture entirely.
             def _do_no_spectrometer() -> None:
                 # home -> well -> home. characterize() does the first leg
                 # (home -> well); home() completes the trip back.
@@ -258,8 +253,8 @@ class TsuruActivities:
             self._gantry.home()
             return spectrum
 
-        # Shared with DobotActivities.transfer_film: don't move the probe
-        # while the Dobot arm is mid-transfer into a DANGER_WELLS well.
+        # No longer shared with DobotActivities (see dobot/activities.py) --
+        # arm_lock now just serializes this class's own gantry moves.
         async with self._arm_lock:
             intensities = await asyncio.to_thread(_do)
         end = datetime.now(timezone.utc)
@@ -347,7 +342,8 @@ class TsuruActivities:
                 ))
             self._gantry.home()
 
-        # Shared with DobotActivities.transfer_film, same as characterize_film.
+        # No longer shared with DobotActivities -- arm_lock now just
+        # serializes this class's own gantry moves against each other.
         async with self._arm_lock:
             await asyncio.to_thread(_do)
 
@@ -407,7 +403,8 @@ class TsuruActivities:
             self._gantry.characterize_grid(well, _on_point)
 
         activity.logger.info(f"[Tsuru] starting {well} grid scan")
-        # Shared with DobotActivities.transfer_film, same as characterize_film.
+        # No longer shared with DobotActivities -- arm_lock now just
+        # serializes this class's own gantry moves against each other.
         async with self._arm_lock:
             await asyncio.to_thread(_do_grid)
         activity.logger.info(f"[Tsuru] finished {well} grid scan ({len(results)} points)")
@@ -474,7 +471,8 @@ class TsuruActivities:
             self._gantry.characterize_grid_multi(wells, _on_point)
 
         activity.logger.info(f"[Tsuru] starting grid scan of {len(wells)} well(s)")
-        # Shared with DobotActivities.transfer_film, same as characterize_film_grid.
+        # No longer shared with DobotActivities -- arm_lock now just
+        # serializes this class's own gantry moves against each other.
         async with self._arm_lock:
             await asyncio.to_thread(_do_grid)
         activity.logger.info(f"[Tsuru] finished grid scan of {len(wells)} well(s) ({len(results)} points)")
@@ -507,7 +505,8 @@ class TsuruActivities:
             self._gantry.home()
             return frame
 
-        # Shared with DobotActivities.transfer_film, same as characterize_film.
+        # No longer shared with DobotActivities -- arm_lock now just
+        # serializes this class's own gantry moves against each other.
         async with self._arm_lock:
             frame = await asyncio.to_thread(_do)
         end = datetime.now(timezone.utc)
@@ -587,7 +586,8 @@ class TsuruActivities:
             self._gantry.home()
             self._gantry.park()
 
-        # Shared with DobotActivities.transfer_film, same as camera_capture.
+        # No longer shared with DobotActivities -- arm_lock now just
+        # serializes this class's own gantry moves against each other.
         async with self._arm_lock:
             await asyncio.to_thread(_do)
 

@@ -57,6 +57,13 @@ class BatchRunInput:
     # other workflow that reuses BatchRunInput, which only ever has one
     # hotplate.
     external_heater_celsius: float | None = None
+    # Custom labware definition(s) (e.g. corning_48_reservoir_5000ul.json)
+    # that protocol_path's own load_labware(..., namespace="custom_beta")
+    # call needs -- bundled into the upload_and_snap_preflight upload since
+    # this robot API scopes custom labware per protocol upload, not
+    # something installed globally on the robot (see MaraClient.upload_protocol).
+    # Empty for every protocol that only uses built-in labware.
+    labware_paths: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -80,6 +87,12 @@ class StartRunInput:
     # active run at a time, so these plays are inherently sequential. None
     # for every other protocol, which doesn't declare this parameter at all.
     run_time_parameters: dict[str, Any] | None = None
+    # Custom labware definition(s) to attach to this run specifically (see
+    # MaraClient.attach_labware_definition) -- separate from
+    # BatchRunInput.labware_paths, which only bundles them into the protocol
+    # *upload* for analysis. Empty for every protocol using only built-in
+    # labware.
+    labware_paths: list[str] = field(default_factory=list)
 
 
 @dataclass

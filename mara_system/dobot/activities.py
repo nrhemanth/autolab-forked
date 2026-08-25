@@ -24,7 +24,6 @@ from temporalio import activity
 
 from mara_system.models import StageResult
 from mara_system.dobot.dobot import DobotTransfer
-from mara_system.tsuru.activities import TsuruActivities
 
 # Formerly: wells where the Dobot's drop-off motion physically collided
 # with the Tsuru probe's resting position (near the A1 side of the plate)
@@ -34,8 +33,8 @@ from mara_system.tsuru.activities import TsuruActivities
 # of these). Carried over from the Kamome rig's geometry. Confirmed
 # 2026-08-17 that the current rig's geometry no longer puts the Dobot
 # anywhere near the Tsuru probe on any transfer leg, so that guard was
-# removed -- if the physical layout changes again, re-add the
-# park_for_transfer call (see git history) before trusting transfers into
+# removed -- if the physical layout changes again, re-add an equivalent
+# gantry-parking call (see git history) before trusting transfers into
 # these wells live again.
 DANGER_WELLS = {"A1", "A2", "B1", "B2"}
 
@@ -49,19 +48,17 @@ def _skipped(well: str, detail: str) -> StageResult:
 class DobotActivities:
     """Owns one persistent Dobot E6 connection for the whole worker process.
 
-    `tsuru`/`arm_lock` used to also guard every transfer leg, holding the
-    Tsuru probe clear of DANGER_WELLS during a transfer -- removed for those
-    legs once the rig's geometry no longer put the Dobot near the probe on
-    any of them (see DANGER_WELLS's comment in this module). They're wired
-    back in here for transfer_to_characterization specifically: the
-    characterization plate sits on the Tsuru gantry itself, so that leg
-    needs the gantry parked *and held there* (not just clear of one danger
-    well) for the whole Dobot move, not merely during setup."""
+    Used to also share a `tsuru`/`arm_lock` pair with TsuruActivities, so
+    transfer_to_characterization could park the Tsuru gantry and hold it
+    parked for the whole Dobot move -- back when the characterization plate
+    sat on the gantry itself. The characterization plate is now its own
+    separate, human-placed plate (not gantry-mounted), so that leg -- like
+    every other transfer leg here -- no longer touches the gantry or takes
+    any lock at all. See DANGER_WELLS's comment in this module for the
+    similar history behind the other legs."""
 
-    def __init__(self, ip: str, tsuru: TsuruActivities, arm_lock: asyncio.Lock, live: bool = True):
+    def __init__(self, ip: str, live: bool = True):
         self._transfer = DobotTransfer(ip=ip) if live else None
-        self._tsuru = tsuru
-        self._arm_lock = arm_lock
 
     def connect(self) -> None:
         if self._transfer is not None:
@@ -168,20 +165,11 @@ class DobotActivities:
     @activity.defn(name="transfer_to_characterization")
     async def transfer_to_characterization(self, well: str) -> StageResult:
         """TwoStepFilmWorkflow only (see workflows.py): external heater ->
-        characterization plate, once anneal is done -- the characterization
-        plate sits on the Tsuru gantry, so unlike every other transfer leg
-        in this class this one holds arm_lock across both parking the
-        gantry (TsuruActivities.park_for_transfer, a direct in-process call,
-        not a separate Temporal activity -- doing it that way, under the
-        same lock, is the only way to guarantee nothing on TSURU_QUEUE
-        (e.g. another well's characterize_film_grid) can move the gantry
-        again in the gap between "parked" and "Dobot actually done
-        placing the film") and the Dobot move itself. Skips the park
-        entirely when Dobot itself is skipped -- no point parking the
-        gantry for a transfer that isn't happening."""
-        if self._transfer is None:
-            return await self._do_transfer_to_characterization(well)
-
-        async with self._arm_lock:
-            await asyncio.to_thread(self._tsuru.park_for_transfer)
-            return await self._do_transfer_to_characterization(well)
+        characterization plate, once anneal is done. The characterization
+        plate is now a separate, human-placed plate rather than something
+        mounted on the Tsuru gantry, so this leg needs no gantry
+        coordination at all -- no park, no arm_lock -- same as every other
+        transfer leg in this class. A human moves that plate onto the
+        gantry and confirms it themselves afterward (TwoStepFilmWorkflow's
+        mark_characterize_ready signal) before PL characterization starts."""
+        return await self._do_transfer_to_characterization(well)

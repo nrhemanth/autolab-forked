@@ -220,15 +220,12 @@ class TsuruCharacterize:
         the scan even started -- confirmed live: back-to-back grid scans
         were re-homing and re-parking every single call regardless of
         where the gantry already was, since neither park() nor this
-        entry had an "already there" check). Exit still parks, though --
-        each film's grid characterize runs one-by-one, in between which the
-        Dobot needs the gantry fully parked to move the next film onto/off
-        the characterization plate (transfer_to_characterization holds
-        arm_lock across its own park_for_transfer call, but this method
-        can't assume it's still parked from that by the time this
-        particular call runs, nor that nothing else moved it in between)
-        -- so this still leaves the gantry parked on exit, just no longer
-        requires it parked (or re-parks it) on entry too.
+        entry had an "already there" check). Exit still parks, though,
+        leaving the gantry in a clear resting state between films -- even
+        though the Dobot no longer coordinates with the gantry at all for
+        transfer_to_characterization (the characterization plate is its own
+        separate, human-placed plate now, not gantry-mounted), so this is
+        no longer required for Dobot safety the way it used to be.
 
         Walks the 9 points with our own loop over move_to_well() rather than
         tsuru_sdk.Tsuru.scan_plate() -- scan_plate() (and by extension this
@@ -314,12 +311,11 @@ class TsuruCharacterize:
         park_sequence() itself sleeps PARK_SETTLE_SECONDS after each leg's
         own ack before returning -- same reasoning as this class's own
         home()'s HOME_SETTLE_SECONDS dwell (the ack only confirms the move
-        was accepted, not physically completed). Matters most for callers
-        like dobot/activities.py's transfer_to_characterization, which
-        starts the actual Dobot move the instant this method returns -- the
-        characterization plate sits on this gantry, so without that dwell
-        the Dobot could start moving in before the plate has physically
-        finished arriving."""
+        was accepted, not physically completed). No Dobot transfer leg
+        calls this method itself anymore (the characterization plate is its
+        own separate, human-placed plate now, not gantry-mounted -- see
+        dobot/activities.py's transfer_to_characterization) -- it's reached
+        only via the explicit park_gantry activity/dashboard button."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         park_sequence(self._gantry.conn)

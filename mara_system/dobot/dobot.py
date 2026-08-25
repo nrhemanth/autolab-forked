@@ -547,15 +547,15 @@ class DobotTransfer:
         """TwoStepFilmWorkflow only: external heater -> characterization
         plate, once anneal is done -- replaces the old external heater ->
         internal hotplate leg (transfer_from_external_heater) now that the
-        characterization plate is ready. The characterization plate sits on
-        the Tsuru gantry itself, not the OT2 deck or the external heater's
-        housing, so neither _clear_liquid_handler_housing nor
-        _clear_housing_external applies here the way they do for an
-        inline/external drop-off. Caller (DobotActivities.transfer_to_characterization)
-        must park the Tsuru gantry -- and hold arm_lock through the whole
-        move, not just the park -- before calling this, so the gantry stays
-        clear and stationary while the Dobot reaches in and places the film
-        on "characterize_{cell}"."""
+        characterization plate is ready. The characterization plate is its
+        own separate, human-placed plate -- not mounted on the Tsuru gantry,
+        the OT2 deck, or the external heater's housing -- so neither
+        _clear_liquid_handler_housing nor _clear_housing_external applies
+        here the way they do for an inline/external drop-off, and the
+        caller (DobotActivities.transfer_to_characterization) doesn't need
+        to park the Tsuru gantry or hold any lock before calling this. A
+        human moves that plate onto the gantry themselves afterward, once
+        the film's on it."""
         if self._robot is None:
             raise RuntimeError("Not connected - call connect() first.")
         pick_name = f"{cell}_external"

@@ -73,10 +73,11 @@ ORCHESTRATION_QUEUE = "mara-orchestration"
 # after a human clicks "Characterize" (mark_characterize_ready) before grid
 # PL characterization actually starts, mirrored here just to compute the
 # "starts in ..." countdown shown after the click. Must match workflows.py's
-# CHARACTERIZE_START_DELAY. TwoStepSynthesisWorkflow's own characterization
-# wait (POST_ANNEAL_COOLDOWN) has no equivalent dashboard countdown -- its
-# characterization-plate transfer is fully automated now
-# (transfer_to_characterization), with no human click to count down from.
+# CHARACTERIZE_START_DELAY. TwoStepFilmWorkflow has its own
+# mark_characterize_ready gate too (confirming its film's plate has been
+# placed on the Tsuru gantry, since that plate is a separate, human-placed
+# item), but grid characterization starts right on that click with no
+# further delay -- so it has no equivalent "starts in ..." countdown here.
 CHARACTERIZE_START_DELAY = timedelta(minutes=5)
 
 STAGE_COLORS = {
@@ -104,6 +105,12 @@ DEFAULT_PROTOCOL_PATH = "mara_system/robot_protocols/protocols/"
 # -- see its own docstring.
 DEFAULT_FORMULATE_PROTOCOL_PATH = "mara_system/robot_protocols/protocols/synthesis/mara_formulate.py"
 DEFAULT_DROP_CAST_PROTOCOL_PATH = "mara_system/robot_protocols/protocols/synthesis/mara_drop_cast.py"
+# mara_formulate.py's own load_labware("corning_48_reservoir_5000ul", ...,
+# namespace="custom_beta") call needs this bundled into the upload -- see
+# BatchRunInput.labware_paths.
+DEFAULT_FORMULATE_LABWARE_PATH = (
+    "mara_system/robot_protocols/protocols/synthesis/labware/corning_48_reservoir_5000ul.json"
+)
 DEFAULT_ROBOT_URL = os.environ.get("ROBOT_URL", "http://192.168.1.102:31950")
 
 
@@ -359,12 +366,20 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 
     legend_stages = [
         "pending", "annealing_external", "transferring", "cooling",
-        "characterizing", "awaiting_camera", "done", "failed",
+        "awaiting_characterize_confirm", "characterizing", "awaiting_camera", "done", "failed",
     ]
     legend = "".join(
         f'<span class="legend-item"><span class="legend-swatch" style="background:{STAGE_COLORS.get(stage, "#999")}"></span>{stage}</span>'
         for stage in legend_stages
     )
+
+    def _action_cell(s: dict) -> str:
+        if s["stage"] != "awaiting_characterize_confirm":
+            return "-"
+        return (
+            f'<form method="post" action="/twostep/runs/{run_id}/{s["well"]}/mark-characterize">'
+            f'<button>Characterize</button></form>'
+        )
 
     table_rows = "".join(
         f"""<tr>
@@ -373,6 +388,7 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 <td>{_fmt_clock(s["remaining_seconds"]) if s["remaining_seconds"] is not None else "-"}</td>
 <td>{f"{s['peak_wavelength_nm']:.1f}" if s["peak_wavelength_nm"] is not None else "-"}</td>
 <td>{f"{s['peak_intensity']:.1f}" if s["peak_intensity"] is not None else "-"}</td>
+<td>{_action_cell(s)}</td>
 </tr>"""
         for s in sorted(states, key=lambda s: s["sample_id"])
     )
@@ -382,7 +398,7 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 <div class="plate">{"".join(cells)}</div>
 <div class="legend">{legend}</div>
 <table>
-<tr><th>Sample ID</th><th>Well</th><th>Stage</th><th>Anneal left</th><th>Peak (nm)</th><th>Peak (int)</th></tr>
+<tr><th>Sample ID</th><th>Well</th><th>Stage</th><th>Anneal left</th><th>Peak (nm)</th><th>Peak (int)</th><th>Action</th></tr>
 {table_rows}
 </table>
 """
@@ -751,6 +767,7 @@ async def create_twostep_run(
         heater_celsius=hotcast_celsius,
         drop_cast_protocol_path=drop_cast_protocol_path,
         external_heater_celsius=anneal_celsius,
+        labware_paths=[DEFAULT_FORMULATE_LABWARE_PATH],
     )
 
     client: Client = app.state.client
@@ -844,6 +861,24 @@ async def twostep_lights_on(run_id: str):
         await client.get_workflow_handle(run_id).signal("confirm_lights_on")
     except Exception as exc:
         return _page(f'<h1>{run_id}</h1><p>Could not send signal: {exc}</p>'
+                     f'<p><a href="/twostep/runs/{run_id}">&larr; back</a></p>')
+    return RedirectResponse(f"/twostep/runs/{run_id}", status_code=303)
+
+
+@app.post("/twostep/runs/{run_id}/{well}/mark-characterize")
+async def twostep_mark_characterize(run_id: str, well: str):
+    """Only click this once the film's characterization plate has actually
+    been physically placed on the Tsuru gantry -- see TwoStepFilmWorkflow's
+    mark_characterize_ready signal docstring. Grid PL characterization
+    starts immediately once this fires, unlike PickupWorkflow's own
+    mark-characterize action (no CHARACTERIZE_START_DELAY here)."""
+    if well not in all_wells():
+        return HTMLResponse("Unknown well.", status_code=400)
+    client: Client = app.state.client
+    try:
+        await client.get_workflow_handle(f"twostep-{well}-{run_id}").signal("mark_characterize_ready")
+    except Exception as exc:
+        return _page(f'<h1>{run_id}</h1><p>Could not send signal for {well}: {exc}</p>'
                      f'<p><a href="/twostep/runs/{run_id}">&larr; back</a></p>')
     return RedirectResponse(f"/twostep/runs/{run_id}", status_code=303)
 
@@ -983,10 +1018,11 @@ async def manual_capture_background() -> HTMLResponse:
 
 @app.post("/manual/park-gantry", response_class=HTMLResponse)
 async def manual_park_gantry() -> HTMLResponse:
-    """No well involved -- moves the gantry clear via the same two-step
-    sequence TsuruActivities.park_for_transfer uses (no longer called
-    automatically from a Dobot transfer -- see dobot/activities.py's
-    DANGER_WELLS comment -- but still available here as a manual action)."""
+    """No well involved -- moves the gantry clear via TsuruCharacterize
+    .park()'s two-step sequence. No Dobot transfer leg calls this
+    automatically anymore (see dobot/activities.py's DANGER_WELLS comment
+    and transfer_to_characterization's own docstring) -- this is a manual
+    action only."""
     run_id = f"manual-park-gantry-{uuid.uuid4().hex[:8]}"
     client: Client = app.state.client
     try:

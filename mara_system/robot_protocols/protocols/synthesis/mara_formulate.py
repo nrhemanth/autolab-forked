@@ -8,7 +8,7 @@ from io import StringIO
 
 from opentrons.protocol_api import RuntimeParameterRequiredError
 from opentrons import protocol_api
-from opentrons.protocol_api import SINGLE
+from opentrons.protocol_api import SINGLE, ALL
 
 
 # ---------------------------------------------------------------------------
@@ -24,12 +24,15 @@ MIX_CYCLES = 20
 # theoretical_stoichometry.csv-style batch CSVs: A2/B2 both get formulation
 # #1's PbI2/MAI/BAAc ratios, C2/D2 formulation #2, ... -- 8 formulations x 2
 # repeats = 16 unique plate_96 wells, the max validate_well_labels allows).
-# transfer_precursor/mix_wells both always run single-H1-channel, one tip
-# picked up once per precursor (or once for mixing) and reused serially
-# across every formulation/repeat in the whole batch -- not one tip per
-# plate_96 column the way this used to chunk. There's no batched/gang
-# dispense anymore, so there's no separate "pair size" to track: every dest
-# well always gets its own aspirate straight from the shared reservoir well.
+# transfer_precursor always runs single-H1-channel, one tip picked up once
+# per precursor and reused serially across every formulation/repeat in the
+# whole batch -- not one tip per plate_96 column the way this used to
+# chunk. There's no batched/gang dispense for transfers anymore, so
+# there's no separate "pair size" to track: every dest well always gets
+# its own aspirate straight from the shared reservoir well. Mixing is
+# different -- mix_wells_column engages all 8 channels at once per
+# physical column, since mixing (unlike aspirating precursor) is safe and
+# much faster to do for a whole column simultaneously.
 
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
@@ -78,10 +81,13 @@ FALLBACK2,2,A2,B9,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
 # 0-indexed 0-47 via reservoir.wells()) instead of the old nest_12_reservoir_22ml
 # -- last 3 wells of the plate, same "last few wells" convention the old
 # 12-well reservoir used (indices 11/10/9 out of 0-11).
+# A1 = 0, F7 = 47
+
+# Current locations: A8, A7, A6 = 42, 36, 30 
 PRECURSORS = json.loads("""{
-    "PbI2": {"name": "PbI2", "well_index": 47, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "MAI":  {"name": "MAI",  "well_index": 46, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "BAAc": {"name": "BAAc", "well_index": 45, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"}
+    "PbI2": {"name": "PbI2", "well_index": 42, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "MAI":  {"name": "MAI",  "well_index": 36, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "BAAc": {"name": "BAAc", "well_index": 30, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"}
 }
 """)
 
@@ -257,7 +263,21 @@ class Quasi2DProtocol:
 
         self._use_single_channel(tiprack)
 
-        source = source_reservoir.wells()[source_well_index].bottom(z=-4) # aspirate from 4mm below the bottom of the reservoir well to avoid air aspiration
+        # z=1: 1mm above the labware definition's own modeled bottom. The
+        # old z=-4 here was compensating for corning_48_wellplate_1.6ml_flat
+        # being the wrong (much shallower) labware for these real vials --
+        # now that the reservoir is corning_48_reservoir_5000ul (a custom
+        # definition built from this rack's real measurements), .bottom()
+        # should already be close to the true physical floor, so this only
+        # needs a small positive clearance to avoid the tip opening
+        # crashing into/sealing against the actual bottom -- not a large
+        # negative offset compensating for a mismatched model. Unverified
+        # against the real rack -- jog to this position (or run
+        # Labware Position Check) and watch the tip's actual clearance
+        # above the true bottom before trusting this live; adjust if it's
+        # sitting too high (drawing air on low volumes) or too low
+        # (touching bottom).
+        source = source_reservoir.wells()[source_well_index].bottom(z=1)
 
         self.pip300.pick_up_tip()
         for dest, vol in zip(dest_wells, volumes):
@@ -269,20 +289,27 @@ class Quasi2DProtocol:
                 self.pip300.blow_out(dest.top(z=-5)) # to prevent dripping
         self.pip300.drop_tip()
 
-    def mix_wells(
+    def _get_wells(self, plate, index: int = 0) -> list:
+        """Return the target wells -- one physical plate column (A-H) -- at
+        the given 0-based column index."""
+        return plate.columns()[index]
+
+    def mix_wells_column(
         self,
-        dest_wells: list,
+        dest_plate,
         cycles: int,
         tiprack,
         mix_volume: float = 150,
+        dest_index: int = 0,
     ) -> None:
-        """Mix every dest well in turn, one H1-channel tip picked up once and
-        reused serially across the whole batch -- same one-tip-for-everything
-        approach as transfer_precursor, just for the post-dispense mix."""
-        self._use_single_channel(tiprack)
+        """Pick up all 8 tips and mix a whole physical column (A-H) at
+        once, `cycles` times, in a single pip300.mix() call -- every row
+        engaged simultaneously, not one well at a time."""
+        col_wells = self._get_wells(dest_plate, dest_index)
+        self.pip300.configure_nozzle_layout(style=ALL, tip_racks=[tiprack])
+
         self.pip300.pick_up_tip()
-        for well in dest_wells:
-            self.pip300.mix(cycles, mix_volume, well)
+        self.pip300.mix(cycles, mix_volume, col_wells[0])
         self.pip300.drop_tip()
 
 
@@ -315,13 +342,22 @@ def run(protocol):
     plate_96.set_offset(x=0, y=0, z=5)
 
     #reservoir = protocol.load_labware("opentrons_tough_4_reservoir_72ml", "8")
-    # 48-well Corning plate reservoir -- verify this exact labware API name
-    # against the Opentrons App's labware library before an actual run, and
-    # recalibrate reservoir.set_offset for its geometry (the old offset
-    # below is carried over from nest_12_reservoir_22ml and hasn't been
-    # re-checked against the new plate).
-    reservoir = protocol.load_labware("corning_48_wellplate_1.6ml_flat", "7")
-    reservoir.set_offset(x=0, y=0, z=5)
+    # Custom labware, matching the real physical tube rack (taller/deeper
+    # vials than a standard flat 48-well plate -- see transfer_precursor's
+    # own aspirate-depth comment). Uploaded to the Opentrons App's custom
+    # labware library as "corning_48_reservoir_5000ul". No set_offset here
+    # -- unlike the old carried-over flat-plate offset (removed), this
+    # definition's own dimensions should already be accurate since it was
+    # built from real measurements of this rack; use the Opentrons App's
+    # Labware Position Check to dial in any small residual slot-registration
+    # offset on the actual robot instead of hardcoding a guess here.
+    # namespace="custom_beta": the default Opentrons assigns to labware
+    # uploaded through the App's custom labware library -- load_labware()
+    # without it only searches the built-in "opentrons" namespace, which is
+    # exactly what raised FileNotFoundError here. If this JSON's own
+    # "namespace" field was manually edited to something else, match that
+    # instead.
+    reservoir = protocol.load_labware("corning_48_reservoir_5000ul", "7", namespace="custom_beta")
 
     # -----------------------
     # MAIN
@@ -400,7 +436,15 @@ def run(protocol):
         protocol.comment(f"Skipped {baac.name} transfer")
 
     if RUN_MIXING:
-        film.mix_wells(dest_wells, MIX_CYCLES, tiprack_300, mix_volume=150)
+        # Mix each physical plate_96 column (A-H) that has destination
+        # wells in it, all 8 rows at once in a single mix() call per
+        # column -- not well-by-well, unlike transfer_precursor's
+        # single-H1-channel approach above. wells_in_order is normally
+        # exactly 1-2 full columns (see the module comment near
+        # FALLBACK_BATCH_CSV), so this is usually 1-2 mix() calls total.
+        columns_to_mix = sorted({int(w[1:]) - 1 for w in wells_in_order})
+        for col_index in columns_to_mix:
+            film.mix_wells_column(plate_96, MIX_CYCLES, tiprack_300, mix_volume=150, dest_index=col_index)
         protocol.comment("Mixing completed!")
     else:
         protocol.comment("Skipped mixing")

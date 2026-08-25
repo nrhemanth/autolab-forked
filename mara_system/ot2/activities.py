@@ -69,7 +69,10 @@ def upload_and_snap_preflight(input: BatchRunInput) -> PreflightHandle:
     """
     with MaraClient(input.robot_url, timeout=SLOW_HTTP_TIMEOUT_SECONDS) as Mara:
         Mara.health()
-        protocol = Mara.upload_protocol(Path(input.protocol_path))
+        protocol = Mara.upload_protocol(
+            Path(input.protocol_path),
+            labware_paths=[Path(p) for p in input.labware_paths],
+        )
         activity.logger.info(f"uploaded protocol {protocol.id}")
 
         data_file = Mara.upload_data_file(Path(input.samples_csv_path))
@@ -102,6 +105,9 @@ def start_confirmed_run(input: StartRunInput) -> RunHandle:
             run_time_parameters=input.run_time_parameters,
             run_time_parameter_files={BATCH_CSV_PARAMETER_NAME: input.batch_csv_file_id},
         )
+        for labware_path in input.labware_paths:
+            definition_uri = Mara.attach_labware_definition(run.id, Path(labware_path))
+            activity.logger.info(f"attached labware {definition_uri} to run {run.id}")
         Mara.run_action(run.id, "play")
         return RunHandle(protocol_id=input.protocol_id, run_id=run.id)
 

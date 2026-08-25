@@ -280,31 +280,44 @@ a flat grace period, not computed from the marker) and call
 `transfer_to_external_heater` — fully `await`ed, not fired as a background
 task, so the *next* film's `start_confirmed_run` can't run until this
 transfer has completely finished (on top of the OT-2's own hard one-run-at-
-a-time constraint). Since the Dobot never moves until the OT-2 has
-completely stopped moving on this film, there's no overlap window to
-protect the way `PickupWorkflow`'s pickup timing has to. Each film then
-separately waits out its own anneal timer before `transfer_to_characterization`
-moves it straight from the external heater onto the characterization plate
-— on the Tsuru gantry, not the OT-2 deck or the external heater's own
-housing — the instant the anneal deadline is reached, no other gate in
-between. Handled inside the `TwoStepSynthesisWorkflow` parent, not the
+a-time constraint). Since the Dobot never moves for a *drop-cast* transfer
+until the OT-2 has completely stopped moving on this film, there's no
+overlap window to protect there the way `PickupWorkflow`'s pickup timing
+has to.
+
+Annealing is the time-critical side, though, and is **not** serialized
+behind the drop-cast loop: the instant a film's own `transfer_to_external_heater`
+completes, an `anneal_and_finish` background task is spawned right there
+(`asyncio.create_task`, appended to `finish_pending`) to wait out that
+film's own `anneal_min` and then call `transfer_to_characterization` —
+running concurrently while the loop moves on to casting/transferring
+whatever films are left, not queued up to start only once every film has
+been drop-cast (an earlier version of this loop had that bug: it built the
+`anneal_and_finish` task list only after the `for` loop over every sample
+had already finished, so a short-`anneal_min` film cast late in the batch
+could sit over-annealed for however long the rest of the batch still took
+to cast). Because both the loop's own `transfer_to_external_heater` calls
+and every spawned `anneal_and_finish`'s `transfer_to_characterization`
+calls share `DOBOT_QUEUE`'s single concurrency slot (one physical arm),
+whichever becomes ready first is the one actually sent to the queue first
+— an already-elapsed anneal deadline fires immediately once its task is
+created, ahead of the loop's own next `transfer_to_external_heater` call if
+that one's still mid-wait, so the arm effectively prioritizes pulling an
+annealed film off the external heater over starting the next film's own
+anneal clock. Handled inside the `TwoStepSynthesisWorkflow` parent, not the
 child, so the parent alone can tell once every film is off the external
-heater and turn that heater off automatically (see above). Unlike every
-other Dobot leg in this pipeline, `transfer_to_characterization`
-(`dobot/activities.py`) parks the Tsuru gantry first (`TsuruActivities
-.park_for_transfer`, a direct in-process call, not a separate Temporal
-activity) and holds `arm_lock` across the park *and* the whole Dobot move —
-necessary because the characterization plate physically sits on the gantry
-itself, so nothing on `TSURU_QUEUE` (e.g. another well's
-`characterize_film_grid`) can be allowed to move it again mid-transfer.
-Everywhere else in `dobot/activities.py`, `arm_lock`/`park_for_transfer`
-were removed for this exact reason once the rig's geometry stopped needing
-them (see `DANGER_WELLS`'s comment) — this leg is the one exception, for a
-different, still-live reason. The `TwoStepFilmWorkflow` child that takes
-over from there has no human step of its own anymore: it just enforces
-whatever's left of `POST_ANNEAL_COOLDOWN` (5 min) counted from when the film
-landed on the characterization plate (`char_transfer.end_time`) before
-PL-characterizing.
+heater and turn that heater off automatically (see above). `transfer_to_characterization`
+(`dobot/activities.py`) takes no lock and does no gantry coordination at
+all — same as every other Dobot leg in this pipeline (see `DANGER_WELLS`'s
+comment) — since the characterization plate it drops the film onto isn't
+mounted on the gantry. The `TwoStepFilmWorkflow` child that takes over from
+there enforces whatever's left of `POST_ANNEAL_COOLDOWN` (5 min) counted
+from when the film landed on that plate (`char_transfer.end_time`), then
+waits for a human to click "Characterize" (`mark_characterize_ready`)
+confirming they've physically placed the plate onto the Tsuru gantry —
+grid PL characterization starts immediately on that click, unlike
+`PickupWorkflow`'s own `mark_characterize_ready`, which waits a further
+`CHARACTERIZE_START_DELAY` after the click.
 
 **Dobot/Tsuru arm collision avoidance (`dobot/activities.py`, `tsuru/activities.py`, `worker.py`):**
 carried over from the Kamome rig this replaced — the probe rests near the
@@ -325,23 +338,30 @@ previously sat). `TsuruCharacterize.park()` is the separate, further step
 for full Dobot clearance: the same safe `home()` waypoint first, then the
 raw `park,park,0,0` command on to the true `(0, 0)` park position — via
 `robot_protocols/tests/tsuru_test.py`'s `park_sequence()`, since
-`tsuru_sdk.Tsuru` doesn't expose either step as a method of its own. `park()`
-is called only by `park_for_transfer` (before a Dobot transfer into
-`DANGER_WELLS`) — `characterize_film`/`characterize_film_grid`/
-`camera_capture` call `TsuruCharacterize.home()` (via
+`tsuru_sdk.Tsuru` doesn't expose either step as a method of its own. No
+Dobot transfer leg calls `park()` (or any gantry method) anymore — every
+`DANGER_WELLS`-adjacent guard that used to call it before a transfer
+(`park_for_transfer`, held under `arm_lock`) was removed once the rig's
+geometry stopped putting the Dobot near the Tsuru probe on any leg,
+`transfer_to_characterization` included once its characterization plate
+became a separate, human-placed item instead of something gantry-mounted
+(see the "Hot-cast timing" note above). `park()` today is reachable only as
+an explicit manual action — the `park_gantry` activity/`ParkGantryWorkflow`
+(e.g. the dashboard's "Park gantry" button) — plus internally at the end of
+`characterize_grid()`/`characterize_grid_multi()`/`camera_captures()` to
+leave the gantry clear when those sweeps finish.
+`characterize_film`/`characterize_film_grid`/`camera_capture` call
+`TsuruCharacterize.home()` (via
 `characterize()`/`characterize_grid()`/`position_camera()`), never `park()`
-directly, since they only need the safe waypoint, not the Dobot's full
-clearance. Unlike Kamome's `park(side)`, Tsuru's home/park positions aren't
-directional, so there's no side argument anymore. `DobotActivities` and
-`TsuruActivities` share one
-`asyncio.Lock` (`arm_lock`, constructed once in `worker.py`) so that a
-danger-well `transfer_film` call holds the lock across park + the whole
-transfer, and `characterize_film` can't move the gantry again until that
-lock is released — this only works because both robots' activities run in
-this one process/event loop; splitting a robot into its own process (as
-the `worker.py` module docstring anticipates) would need a cross-process or
-Temporal-level lock instead. `DANGER_WELLS` itself hasn't been re-verified
-on the physical Tsuru bench — confirm before trusting it live.
+directly, since they only need the safe waypoint. Unlike Kamome's
+`park(side)`, Tsuru's home/park positions aren't directional, so there's no
+side argument anymore. `TsuruActivities` still holds its own
+`asyncio.Lock` (`arm_lock`, constructed once in `worker.py`) to serialize
+its own gantry-moving activities against each other, but `DobotActivities`
+no longer takes this lock (or a `TsuruActivities` reference) at all — the
+two robots' activities no longer coordinate with each other in any way.
+`DANGER_WELLS` itself hasn't been re-verified on the physical Tsuru bench —
+confirm before trusting it live.
 
 **Marker-polling cursor only advances past resolved commands**
 (`ot2/activities.py::list_new_markers`): a command still `queued`/`running`
@@ -386,7 +406,12 @@ to the real pipeline: `FilmWorkflow` (the simulated demo path) still uses
 `_transfer_and_characterize`'s original immediate single-point
 `characterize_film` call with no human-in-the-loop confirm step, so the demo
 stays fast (seconds) as a quick sanity check rather than a physical-timing
-simulation. `PickupWorkflow` itself stops at `FilmStatus.AWAITING_CAMERA`
+simulation. `TwoStepFilmWorkflow` has the equivalent gate for the two-step
+pipeline (see the "Hot-cast timing" note above) — same
+`mark_characterize_ready` signal name, but grid characterization starts
+right on the click, with no `CHARACTERIZE_START_DELAY` wait after it, since
+that click already confirms a human just finished physically placing the
+film's plate on the gantry. `PickupWorkflow` itself stops at `FilmStatus.AWAITING_CAMERA`
 once its PL read is done, not `DONE` — once every well's PL read is done,
 `MaraBatchWorkflow` calls `park_gantry` (a real hardware move) to clear the
 gantry, then waits for a human to signal `confirm_lights_on` before running
