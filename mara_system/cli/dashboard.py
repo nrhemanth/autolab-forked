@@ -390,7 +390,7 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 <td>{f"{s['peak_intensity']:.1f}" if s["peak_intensity"] is not None else "-"}</td>
 <td>{_action_cell(s)}</td>
 </tr>"""
-        for s in sorted(states, key=lambda s: s["sample_id"])
+        for s in sorted(states, key=lambda s: s["well"])
     )
 
     return f"""
