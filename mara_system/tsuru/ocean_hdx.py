@@ -39,6 +39,7 @@ class OceanHDX:
         self._api: OceanDirectAPI | None = None
         self._device = None
         self._has_background = False
+        self._blank_spectrum: list[float] | None = None
 
     def connect(self) -> None:
         self._api = OceanDirectAPI()
@@ -92,6 +93,23 @@ class OceanHDX:
         if not self._has_background:
             raise RuntimeError("No background captured yet - call capture_background() first.")
         return self._device.get_dark_corrected_spectrum2()
+
+    def capture_blank(self) -> list[float]:
+        """Acquire and store a blank/reference spectrum - call this with the
+        excitation source on but no sample present (bare substrate), after
+        capture_background() has already been called. Unlike
+        capture_background() (which corrects for the detector's own
+        dark/electronic noise regardless of excitation), this captures real
+        optical contamination that only shows up with excitation on - stray
+        excitation light reaching the detector, substrate autofluorescence,
+        Raman peaks from the substrate/solvent. Not wired into get_spectrum()
+        or anything else - callers that want it subtracted have to do so
+        themselves against this stored spectrum."""
+        if not self._has_background:
+            raise RuntimeError("No background captured yet - call capture_background() first.")
+        blank = self._device.get_dark_corrected_spectrum2()
+        self._blank_spectrum = blank
+        return blank
 
     def get_metadata(self) -> "OceanHDXMetadata":
         """Read the device's current acquisition settings - pass this to

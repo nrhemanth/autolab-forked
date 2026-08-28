@@ -8002,3 +8002,770 @@
 2026-08-27 21:53:25,960 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
 2026-08-27 21:53:25,962 [datalab_beholder.daemon] INFO: Stopping daemon...
 2026-08-27 21:53:26,245 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-08-27 21:53:41,700 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-27 21:53:41,736 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-27 21:53:41,739 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-27 21:53:41,741 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-27 21:53:42,799 [datalab_beholder.daemon] INFO: Attaching 18 file(s) for mara
+2026-08-27 21:53:44,124 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_1.txt -> item QBUIEN (replaced file 6a90a23529ad6be88b6176f2)
+2026-08-27 21:53:44,773 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_2.txt -> item QBUIEN (replaced file 6a90a236f410dcb456721629)
+2026-08-27 21:53:45,422 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_3.txt -> item QBUIEN (replaced file 6a90a23729ad6be88b6176f3)
+2026-08-27 21:53:46,221 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_4.txt -> item QBUIEN (replaced file 6a90a23829ad6be88b6176f4)
+2026-08-27 21:53:46,858 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_5.txt -> item QBUIEN (replaced file 6a90a23829ad6be88b6176f5)
+2026-08-27 21:53:47,643 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_6.txt -> item QBUIEN (replaced file 6a90a23929ad6be88b6176f6)
+2026-08-27 21:53:48,265 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_7.txt -> item QBUIEN (replaced file 6a90a23af410dcb45672162a)
+2026-08-27 21:53:49,417 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_8.txt -> item QBUIEN (replaced file 6a90a23a29ad6be88b6176f7)
+2026-08-27 21:53:50,069 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_C3_QBUIEN_9.txt -> item QBUIEN (replaced file 6a90a23b29ad6be88b6176f8)
+2026-08-27 21:53:51,399 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_1.txt -> item IIELGD (replaced file 6a90a243b4d3d36cd2ccd9cd)
+2026-08-27 21:53:52,045 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_2.txt -> item IIELGD (replaced file 6a90a243b4d3d36cd2ccd9ce)
+2026-08-27 21:53:52,716 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_3.txt -> item IIELGD (replaced file 6a90a244f410dcb45672162b)
+2026-08-27 21:53:53,373 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_4.txt -> item IIELGD (replaced file 6a90a245b4d3d36cd2ccd9cf)
+2026-08-27 21:53:54,025 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_5.txt -> item IIELGD (replaced file 6a90a245b4d3d36cd2ccd9d0)
+2026-08-27 21:53:54,684 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_6.txt -> item IIELGD (replaced file 6a90a24629ad6be88b6176fe)
+2026-08-27 21:53:55,375 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_7.txt -> item IIELGD (replaced file 6a90a2475d96ba23ddd814ab)
+2026-08-27 21:53:56,061 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_8.txt -> item IIELGD (replaced file 6a90a248b4d3d36cd2ccd9d1)
+2026-08-27 21:53:56,701 [datalab_beholder.daemon] INFO: Attached 082726_N2_round4/PL_D1_IIELGD_9.txt -> item IIELGD (replaced file 6a90a2485d96ba23ddd814ac)
+2026-08-27 21:55:34,845 [datalab_beholder.daemon] INFO: warm scan of mara: 16 new, 0 modified, 0 deleted
+2026-08-27 21:58:27,368 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
+2026-08-27 21:58:27,370 [datalab_beholder.daemon] INFO: Stopping daemon...
+2026-08-27 21:58:27,735 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-08-28 12:57:22,432 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-28 12:57:22,467 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-28 12:57:22,469 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-28 12:57:22,471 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-28 12:57:23,859 [datalab_beholder.daemon] INFO: warm scan of mara: 160 new, 0 modified, 160 deleted
+2026-08-28 12:57:23,869 [datalab_beholder.daemon] INFO: Attaching 160 file(s) for mara
+2026-08-28 12:57:25,401 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_A1_QMBTZT.jpg -> item QMBTZT
+2026-08-28 12:57:27,350 [datalab_beholder.daemon] INFO: Created media block on item QMBTZT for 082826_N2_round5/CAMERA_A1_QMBTZT.jpg
+2026-08-28 12:57:29,126 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_A2_GAQGCO.jpg -> item GAQGCO
+2026-08-28 12:57:30,939 [datalab_beholder.daemon] INFO: Created media block on item GAQGCO for 082826_N2_round5/CAMERA_A2_GAQGCO.jpg
+2026-08-28 12:57:32,028 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_A3_YWDAEY.jpg -> item YWDAEY
+2026-08-28 12:57:34,426 [datalab_beholder.daemon] INFO: Created media block on item YWDAEY for 082826_N2_round5/CAMERA_A3_YWDAEY.jpg
+2026-08-28 12:57:35,926 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_A4_VYWGVC.jpg -> item VYWGVC
+2026-08-28 12:57:38,632 [datalab_beholder.daemon] INFO: Created media block on item VYWGVC for 082826_N2_round5/CAMERA_A4_VYWGVC.jpg
+2026-08-28 12:57:40,462 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_B1_LBKIPL.jpg -> item LBKIPL
+2026-08-28 12:57:42,743 [datalab_beholder.daemon] INFO: Created media block on item LBKIPL for 082826_N2_round5/CAMERA_B1_LBKIPL.jpg
+2026-08-28 12:57:44,118 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_B2_JIZYBL.jpg -> item JIZYBL
+2026-08-28 12:57:46,093 [datalab_beholder.daemon] INFO: Created media block on item JIZYBL for 082826_N2_round5/CAMERA_B2_JIZYBL.jpg
+2026-08-28 12:57:47,504 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_B3_RAWIVT.jpg -> item RAWIVT
+2026-08-28 12:57:49,623 [datalab_beholder.daemon] INFO: Created media block on item RAWIVT for 082826_N2_round5/CAMERA_B3_RAWIVT.jpg
+2026-08-28 12:57:51,025 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_B4_EFVNGW.jpg -> item EFVNGW
+2026-08-28 12:57:52,807 [datalab_beholder.daemon] INFO: Created media block on item EFVNGW for 082826_N2_round5/CAMERA_B4_EFVNGW.jpg
+2026-08-28 12:57:54,099 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_C1_CMAVOJ.jpg -> item CMAVOJ
+2026-08-28 12:57:55,837 [datalab_beholder.daemon] INFO: Created media block on item CMAVOJ for 082826_N2_round5/CAMERA_C1_CMAVOJ.jpg
+2026-08-28 12:57:57,103 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_C2_BGDKIW.jpg -> item BGDKIW
+2026-08-28 12:57:58,849 [datalab_beholder.daemon] INFO: Created media block on item BGDKIW for 082826_N2_round5/CAMERA_C2_BGDKIW.jpg
+2026-08-28 12:58:00,156 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_C3_FMYYGD.jpg -> item FMYYGD
+2026-08-28 12:58:02,096 [datalab_beholder.daemon] INFO: Created media block on item FMYYGD for 082826_N2_round5/CAMERA_C3_FMYYGD.jpg
+2026-08-28 12:58:03,422 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_C4_XQZGJJ.jpg -> item XQZGJJ
+2026-08-28 12:58:05,254 [datalab_beholder.daemon] INFO: Created media block on item XQZGJJ for 082826_N2_round5/CAMERA_C4_XQZGJJ.jpg
+2026-08-28 12:58:06,609 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_D1_CMBKFA.jpg -> item CMBKFA
+2026-08-28 12:58:08,556 [datalab_beholder.daemon] INFO: Created media block on item CMBKFA for 082826_N2_round5/CAMERA_D1_CMBKFA.jpg
+2026-08-28 12:58:09,970 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_D2_OMCUTQ.jpg -> item OMCUTQ
+2026-08-28 12:58:11,771 [datalab_beholder.daemon] INFO: Created media block on item OMCUTQ for 082826_N2_round5/CAMERA_D2_OMCUTQ.jpg
+2026-08-28 12:58:13,064 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_D3_CUXTLC.jpg -> item CUXTLC
+2026-08-28 12:58:14,821 [datalab_beholder.daemon] INFO: Created media block on item CUXTLC for 082826_N2_round5/CAMERA_D3_CUXTLC.jpg
+2026-08-28 12:58:16,331 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/CAMERA_D4_LEIULQ.jpg -> item LEIULQ
+2026-08-28 12:58:18,067 [datalab_beholder.daemon] INFO: Created media block on item LEIULQ for 082826_N2_round5/CAMERA_D4_LEIULQ.jpg
+2026-08-28 12:58:18,759 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_1.txt -> item QMBTZT
+2026-08-28 12:58:19,448 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_2.txt -> item QMBTZT
+2026-08-28 12:58:20,165 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_3.txt -> item QMBTZT
+2026-08-28 12:58:20,836 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_4.txt -> item QMBTZT
+2026-08-28 12:58:21,479 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_5.txt -> item QMBTZT
+2026-08-28 12:58:22,167 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_6.txt -> item QMBTZT
+2026-08-28 12:58:22,852 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_7.txt -> item QMBTZT
+2026-08-28 12:58:23,516 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_8.txt -> item QMBTZT
+2026-08-28 12:58:24,205 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A1_QMBTZT_9.txt -> item QMBTZT
+2026-08-28 12:58:24,899 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_1.txt -> item GAQGCO
+2026-08-28 12:58:25,567 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_2.txt -> item GAQGCO
+2026-08-28 12:58:26,394 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_3.txt -> item GAQGCO
+2026-08-28 12:58:27,055 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_4.txt -> item GAQGCO
+2026-08-28 12:58:27,769 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_5.txt -> item GAQGCO
+2026-08-28 12:58:28,459 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_6.txt -> item GAQGCO
+2026-08-28 12:58:29,145 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_7.txt -> item GAQGCO
+2026-08-28 12:58:29,828 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_8.txt -> item GAQGCO
+2026-08-28 12:58:30,509 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A2_GAQGCO_9.txt -> item GAQGCO
+2026-08-28 12:58:31,219 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_1.txt -> item YWDAEY
+2026-08-28 12:58:31,938 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_2.txt -> item YWDAEY
+2026-08-28 12:58:32,603 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_3.txt -> item YWDAEY
+2026-08-28 12:58:33,300 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_4.txt -> item YWDAEY
+2026-08-28 12:58:33,987 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_5.txt -> item YWDAEY
+2026-08-28 12:58:34,761 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_6.txt -> item YWDAEY
+2026-08-28 12:58:35,396 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_7.txt -> item YWDAEY
+2026-08-28 12:58:36,006 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_8.txt -> item YWDAEY
+2026-08-28 12:58:36,705 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A3_YWDAEY_9.txt -> item YWDAEY
+2026-08-28 12:58:37,523 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_1.txt -> item VYWGVC
+2026-08-28 12:58:38,364 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_2.txt -> item VYWGVC
+2026-08-28 12:58:39,025 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_3.txt -> item VYWGVC
+2026-08-28 12:58:39,722 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_4.txt -> item VYWGVC
+2026-08-28 12:58:40,408 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_5.txt -> item VYWGVC
+2026-08-28 12:58:41,097 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_6.txt -> item VYWGVC
+2026-08-28 12:58:41,802 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_7.txt -> item VYWGVC
+2026-08-28 12:58:42,483 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_8.txt -> item VYWGVC
+2026-08-28 12:58:43,149 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_A4_VYWGVC_9.txt -> item VYWGVC
+2026-08-28 12:58:43,984 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_1.txt -> item LBKIPL
+2026-08-28 12:58:44,686 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_2.txt -> item LBKIPL
+2026-08-28 12:58:45,489 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_3.txt -> item LBKIPL
+2026-08-28 12:58:46,143 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_4.txt -> item LBKIPL
+2026-08-28 12:58:46,814 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_5.txt -> item LBKIPL
+2026-08-28 12:58:47,483 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_6.txt -> item LBKIPL
+2026-08-28 12:58:48,277 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_7.txt -> item LBKIPL
+2026-08-28 12:58:48,947 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_8.txt -> item LBKIPL
+2026-08-28 12:58:49,614 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B1_LBKIPL_9.txt -> item LBKIPL
+2026-08-28 12:58:50,266 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_1.txt -> item JIZYBL
+2026-08-28 12:58:50,944 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_2.txt -> item JIZYBL
+2026-08-28 12:58:51,646 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_3.txt -> item JIZYBL
+2026-08-28 12:58:52,354 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_4.txt -> item JIZYBL
+2026-08-28 12:58:53,039 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_5.txt -> item JIZYBL
+2026-08-28 12:58:53,733 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_6.txt -> item JIZYBL
+2026-08-28 12:58:54,595 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_7.txt -> item JIZYBL
+2026-08-28 12:58:55,424 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_8.txt -> item JIZYBL
+2026-08-28 12:58:56,124 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B2_JIZYBL_9.txt -> item JIZYBL
+2026-08-28 12:58:56,818 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_1.txt -> item RAWIVT
+2026-08-28 12:58:57,521 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_2.txt -> item RAWIVT
+2026-08-28 12:58:58,304 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_3.txt -> item RAWIVT
+2026-08-28 12:58:59,164 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_4.txt -> item RAWIVT
+2026-08-28 12:58:59,842 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_5.txt -> item RAWIVT
+2026-08-28 12:59:00,701 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_6.txt -> item RAWIVT
+2026-08-28 12:59:01,393 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_7.txt -> item RAWIVT
+2026-08-28 12:59:02,251 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_8.txt -> item RAWIVT
+2026-08-28 12:59:03,108 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B3_RAWIVT_9.txt -> item RAWIVT
+2026-08-28 12:59:03,760 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_1.txt -> item EFVNGW
+2026-08-28 12:59:04,471 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_2.txt -> item EFVNGW
+2026-08-28 12:59:05,099 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_3.txt -> item EFVNGW
+2026-08-28 12:59:05,834 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_4.txt -> item EFVNGW
+2026-08-28 12:59:06,494 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_5.txt -> item EFVNGW
+2026-08-28 12:59:07,193 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_6.txt -> item EFVNGW
+2026-08-28 12:59:07,901 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_7.txt -> item EFVNGW
+2026-08-28 12:59:08,551 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_8.txt -> item EFVNGW
+2026-08-28 12:59:09,223 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_B4_EFVNGW_9.txt -> item EFVNGW
+2026-08-28 12:59:10,014 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_1.txt -> item CMAVOJ
+2026-08-28 12:59:10,682 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_2.txt -> item CMAVOJ
+2026-08-28 12:59:11,521 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_3.txt -> item CMAVOJ
+2026-08-28 12:59:12,222 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_4.txt -> item CMAVOJ
+2026-08-28 12:59:13,050 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_5.txt -> item CMAVOJ
+2026-08-28 12:59:13,707 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_6.txt -> item CMAVOJ
+2026-08-28 12:59:14,512 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_7.txt -> item CMAVOJ
+2026-08-28 12:59:15,189 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_8.txt -> item CMAVOJ
+2026-08-28 12:59:15,863 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C1_CMAVOJ_9.txt -> item CMAVOJ
+2026-08-28 12:59:16,524 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_1.txt -> item BGDKIW
+2026-08-28 12:59:17,166 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_2.txt -> item BGDKIW
+2026-08-28 12:59:17,831 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_3.txt -> item BGDKIW
+2026-08-28 12:59:18,485 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_4.txt -> item BGDKIW
+2026-08-28 12:59:19,180 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_5.txt -> item BGDKIW
+2026-08-28 12:59:19,852 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_6.txt -> item BGDKIW
+2026-08-28 12:59:20,523 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_7.txt -> item BGDKIW
+2026-08-28 12:59:21,324 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_8.txt -> item BGDKIW
+2026-08-28 12:59:22,003 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C2_BGDKIW_9.txt -> item BGDKIW
+2026-08-28 12:59:22,812 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_1.txt -> item FMYYGD
+2026-08-28 12:59:23,456 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_2.txt -> item FMYYGD
+2026-08-28 12:59:24,121 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_3.txt -> item FMYYGD
+2026-08-28 12:59:24,807 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_4.txt -> item FMYYGD
+2026-08-28 12:59:25,501 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_5.txt -> item FMYYGD
+2026-08-28 12:59:26,166 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_6.txt -> item FMYYGD
+2026-08-28 12:59:26,875 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_7.txt -> item FMYYGD
+2026-08-28 12:59:27,535 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_8.txt -> item FMYYGD
+2026-08-28 12:59:28,338 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C3_FMYYGD_9.txt -> item FMYYGD
+2026-08-28 12:59:29,023 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_1.txt -> item XQZGJJ
+2026-08-28 12:59:29,870 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_2.txt -> item XQZGJJ
+2026-08-28 12:59:30,733 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_3.txt -> item XQZGJJ
+2026-08-28 12:59:31,392 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_4.txt -> item XQZGJJ
+2026-08-28 12:59:32,226 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_5.txt -> item XQZGJJ
+2026-08-28 12:59:32,893 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_6.txt -> item XQZGJJ
+2026-08-28 12:59:33,596 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_7.txt -> item XQZGJJ
+2026-08-28 12:59:34,260 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_8.txt -> item XQZGJJ
+2026-08-28 12:59:34,966 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_C4_XQZGJJ_9.txt -> item XQZGJJ
+2026-08-28 12:59:35,679 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_1.txt -> item CMBKFA
+2026-08-28 12:59:36,396 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_2.txt -> item CMBKFA
+2026-08-28 12:59:37,110 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_3.txt -> item CMBKFA
+2026-08-28 12:59:37,839 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_4.txt -> item CMBKFA
+2026-08-28 12:59:38,697 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_5.txt -> item CMBKFA
+2026-08-28 12:59:39,426 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_6.txt -> item CMBKFA
+2026-08-28 12:59:40,241 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_7.txt -> item CMBKFA
+2026-08-28 12:59:40,897 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_8.txt -> item CMBKFA
+2026-08-28 12:59:41,580 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D1_CMBKFA_9.txt -> item CMBKFA
+2026-08-28 12:59:42,273 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_1.txt -> item OMCUTQ
+2026-08-28 12:59:42,941 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_2.txt -> item OMCUTQ
+2026-08-28 12:59:43,625 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_3.txt -> item OMCUTQ
+2026-08-28 12:59:44,281 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_4.txt -> item OMCUTQ
+2026-08-28 12:59:44,945 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_5.txt -> item OMCUTQ
+2026-08-28 12:59:45,632 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_6.txt -> item OMCUTQ
+2026-08-28 12:59:46,284 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_7.txt -> item OMCUTQ
+2026-08-28 12:59:46,947 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_8.txt -> item OMCUTQ
+2026-08-28 12:59:47,608 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D2_OMCUTQ_9.txt -> item OMCUTQ
+2026-08-28 12:59:48,254 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_1.txt -> item CUXTLC
+2026-08-28 12:59:48,921 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_2.txt -> item CUXTLC
+2026-08-28 12:59:49,596 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_3.txt -> item CUXTLC
+2026-08-28 12:59:50,411 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_4.txt -> item CUXTLC
+2026-08-28 12:59:51,096 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_5.txt -> item CUXTLC
+2026-08-28 12:59:51,739 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_6.txt -> item CUXTLC
+2026-08-28 12:59:52,417 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_7.txt -> item CUXTLC
+2026-08-28 12:59:53,047 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_8.txt -> item CUXTLC
+2026-08-28 12:59:53,724 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D3_CUXTLC_9.txt -> item CUXTLC
+2026-08-28 12:59:54,363 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_1.txt -> item LEIULQ
+2026-08-28 12:59:55,048 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_2.txt -> item LEIULQ
+2026-08-28 12:59:55,721 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_3.txt -> item LEIULQ
+2026-08-28 12:59:56,376 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_4.txt -> item LEIULQ
+2026-08-28 12:59:57,016 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_5.txt -> item LEIULQ
+2026-08-28 12:59:57,729 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_6.txt -> item LEIULQ
+2026-08-28 12:59:58,409 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_7.txt -> item LEIULQ
+2026-08-28 12:59:59,073 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_8.txt -> item LEIULQ
+2026-08-28 12:59:59,734 [datalab_beholder.daemon] INFO: Attached 082826_N2_round5/PL_D4_LEIULQ_9.txt -> item LEIULQ
+2026-08-28 13:00:19,408 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
+2026-08-28 13:00:19,413 [datalab_beholder.daemon] INFO: Stopping daemon...
+2026-08-28 13:00:20,077 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-08-28 15:36:17,517 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-28 15:36:17,545 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-28 15:36:17,547 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-28 15:36:17,549 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-28 15:36:18,845 [datalab_beholder.daemon] INFO: warm scan of mara: 160 new, 0 modified, 0 deleted
+2026-08-28 15:36:18,860 [datalab_beholder.daemon] INFO: Attaching 160 file(s) for mara
+2026-08-28 15:36:20,252 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_A1_ZTBHFW.jpg -> item ZTBHFW
+2026-08-28 15:36:21,986 [datalab_beholder.daemon] INFO: Created media block on item ZTBHFW for 082826_N2_round6/CAMERA_A1_ZTBHFW.jpg
+2026-08-28 15:36:23,392 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_A2_KCTYWX.jpg -> item KCTYWX
+2026-08-28 15:36:25,229 [datalab_beholder.daemon] INFO: Created media block on item KCTYWX for 082826_N2_round6/CAMERA_A2_KCTYWX.jpg
+2026-08-28 15:36:26,599 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_A3_YXOSBK.jpg -> item YXOSBK
+2026-08-28 15:36:28,332 [datalab_beholder.daemon] INFO: Created media block on item YXOSBK for 082826_N2_round6/CAMERA_A3_YXOSBK.jpg
+2026-08-28 15:36:29,540 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_A4_BKATFD.jpg -> item BKATFD
+2026-08-28 15:36:31,437 [datalab_beholder.daemon] INFO: Created media block on item BKATFD for 082826_N2_round6/CAMERA_A4_BKATFD.jpg
+2026-08-28 15:36:32,878 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_B1_KARVIX.jpg -> item KARVIX
+2026-08-28 15:36:34,626 [datalab_beholder.daemon] INFO: Created media block on item KARVIX for 082826_N2_round6/CAMERA_B1_KARVIX.jpg
+2026-08-28 15:36:35,916 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_B2_DLKGRU.jpg -> item DLKGRU
+2026-08-28 15:36:37,793 [datalab_beholder.daemon] INFO: Created media block on item DLKGRU for 082826_N2_round6/CAMERA_B2_DLKGRU.jpg
+2026-08-28 15:36:39,118 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_B3_GQEMYN.jpg -> item GQEMYN
+2026-08-28 15:36:40,832 [datalab_beholder.daemon] INFO: Created media block on item GQEMYN for 082826_N2_round6/CAMERA_B3_GQEMYN.jpg
+2026-08-28 15:36:42,100 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_B4_ZXSMBE.jpg -> item ZXSMBE
+2026-08-28 15:36:43,820 [datalab_beholder.daemon] INFO: Created media block on item ZXSMBE for 082826_N2_round6/CAMERA_B4_ZXSMBE.jpg
+2026-08-28 15:36:45,129 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_C1_YXBICJ.jpg -> item YXBICJ
+2026-08-28 15:36:46,875 [datalab_beholder.daemon] INFO: Created media block on item YXBICJ for 082826_N2_round6/CAMERA_C1_YXBICJ.jpg
+2026-08-28 15:36:48,224 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_C2_LVIOYX.jpg -> item LVIOYX
+2026-08-28 15:36:49,954 [datalab_beholder.daemon] INFO: Created media block on item LVIOYX for 082826_N2_round6/CAMERA_C2_LVIOYX.jpg
+2026-08-28 15:36:51,260 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_C3_QXSWCJ.jpg -> item QXSWCJ
+2026-08-28 15:36:53,065 [datalab_beholder.daemon] INFO: Created media block on item QXSWCJ for 082826_N2_round6/CAMERA_C3_QXSWCJ.jpg
+2026-08-28 15:36:54,407 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_C4_JIYRDP.jpg -> item JIYRDP
+2026-08-28 15:36:56,093 [datalab_beholder.daemon] INFO: Created media block on item JIYRDP for 082826_N2_round6/CAMERA_C4_JIYRDP.jpg
+2026-08-28 15:36:57,424 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_D1_CWFFIO.jpg -> item CWFFIO
+2026-08-28 15:36:59,313 [datalab_beholder.daemon] INFO: Created media block on item CWFFIO for 082826_N2_round6/CAMERA_D1_CWFFIO.jpg
+2026-08-28 15:37:00,590 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_D2_LYRSDX.jpg -> item LYRSDX
+2026-08-28 15:37:02,381 [datalab_beholder.daemon] INFO: Created media block on item LYRSDX for 082826_N2_round6/CAMERA_D2_LYRSDX.jpg
+2026-08-28 15:37:03,732 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_D3_DLEDHA.jpg -> item DLEDHA
+2026-08-28 15:37:05,465 [datalab_beholder.daemon] INFO: Created media block on item DLEDHA for 082826_N2_round6/CAMERA_D3_DLEDHA.jpg
+2026-08-28 15:37:06,850 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/CAMERA_D4_RUSXRC.jpg -> item RUSXRC
+2026-08-28 15:37:08,560 [datalab_beholder.daemon] INFO: Created media block on item RUSXRC for 082826_N2_round6/CAMERA_D4_RUSXRC.jpg
+2026-08-28 15:37:09,213 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_1.txt -> item ZTBHFW
+2026-08-28 15:37:09,880 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_2.txt -> item ZTBHFW
+2026-08-28 15:37:10,527 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_3.txt -> item ZTBHFW
+2026-08-28 15:37:11,197 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_4.txt -> item ZTBHFW
+2026-08-28 15:37:11,873 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_5.txt -> item ZTBHFW
+2026-08-28 15:37:12,496 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_6.txt -> item ZTBHFW
+2026-08-28 15:37:13,187 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_7.txt -> item ZTBHFW
+2026-08-28 15:37:13,846 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_8.txt -> item ZTBHFW
+2026-08-28 15:37:14,464 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A1_ZTBHFW_9.txt -> item ZTBHFW
+2026-08-28 15:37:15,168 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_1.txt -> item KCTYWX
+2026-08-28 15:37:15,825 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_2.txt -> item KCTYWX
+2026-08-28 15:37:16,464 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_3.txt -> item KCTYWX
+2026-08-28 15:37:17,149 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_4.txt -> item KCTYWX
+2026-08-28 15:37:17,792 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_5.txt -> item KCTYWX
+2026-08-28 15:37:18,465 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_6.txt -> item KCTYWX
+2026-08-28 15:37:19,104 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_7.txt -> item KCTYWX
+2026-08-28 15:37:19,774 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_8.txt -> item KCTYWX
+2026-08-28 15:37:20,433 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A2_KCTYWX_9.txt -> item KCTYWX
+2026-08-28 15:37:21,074 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_1.txt -> item YXOSBK
+2026-08-28 15:37:21,868 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_2.txt -> item YXOSBK
+2026-08-28 15:37:22,703 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_3.txt -> item YXOSBK
+2026-08-28 15:37:23,370 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_4.txt -> item YXOSBK
+2026-08-28 15:37:24,014 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_5.txt -> item YXOSBK
+2026-08-28 15:37:24,690 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_6.txt -> item YXOSBK
+2026-08-28 15:37:25,325 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_7.txt -> item YXOSBK
+2026-08-28 15:37:25,984 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_8.txt -> item YXOSBK
+2026-08-28 15:37:26,652 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A3_YXOSBK_9.txt -> item YXOSBK
+2026-08-28 15:37:27,446 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_1.txt -> item BKATFD
+2026-08-28 15:37:28,093 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_2.txt -> item BKATFD
+2026-08-28 15:37:28,892 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_3.txt -> item BKATFD
+2026-08-28 15:37:29,729 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_4.txt -> item BKATFD
+2026-08-28 15:37:30,369 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_5.txt -> item BKATFD
+2026-08-28 15:37:31,175 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_6.txt -> item BKATFD
+2026-08-28 15:37:31,825 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_7.txt -> item BKATFD
+2026-08-28 15:37:32,624 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_8.txt -> item BKATFD
+2026-08-28 15:37:33,343 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_A4_BKATFD_9.txt -> item BKATFD
+2026-08-28 15:37:34,105 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_1.txt -> item KARVIX
+2026-08-28 15:37:34,782 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_2.txt -> item KARVIX
+2026-08-28 15:37:35,613 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_3.txt -> item KARVIX
+2026-08-28 15:37:36,449 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_4.txt -> item KARVIX
+2026-08-28 15:37:37,126 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_5.txt -> item KARVIX
+2026-08-28 15:37:37,849 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_6.txt -> item KARVIX
+2026-08-28 15:37:38,551 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_7.txt -> item KARVIX
+2026-08-28 15:37:39,224 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_8.txt -> item KARVIX
+2026-08-28 15:37:39,912 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B1_KARVIX_9.txt -> item KARVIX
+2026-08-28 15:37:40,572 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_1.txt -> item DLKGRU
+2026-08-28 15:37:41,218 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_2.txt -> item DLKGRU
+2026-08-28 15:37:41,893 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_3.txt -> item DLKGRU
+2026-08-28 15:37:42,570 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_4.txt -> item DLKGRU
+2026-08-28 15:37:43,238 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_5.txt -> item DLKGRU
+2026-08-28 15:37:43,957 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_6.txt -> item DLKGRU
+2026-08-28 15:37:44,771 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_7.txt -> item DLKGRU
+2026-08-28 15:37:45,436 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_8.txt -> item DLKGRU
+2026-08-28 15:37:46,126 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B2_DLKGRU_9.txt -> item DLKGRU
+2026-08-28 15:37:46,803 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_1.txt -> item GQEMYN
+2026-08-28 15:37:47,440 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_2.txt -> item GQEMYN
+2026-08-28 15:37:48,112 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_3.txt -> item GQEMYN
+2026-08-28 15:37:48,760 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_4.txt -> item GQEMYN
+2026-08-28 15:37:49,480 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_5.txt -> item GQEMYN
+2026-08-28 15:37:50,153 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_6.txt -> item GQEMYN
+2026-08-28 15:37:50,834 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_7.txt -> item GQEMYN
+2026-08-28 15:37:51,519 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_8.txt -> item GQEMYN
+2026-08-28 15:37:52,183 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B3_GQEMYN_9.txt -> item GQEMYN
+2026-08-28 15:37:52,994 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_1.txt -> item ZXSMBE
+2026-08-28 15:37:53,699 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_2.txt -> item ZXSMBE
+2026-08-28 15:37:54,533 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_3.txt -> item ZXSMBE
+2026-08-28 15:37:55,216 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_4.txt -> item ZXSMBE
+2026-08-28 15:37:55,866 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_5.txt -> item ZXSMBE
+2026-08-28 15:37:56,511 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_6.txt -> item ZXSMBE
+2026-08-28 15:37:57,163 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_7.txt -> item ZXSMBE
+2026-08-28 15:37:57,828 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_8.txt -> item ZXSMBE
+2026-08-28 15:37:58,498 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_B4_ZXSMBE_9.txt -> item ZXSMBE
+2026-08-28 15:37:59,296 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_1.txt -> item YXBICJ
+2026-08-28 15:37:59,962 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_2.txt -> item YXBICJ
+2026-08-28 15:38:00,737 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_3.txt -> item YXBICJ
+2026-08-28 15:38:01,531 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_4.txt -> item YXBICJ
+2026-08-28 15:38:02,221 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_5.txt -> item YXBICJ
+2026-08-28 15:38:02,870 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_6.txt -> item YXBICJ
+2026-08-28 15:38:03,526 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_7.txt -> item YXBICJ
+2026-08-28 15:38:04,247 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_8.txt -> item YXBICJ
+2026-08-28 15:38:04,918 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C1_YXBICJ_9.txt -> item YXBICJ
+2026-08-28 15:38:05,601 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_1.txt -> item LVIOYX
+2026-08-28 15:38:06,250 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_2.txt -> item LVIOYX
+2026-08-28 15:38:06,919 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_3.txt -> item LVIOYX
+2026-08-28 15:38:07,758 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_4.txt -> item LVIOYX
+2026-08-28 15:38:08,449 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_5.txt -> item LVIOYX
+2026-08-28 15:38:09,138 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_6.txt -> item LVIOYX
+2026-08-28 15:38:09,829 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_7.txt -> item LVIOYX
+2026-08-28 15:38:10,491 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_8.txt -> item LVIOYX
+2026-08-28 15:38:11,167 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C2_LVIOYX_9.txt -> item LVIOYX
+2026-08-28 15:38:11,984 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_1.txt -> item QXSWCJ
+2026-08-28 15:38:12,664 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_2.txt -> item QXSWCJ
+2026-08-28 15:38:13,456 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_3.txt -> item QXSWCJ
+2026-08-28 15:38:14,179 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_4.txt -> item QXSWCJ
+2026-08-28 15:38:14,985 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_5.txt -> item QXSWCJ
+2026-08-28 15:38:15,663 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_6.txt -> item QXSWCJ
+2026-08-28 15:38:16,338 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_7.txt -> item QXSWCJ
+2026-08-28 15:38:17,014 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_8.txt -> item QXSWCJ
+2026-08-28 15:38:17,685 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C3_QXSWCJ_9.txt -> item QXSWCJ
+2026-08-28 15:38:18,369 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_1.txt -> item JIYRDP
+2026-08-28 15:38:19,029 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_2.txt -> item JIYRDP
+2026-08-28 15:38:19,836 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_3.txt -> item JIYRDP
+2026-08-28 15:38:20,504 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_4.txt -> item JIYRDP
+2026-08-28 15:38:21,305 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_5.txt -> item JIYRDP
+2026-08-28 15:38:21,972 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_6.txt -> item JIYRDP
+2026-08-28 15:38:22,622 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_7.txt -> item JIYRDP
+2026-08-28 15:38:23,368 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_8.txt -> item JIYRDP
+2026-08-28 15:38:24,140 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_C4_JIYRDP_9.txt -> item JIYRDP
+2026-08-28 15:38:24,801 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_1.txt -> item CWFFIO
+2026-08-28 15:38:25,460 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_2.txt -> item CWFFIO
+2026-08-28 15:38:26,181 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_3.txt -> item CWFFIO
+2026-08-28 15:38:26,826 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_4.txt -> item CWFFIO
+2026-08-28 15:38:27,494 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_5.txt -> item CWFFIO
+2026-08-28 15:38:28,229 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_6.txt -> item CWFFIO
+2026-08-28 15:38:28,928 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_7.txt -> item CWFFIO
+2026-08-28 15:38:29,627 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_8.txt -> item CWFFIO
+2026-08-28 15:38:30,285 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D1_CWFFIO_9.txt -> item CWFFIO
+2026-08-28 15:38:30,973 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_1.txt -> item LYRSDX
+2026-08-28 15:38:31,643 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_2.txt -> item LYRSDX
+2026-08-28 15:38:32,326 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_3.txt -> item LYRSDX
+2026-08-28 15:38:32,976 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_4.txt -> item LYRSDX
+2026-08-28 15:38:33,668 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_5.txt -> item LYRSDX
+2026-08-28 15:38:34,363 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_6.txt -> item LYRSDX
+2026-08-28 15:38:35,045 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_7.txt -> item LYRSDX
+2026-08-28 15:38:35,777 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_8.txt -> item LYRSDX
+2026-08-28 15:38:36,450 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D2_LYRSDX_9.txt -> item LYRSDX
+2026-08-28 15:38:37,098 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_1.txt -> item DLEDHA
+2026-08-28 15:38:37,942 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_2.txt -> item DLEDHA
+2026-08-28 15:38:38,750 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_3.txt -> item DLEDHA
+2026-08-28 15:38:39,405 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_4.txt -> item DLEDHA
+2026-08-28 15:38:40,209 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_5.txt -> item DLEDHA
+2026-08-28 15:38:40,905 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_6.txt -> item DLEDHA
+2026-08-28 15:38:41,592 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_7.txt -> item DLEDHA
+2026-08-28 15:38:42,276 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_8.txt -> item DLEDHA
+2026-08-28 15:38:42,929 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D3_DLEDHA_9.txt -> item DLEDHA
+2026-08-28 15:38:43,599 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_1.txt -> item RUSXRC
+2026-08-28 15:38:44,352 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_2.txt -> item RUSXRC
+2026-08-28 15:38:45,002 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_3.txt -> item RUSXRC
+2026-08-28 15:38:45,812 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_4.txt -> item RUSXRC
+2026-08-28 15:38:46,452 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_5.txt -> item RUSXRC
+2026-08-28 15:38:47,279 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_6.txt -> item RUSXRC
+2026-08-28 15:38:47,953 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_7.txt -> item RUSXRC
+2026-08-28 15:38:48,636 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_8.txt -> item RUSXRC
+2026-08-28 15:38:49,268 [datalab_beholder.daemon] INFO: Attached 082826_N2_round6/PL_D4_RUSXRC_9.txt -> item RUSXRC
+2026-08-28 15:43:21,944 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
+2026-08-28 15:43:21,946 [datalab_beholder.daemon] INFO: Stopping daemon...
+2026-08-28 15:43:22,456 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-08-28 18:07:14,257 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-28 18:07:14,298 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-28 18:07:14,300 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-28 18:07:14,301 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-28 18:07:15,429 [datalab_beholder.daemon] INFO: warm scan of mara: 160 new, 0 modified, 160 deleted
+2026-08-28 18:07:15,445 [datalab_beholder.daemon] INFO: Attaching 160 file(s) for mara
+2026-08-28 18:07:16,881 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_A1_GJBVJN.jpg -> item GJBVJN
+2026-08-28 18:07:18,597 [datalab_beholder.daemon] INFO: Created media block on item GJBVJN for 082826_N2_round7/CAMERA_A1_GJBVJN.jpg
+2026-08-28 18:07:19,978 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_A2_GISEQQ.jpg -> item GISEQQ
+2026-08-28 18:07:21,744 [datalab_beholder.daemon] INFO: Created media block on item GISEQQ for 082826_N2_round7/CAMERA_A2_GISEQQ.jpg
+2026-08-28 18:07:23,076 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_A3_DBFHXC.jpg -> item DBFHXC
+2026-08-28 18:07:24,833 [datalab_beholder.daemon] INFO: Created media block on item DBFHXC for 082826_N2_round7/CAMERA_A3_DBFHXC.jpg
+2026-08-28 18:07:26,180 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_A4_JCMNKC.jpg -> item JCMNKC
+2026-08-28 18:07:27,939 [datalab_beholder.daemon] INFO: Created media block on item JCMNKC for 082826_N2_round7/CAMERA_A4_JCMNKC.jpg
+2026-08-28 18:07:29,296 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_B1_HFYARE.jpg -> item HFYARE
+2026-08-28 18:07:31,098 [datalab_beholder.daemon] INFO: Created media block on item HFYARE for 082826_N2_round7/CAMERA_B1_HFYARE.jpg
+2026-08-28 18:07:32,369 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_B2_LGGKAC.jpg -> item LGGKAC
+2026-08-28 18:07:34,158 [datalab_beholder.daemon] INFO: Created media block on item LGGKAC for 082826_N2_round7/CAMERA_B2_LGGKAC.jpg
+2026-08-28 18:07:35,450 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_B3_AJJDPV.jpg -> item AJJDPV
+2026-08-28 18:07:37,183 [datalab_beholder.daemon] INFO: Created media block on item AJJDPV for 082826_N2_round7/CAMERA_B3_AJJDPV.jpg
+2026-08-28 18:07:38,528 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_B4_MJZOMG.jpg -> item MJZOMG
+2026-08-28 18:07:40,291 [datalab_beholder.daemon] INFO: Created media block on item MJZOMG for 082826_N2_round7/CAMERA_B4_MJZOMG.jpg
+2026-08-28 18:07:41,573 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_C1_NFDITH.jpg -> item NFDITH
+2026-08-28 18:07:43,381 [datalab_beholder.daemon] INFO: Created media block on item NFDITH for 082826_N2_round7/CAMERA_C1_NFDITH.jpg
+2026-08-28 18:07:44,757 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_C2_MJOMAA.jpg -> item MJOMAA
+2026-08-28 18:07:46,500 [datalab_beholder.daemon] INFO: Created media block on item MJOMAA for 082826_N2_round7/CAMERA_C2_MJOMAA.jpg
+2026-08-28 18:07:47,851 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_C3_IQQQNI.jpg -> item IQQQNI
+2026-08-28 18:07:49,695 [datalab_beholder.daemon] INFO: Created media block on item IQQQNI for 082826_N2_round7/CAMERA_C3_IQQQNI.jpg
+2026-08-28 18:07:51,239 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_C4_CNDHNO.jpg -> item CNDHNO
+2026-08-28 18:07:53,073 [datalab_beholder.daemon] INFO: Created media block on item CNDHNO for 082826_N2_round7/CAMERA_C4_CNDHNO.jpg
+2026-08-28 18:07:54,557 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_D1_YMKBJC.jpg -> item YMKBJC
+2026-08-28 18:07:56,273 [datalab_beholder.daemon] INFO: Created media block on item YMKBJC for 082826_N2_round7/CAMERA_D1_YMKBJC.jpg
+2026-08-28 18:07:57,603 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_D2_TPTBKK.jpg -> item TPTBKK
+2026-08-28 18:07:59,302 [datalab_beholder.daemon] INFO: Created media block on item TPTBKK for 082826_N2_round7/CAMERA_D2_TPTBKK.jpg
+2026-08-28 18:08:00,689 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_D3_EFCRRI.jpg -> item EFCRRI
+2026-08-28 18:08:02,621 [datalab_beholder.daemon] INFO: Created media block on item EFCRRI for 082826_N2_round7/CAMERA_D3_EFCRRI.jpg
+2026-08-28 18:08:04,001 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/CAMERA_D4_QXSREB.jpg -> item QXSREB
+2026-08-28 18:08:05,761 [datalab_beholder.daemon] INFO: Created media block on item QXSREB for 082826_N2_round7/CAMERA_D4_QXSREB.jpg
+2026-08-28 18:08:06,415 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_1.txt -> item GJBVJN
+2026-08-28 18:08:07,065 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_2.txt -> item GJBVJN
+2026-08-28 18:08:07,713 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_3.txt -> item GJBVJN
+2026-08-28 18:08:08,389 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_4.txt -> item GJBVJN
+2026-08-28 18:08:09,025 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_5.txt -> item GJBVJN
+2026-08-28 18:08:09,698 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_6.txt -> item GJBVJN
+2026-08-28 18:08:10,357 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_7.txt -> item GJBVJN
+2026-08-28 18:08:11,058 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_8.txt -> item GJBVJN
+2026-08-28 18:08:11,731 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A1_GJBVJN_9.txt -> item GJBVJN
+2026-08-28 18:08:12,402 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_1.txt -> item GISEQQ
+2026-08-28 18:08:13,027 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_2.txt -> item GISEQQ
+2026-08-28 18:08:13,701 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_3.txt -> item GISEQQ
+2026-08-28 18:08:14,369 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_4.txt -> item GISEQQ
+2026-08-28 18:08:15,025 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_5.txt -> item GISEQQ
+2026-08-28 18:08:15,716 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_6.txt -> item GISEQQ
+2026-08-28 18:08:16,396 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_7.txt -> item GISEQQ
+2026-08-28 18:08:17,041 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_8.txt -> item GISEQQ
+2026-08-28 18:08:17,720 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A2_GISEQQ_9.txt -> item GISEQQ
+2026-08-28 18:08:18,359 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_1.txt -> item DBFHXC
+2026-08-28 18:08:19,044 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_2.txt -> item DBFHXC
+2026-08-28 18:08:19,704 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_3.txt -> item DBFHXC
+2026-08-28 18:08:20,357 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_4.txt -> item DBFHXC
+2026-08-28 18:08:21,045 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_5.txt -> item DBFHXC
+2026-08-28 18:08:21,700 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_6.txt -> item DBFHXC
+2026-08-28 18:08:22,356 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_7.txt -> item DBFHXC
+2026-08-28 18:08:23,014 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_8.txt -> item DBFHXC
+2026-08-28 18:08:23,825 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A3_DBFHXC_9.txt -> item DBFHXC
+2026-08-28 18:08:24,643 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_1.txt -> item JCMNKC
+2026-08-28 18:08:25,301 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_2.txt -> item JCMNKC
+2026-08-28 18:08:25,992 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_3.txt -> item JCMNKC
+2026-08-28 18:08:26,693 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_4.txt -> item JCMNKC
+2026-08-28 18:08:27,338 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_5.txt -> item JCMNKC
+2026-08-28 18:08:27,989 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_6.txt -> item JCMNKC
+2026-08-28 18:08:28,645 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_7.txt -> item JCMNKC
+2026-08-28 18:08:29,441 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_8.txt -> item JCMNKC
+2026-08-28 18:08:30,116 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_A4_JCMNKC_9.txt -> item JCMNKC
+2026-08-28 18:08:30,786 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_1.txt -> item HFYARE
+2026-08-28 18:08:31,588 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_2.txt -> item HFYARE
+2026-08-28 18:08:32,255 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_3.txt -> item HFYARE
+2026-08-28 18:08:33,073 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_4.txt -> item HFYARE
+2026-08-28 18:08:33,817 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_5.txt -> item HFYARE
+2026-08-28 18:08:34,485 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_6.txt -> item HFYARE
+2026-08-28 18:08:35,141 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_7.txt -> item HFYARE
+2026-08-28 18:08:35,830 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_8.txt -> item HFYARE
+2026-08-28 18:08:36,644 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B1_HFYARE_9.txt -> item HFYARE
+2026-08-28 18:08:37,299 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_1.txt -> item LGGKAC
+2026-08-28 18:08:37,938 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_2.txt -> item LGGKAC
+2026-08-28 18:08:38,611 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_3.txt -> item LGGKAC
+2026-08-28 18:08:39,268 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_4.txt -> item LGGKAC
+2026-08-28 18:08:39,954 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_5.txt -> item LGGKAC
+2026-08-28 18:08:40,625 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_6.txt -> item LGGKAC
+2026-08-28 18:08:41,275 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_7.txt -> item LGGKAC
+2026-08-28 18:08:41,936 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_8.txt -> item LGGKAC
+2026-08-28 18:08:42,575 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B2_LGGKAC_9.txt -> item LGGKAC
+2026-08-28 18:08:43,233 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_1.txt -> item AJJDPV
+2026-08-28 18:08:43,906 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_2.txt -> item AJJDPV
+2026-08-28 18:08:44,561 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_3.txt -> item AJJDPV
+2026-08-28 18:08:45,250 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_4.txt -> item AJJDPV
+2026-08-28 18:08:45,894 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_5.txt -> item AJJDPV
+2026-08-28 18:08:46,547 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_6.txt -> item AJJDPV
+2026-08-28 18:08:47,202 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_7.txt -> item AJJDPV
+2026-08-28 18:08:47,874 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_8.txt -> item AJJDPV
+2026-08-28 18:08:48,574 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B3_AJJDPV_9.txt -> item AJJDPV
+2026-08-28 18:08:49,217 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_1.txt -> item MJZOMG
+2026-08-28 18:08:49,894 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_2.txt -> item MJZOMG
+2026-08-28 18:08:50,698 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_3.txt -> item MJZOMG
+2026-08-28 18:08:51,393 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_4.txt -> item MJZOMG
+2026-08-28 18:08:52,204 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_5.txt -> item MJZOMG
+2026-08-28 18:08:52,859 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_6.txt -> item MJZOMG
+2026-08-28 18:08:53,666 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_7.txt -> item MJZOMG
+2026-08-28 18:08:54,340 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_8.txt -> item MJZOMG
+2026-08-28 18:08:54,971 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_B4_MJZOMG_9.txt -> item MJZOMG
+2026-08-28 18:08:55,648 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_1.txt -> item NFDITH
+2026-08-28 18:08:56,325 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_2.txt -> item NFDITH
+2026-08-28 18:08:56,996 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_3.txt -> item NFDITH
+2026-08-28 18:08:57,642 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_4.txt -> item NFDITH
+2026-08-28 18:08:58,324 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_5.txt -> item NFDITH
+2026-08-28 18:08:59,108 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_6.txt -> item NFDITH
+2026-08-28 18:08:59,797 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_7.txt -> item NFDITH
+2026-08-28 18:09:00,590 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_8.txt -> item NFDITH
+2026-08-28 18:09:01,423 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C1_NFDITH_9.txt -> item NFDITH
+2026-08-28 18:09:02,091 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_1.txt -> item MJOMAA
+2026-08-28 18:09:02,726 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_2.txt -> item MJOMAA
+2026-08-28 18:09:03,394 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_3.txt -> item MJOMAA
+2026-08-28 18:09:04,052 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_4.txt -> item MJOMAA
+2026-08-28 18:09:04,853 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_5.txt -> item MJOMAA
+2026-08-28 18:09:05,506 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_6.txt -> item MJOMAA
+2026-08-28 18:09:06,325 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_7.txt -> item MJOMAA
+2026-08-28 18:09:06,989 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_8.txt -> item MJOMAA
+2026-08-28 18:09:07,637 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C2_MJOMAA_9.txt -> item MJOMAA
+2026-08-28 18:09:08,304 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_1.txt -> item IQQQNI
+2026-08-28 18:09:08,959 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_2.txt -> item IQQQNI
+2026-08-28 18:09:09,614 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_3.txt -> item IQQQNI
+2026-08-28 18:09:10,293 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_4.txt -> item IQQQNI
+2026-08-28 18:09:11,106 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_5.txt -> item IQQQNI
+2026-08-28 18:09:11,749 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_6.txt -> item IQQQNI
+2026-08-28 18:09:12,545 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_7.txt -> item IQQQNI
+2026-08-28 18:09:13,189 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_8.txt -> item IQQQNI
+2026-08-28 18:09:13,866 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C3_IQQQNI_9.txt -> item IQQQNI
+2026-08-28 18:09:14,501 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_1.txt -> item CNDHNO
+2026-08-28 18:09:15,174 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_2.txt -> item CNDHNO
+2026-08-28 18:09:15,829 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_3.txt -> item CNDHNO
+2026-08-28 18:09:16,497 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_4.txt -> item CNDHNO
+2026-08-28 18:09:17,173 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_5.txt -> item CNDHNO
+2026-08-28 18:09:17,857 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_6.txt -> item CNDHNO
+2026-08-28 18:09:18,684 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_7.txt -> item CNDHNO
+2026-08-28 18:09:19,334 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_8.txt -> item CNDHNO
+2026-08-28 18:09:19,986 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_C4_CNDHNO_9.txt -> item CNDHNO
+2026-08-28 18:09:20,662 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_1.txt -> item YMKBJC
+2026-08-28 18:09:21,330 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_2.txt -> item YMKBJC
+2026-08-28 18:09:21,987 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_3.txt -> item YMKBJC
+2026-08-28 18:09:22,644 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_4.txt -> item YMKBJC
+2026-08-28 18:09:23,345 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_5.txt -> item YMKBJC
+2026-08-28 18:09:23,990 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_6.txt -> item YMKBJC
+2026-08-28 18:09:24,668 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_7.txt -> item YMKBJC
+2026-08-28 18:09:25,316 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_8.txt -> item YMKBJC
+2026-08-28 18:09:25,991 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D1_YMKBJC_9.txt -> item YMKBJC
+2026-08-28 18:09:26,652 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_1.txt -> item TPTBKK
+2026-08-28 18:09:27,441 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_2.txt -> item TPTBKK
+2026-08-28 18:09:28,097 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_3.txt -> item TPTBKK
+2026-08-28 18:09:28,757 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_4.txt -> item TPTBKK
+2026-08-28 18:09:29,396 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_5.txt -> item TPTBKK
+2026-08-28 18:09:30,065 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_6.txt -> item TPTBKK
+2026-08-28 18:09:30,739 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_7.txt -> item TPTBKK
+2026-08-28 18:09:31,424 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_8.txt -> item TPTBKK
+2026-08-28 18:09:32,074 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D2_TPTBKK_9.txt -> item TPTBKK
+2026-08-28 18:09:32,756 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_1.txt -> item EFCRRI
+2026-08-28 18:09:33,541 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_2.txt -> item EFCRRI
+2026-08-28 18:09:34,226 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_3.txt -> item EFCRRI
+2026-08-28 18:09:34,886 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_4.txt -> item EFCRRI
+2026-08-28 18:09:35,682 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_5.txt -> item EFCRRI
+2026-08-28 18:09:36,341 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_6.txt -> item EFCRRI
+2026-08-28 18:09:37,005 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_7.txt -> item EFCRRI
+2026-08-28 18:09:37,681 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_8.txt -> item EFCRRI
+2026-08-28 18:09:38,353 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D3_EFCRRI_9.txt -> item EFCRRI
+2026-08-28 18:09:39,005 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_1.txt -> item QXSREB
+2026-08-28 18:09:39,690 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_2.txt -> item QXSREB
+2026-08-28 18:09:40,499 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_3.txt -> item QXSREB
+2026-08-28 18:09:41,153 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_4.txt -> item QXSREB
+2026-08-28 18:09:41,956 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_5.txt -> item QXSREB
+2026-08-28 18:09:42,771 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_6.txt -> item QXSREB
+2026-08-28 18:09:43,424 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_7.txt -> item QXSREB
+2026-08-28 18:09:44,090 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_8.txt -> item QXSREB
+2026-08-28 18:09:44,769 [datalab_beholder.daemon] INFO: Attached 082826_N2_round7/PL_D4_QXSREB_9.txt -> item QXSREB
+2026-08-28 18:10:20,427 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
+2026-08-28 18:10:20,428 [datalab_beholder.daemon] INFO: Stopping daemon...
+2026-08-28 18:10:21,243 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-08-28 20:25:21,146 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-08-28 20:25:21,176 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-08-28 20:25:21,178 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-08-28 20:25:21,180 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-08-28 20:25:22,644 [datalab_beholder.daemon] INFO: cold scan of mara: 624 new, 0 modified, 0 deleted
+2026-08-28 20:25:22,664 [datalab_beholder.daemon] INFO: Attaching 624 file(s) for mara
+2026-08-28 20:25:24,231 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_A1_RUDLGD.jpg to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:25,681 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_A2_UIMPFT.jpg to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:27,178 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_A3_PFVNMM.jpg to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:28,412 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_A4_NBSETG.jpg to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:29,744 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_B1_VOSMYG.jpg to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:31,058 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_B2_MRBKIY.jpg to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:32,632 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_B3_EHIYJT.jpg to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:34,048 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_B4_NUXXUY.jpg to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:35,606 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_C1_VOSEBF.jpg to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:36,932 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_C2_YETSHS.jpg to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:38,277 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_C3_BLKDSX.jpg to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:39,631 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_C4_WKKZNZ.jpg to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:40,994 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_D1_LAKJTS.jpg to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:42,566 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_D2_UHCUDR.jpg to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:44,053 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_D3_KLGXXB.jpg to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:45,450 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\CAMERA_D4_JQISYC.jpg to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:46,110 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_1.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:46,772 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_2.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:47,462 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_3.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:48,086 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_4.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:48,904 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_5.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:49,586 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_6.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:50,389 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_7.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:51,028 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_8.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:51,825 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A1_RUDLGD_9.txt to item RUDLGD: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:52,496 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_1.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:53,157 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_2.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:53,829 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_3.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:54,524 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_4.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:55,223 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_5.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:55,920 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_6.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:56,566 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_7.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:57,250 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_8.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:57,938 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A2_UIMPFT_9.txt to item UIMPFT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:58,632 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_1.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:59,250 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_2.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:25:59,938 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_3.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:00,604 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_4.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:01,295 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_5.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:02,109 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_6.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:02,805 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_7.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:03,629 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_8.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:04,311 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A3_PFVNMM_9.txt to item PFVNMM: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:05,101 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_1.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:05,748 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_2.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:06,406 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_3.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:07,139 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_4.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:07,818 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_5.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:08,490 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_6.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:09,190 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_7.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:09,821 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_8.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:10,644 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_A4_NBSETG_9.txt to item NBSETG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:11,285 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_1.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:12,120 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_2.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:12,934 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_3.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:13,664 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_4.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:14,341 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_5.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:15,090 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_6.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:15,771 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_7.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:16,396 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_8.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:17,159 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B1_VOSMYG_9.txt to item VOSMYG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:17,800 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_1.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:18,489 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_2.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:19,154 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_3.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:19,881 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_4.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:20,565 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_5.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:21,383 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_6.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:22,060 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_7.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:22,771 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_8.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:23,464 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B2_MRBKIY_9.txt to item MRBKIY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:24,169 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_1.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:24,810 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_2.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:25,486 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_3.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:26,222 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_4.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:26,978 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_5.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:27,635 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_6.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:28,342 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_7.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:29,072 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_8.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:29,797 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B3_EHIYJT_9.txt to item EHIYJT: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:30,526 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_1.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:31,429 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_2.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:32,146 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_3.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:32,843 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_4.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:33,643 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_5.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:34,333 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_6.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:35,074 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_7.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:35,783 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_8.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:36,436 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_B4_NUXXUY_9.txt to item NUXXUY: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:37,090 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_1.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:37,747 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_2.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:38,584 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_3.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:39,218 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_4.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:40,047 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_5.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:40,705 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_6.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:41,474 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_7.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:42,129 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_8.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:42,773 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C1_VOSEBF_9.txt to item VOSEBF: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:43,411 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_1.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:44,089 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_2.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:44,757 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_3.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:45,541 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_4.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:46,198 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_5.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:46,992 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_6.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:47,734 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_7.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:48,595 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_8.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:49,269 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C2_YETSHS_9.txt to item YETSHS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:49,967 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_1.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:50,629 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_2.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:51,335 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_3.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:52,071 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_4.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:52,794 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_5.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:53,526 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_6.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:54,352 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_7.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:55,074 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_8.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:55,768 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C3_BLKDSX_9.txt to item BLKDSX: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:56,438 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_1.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:57,170 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_2.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:57,862 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_3.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:58,517 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_4.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:59,192 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_5.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:26:59,914 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_6.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:00,607 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_7.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:01,256 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_8.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:01,939 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_C4_WKKZNZ_9.txt to item WKKZNZ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:02,623 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_1.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:03,288 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_2.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:03,925 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_3.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:04,621 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_4.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:05,289 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_5.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:05,967 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_6.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:06,658 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_7.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:07,323 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_8.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:08,053 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D1_LAKJTS_9.txt to item LAKJTS: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:08,760 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_1.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:09,578 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_2.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:10,415 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_3.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:11,156 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_4.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:11,856 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_5.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:12,746 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_6.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:13,538 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_7.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:14,382 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_8.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:15,017 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D2_UHCUDR_9.txt to item UHCUDR: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:15,688 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_1.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:16,558 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_2.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:17,190 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_3.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:17,844 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_4.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:18,527 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_5.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:19,232 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_6.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:19,911 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_7.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:20,586 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_8.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:21,271 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D3_KLGXXB_9.txt to item KLGXXB: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:21,991 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_1.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:22,709 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_2.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:23,571 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_3.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:24,251 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_4.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:25,077 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_5.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:25,782 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_6.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:26,583 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_7.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:27,279 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_8.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:28,018 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round3\PL_D4_JQISYC_9.txt to item JQISYC: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:29,235 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_1.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:30,089 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_2.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:30,830 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_3.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:31,672 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_4.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:32,350 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_5.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:33,214 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_6.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:33,945 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_7.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:34,840 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_8.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:35,553 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A1_XHVLLO_9.txt to item XHVLLO: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:37,270 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_1.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:38,193 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_2.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:39,314 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_3.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:40,466 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_4.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:41,555 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_5.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:42,728 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_6.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:43,754 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_7.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:44,707 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_8.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:45,739 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A2_CGQLTG_9.txt to item CGQLTG: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-08-28 20:27:47,674 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\082726_N2_round4\PL_A3_GYRATW_1.txt to item GYRATW: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
