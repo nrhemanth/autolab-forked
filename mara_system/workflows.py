@@ -436,6 +436,11 @@ class MaraBatchWorkflow:
 
         if pending:
             await asyncio.gather(*pending)
+        if len(results) != len(input.samples):
+            raise ApplicationError(
+                f"expected PL results for all {len(input.samples)} uploaded samples, got {len(results)}; aborting run",
+                non_retryable=True,
+            )
         self._pl_complete = True
 
         await workflow.execute_activity(
@@ -1163,6 +1168,11 @@ class TwoStepSynthesisWorkflow:
 
         if finish_pending:
             await asyncio.gather(*finish_pending)
+        if len(results) != len(input.samples):
+            raise ApplicationError(
+                f"expected PL results for all {len(input.samples)} uploaded samples, got {len(results)}; aborting run",
+                non_retryable=True,
+            )
         self._pl_done = list(results.values())
 
         await workflow.execute_activity(
