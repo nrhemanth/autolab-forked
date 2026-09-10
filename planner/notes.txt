@@ -1,0 +1,25 @@
+I want to make physical check. 
+I want to make an agent to check if the code that I am given will run on the robot. Currently the
+
+Physical check for Capy and Mara. We want a agent? Algorithm? That checks that the code will run
+
+1. Modified code that capy is happy to run
+2. What are the changes that need to happen?
+
+
+CUSP automated check:
+- Building of automated components (the modules)
+    - Increase throughput --> Purchasing the ring, the stacker
+
+We need to benchmark how much of the throughput we get
+- In terms of syntehsis
+- In terms of characterization
+    - XRD will be time consuming
+    - Another problem is getting the solution out.
+
+
+
+- Figureing out workflow that work 
+
+1536 well plate?
+

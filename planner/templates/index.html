@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OT-2 Deck Planner</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="app-header">
+  <h1>OT-2 Deck Planner</h1>
+  <div class="header-actions">
+    <button id="clearDeckBtn" class="btn btn-ghost">Clear Deck</button>
+    <button id="exportBtn" class="btn btn-ghost">Export JSON</button>
+    <select id="loadLayoutSelect">
+      <option value="">Load layout&hellip;</option>
+    </select>
+    <button id="saveLayoutBtn" class="btn btn-primary">Save Layout</button>
+  </div>
+</header>
+
+<main class="app-main">
+  <aside class="panel catalog-panel">
+    <h2>Item Catalog</h2>
+    <p class="hint">Click an item, then click a highlighted slot on the deck to place it.</p>
+    <div id="catalogList" class="catalog-list"></div>
+
+    <details class="add-item-form">
+      <summary>+ Add custom item type</summary>
+      <form id="addItemForm">
+        <label>Name
+          <input type="text" id="newItemName" placeholder="e.g. Shaker Module" required>
+        </label>
+        <label>Category
+          <input type="text" id="newItemCategory" placeholder="e.g. Module">
+        </label>
+        <div class="dims-row">
+          <label>Width (slots)
+            <input type="number" id="newItemWidth" min="1" max="3" value="1" required>
+          </label>
+          <label>Height (slots)
+            <input type="number" id="newItemHeight" min="1" max="4" value="1" required>
+          </label>
+        </div>
+        <label>Color
+          <input type="color" id="newItemColor" value="#c44536">
+        </label>
+        <button type="submit" class="btn btn-primary">Add Item Type</button>
+      </form>
+    </details>
+  </aside>
+
+  <section class="panel deck-panel">
+    <div class="deck-panel-header">
+      <h2>OT-2 Deck</h2>
+      <button id="swapPipettesBtn" class="btn btn-ghost swap-btn" title="Swap left/right pipette mounts">&#8646; Swap Pipettes</button>
+    </div>
+
+    <div class="deck-stage">
+      <div id="pipetteLeft" class="pipette-mount"></div>
+      <div class="deck-grid-wrap">
+        <div id="deckGrid" class="deck-grid"></div>
+        <p id="armedHint" class="hint armed-hint"></p>
+
+        <div id="simPlayerCompact" class="sim-player-compact hidden">
+          <div class="sim-player-controls">
+            <button id="simPrevBtn" class="btn btn-ghost">&larr; Prev</button>
+            <button id="simPlayBtn" class="btn btn-ghost">Play</button>
+            <button id="simNextBtn" class="btn btn-ghost">Next &rarr;</button>
+            <span id="simStepCounter" class="sim-step-counter"></span>
+          </div>
+          <div id="simPhaseLabel" class="sim-phase-label"></div>
+          <div id="simCurrentAction" class="sim-current-action"></div>
+          <input type="range" id="simSlider" class="sim-slider" min="0" max="0" value="0">
+        </div>
+      </div>
+      <div id="pipetteRight" class="pipette-mount"></div>
+    </div>
+  </section>
+
+  <aside class="panel placed-panel">
+    <h2>Placed Items</h2>
+    <div id="placedList" class="placed-list"></div>
+  </aside>
+</main>
+
+<main class="sim-main">
+  <section class="panel sim-panel">
+    <h2>Simulation Playback</h2>
+    <div class="sim-controls">
+      <select id="simFileSelect">
+        <option value="">Load log file&hellip;</option>
+      </select>
+      <button id="simPasteToggle" class="btn btn-ghost">Paste log instead</button>
+      <button id="simApplyLayoutBtn" class="btn btn-primary" disabled>Apply Detected Layout to Deck</button>
+    </div>
+    <textarea id="simPasteArea" class="sim-paste-area hidden" placeholder="Paste opentrons_simulate output here&hellip;"></textarea>
+    <button id="simParsePasteBtn" class="btn btn-primary hidden">Parse Pasted Log</button>
+
+    <div id="simEmptyNote" class="empty-note">No simulation loaded yet.</div>
+
+    <details id="simLogDetails" class="sim-log-details hidden">
+      <summary>Show full step log</summary>
+      <div id="simStepList" class="sim-step-list"></div>
+    </details>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
