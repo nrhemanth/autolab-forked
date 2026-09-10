@@ -24,6 +24,26 @@ body {
   color: var(--text);
 }
 
+.top-nav {
+  display: flex;
+  gap: 16px;
+  padding: 10px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.top-nav a {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--slot-empty);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.top-nav a:hover { background: var(--slot-border); }
+.top-nav a.active { background: var(--accent); color: var(--panel); }
+
 .app-header {
   display: flex;
   align-items: center;

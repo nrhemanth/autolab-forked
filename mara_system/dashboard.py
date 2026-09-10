@@ -36,9 +36,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import uvicorn
+from a2wsgi import WSGIMiddleware
 from fastapi import FastAPI, Form, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from temporalio.client import Client
+
+from planner.app import app as planner_app
 
 from mara_system.models import all_wells
 from mara_system.ot2.shared import BatchRunInput
@@ -113,14 +116,39 @@ DEFAULT_ROBOT_URL = os.environ.get("ROBOT_URL", "http://192.168.1.102:31950")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    app.state.client = await Client.connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
+    # Don't let a missing/unreachable Temporal server take down the whole
+    # process at startup -- the planner tab (mounted below, no Temporal
+    # involved) should stay usable even when Temporal isn't running yet.
+    # Routes that actually need app.state.client already handle it being
+    # unavailable via their own try/except around each Temporal call.
+    try:
+        app.state.client = await Client.connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
+    except Exception as exc:
+        print(f"WARNING: could not connect to Temporal, dashboard routes will fail until it's reachable: {exc}")
+        app.state.client = None
     yield
 
 
 app = FastAPI(title="Mara batch dashboard", lifespan=lifespan)
 
+# The deck/labware planner (robot-planning-app, folded in under planner/) is a
+# separate Flask app -- mounted here as a WSGI sub-app (via a2wsgi) so both
+# tools run in one process on one port, with a shared nav bar (NAV, below)
+# tying them together as tabs instead of two unrelated apps on two ports.
+app.mount("/planner", WSGIMiddleware(planner_app), name="planner")
+
+NAV = """
+<nav class="top-nav">
+  <a href="/">Dashboard</a>
+  <a href="/planner/">Planner</a>
+</nav>
+"""
+
 STYLE = """
 body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; color: #1a1a1a; }
+.top-nav { max-width: 760px; margin: 0 auto 24px; display: flex; gap: 16px; }
+.top-nav a { padding: 6px 14px; border-radius: 999px; background: #eee; color: #1a1a1a; text-decoration: none; font-size: 0.9rem; }
+.top-nav a:hover { background: #ddd; }
 h1 { font-size: 1.3rem; }
 label { display: block; margin-top: 12px; font-size: 0.9rem; color: #444; }
 input[type=text], input[type=file], input[type=number] { width: 100%; padding: 6px; margin-top: 4px; box-sizing: border-box; }
@@ -167,7 +195,7 @@ WELL_OPTIONS = "".join(f'<option value="{w}">{w}</option>' for w in all_wells())
 
 def _page(body: str) -> HTMLResponse:
     return HTMLResponse(f"<!doctype html><html><head><title>Mara batch runs</title>"
-                         f"<style>{STYLE}</style></head><body>{body}</body></html>")
+                         f"<style>{STYLE}</style></head><body>{NAV}{body}</body></html>")
 
 
 def _fmt_clock(seconds: float) -> str:
@@ -394,6 +422,10 @@ def _render_twostep_samples(run_id: str, states: list[dict]) -> str:
 @app.get("/", response_class=HTMLResponse)
 async def index() -> HTMLResponse:
     client: Client = app.state.client
+    if client is None:
+        return _page("<h1>Mara batch dashboard</h1>"
+                      "<p>Not connected to Temporal (is <code>temporal server start-dev</code> "
+                      "or the Docker stack running?). The Planner tab above works independently.</p>")
     rows = []
     async for run in client.list_workflows(query="WorkflowType='MaraBatchWorkflow'"):
         status = run.status.name if run.status else "unknown"

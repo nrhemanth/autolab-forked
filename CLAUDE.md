@@ -419,8 +419,19 @@ degrades to `list("done")` instead of `FilmStatus.DONE`. Assigning
 `FilmStatus.DONE` still works since `FilmStatus` members are themselves
 str values; just don't change the field's declared type to `FilmStatus`.
 
+**`planner/` is an unrelated Flask app (folded in from the standalone
+`robot-planning-app` repo via `git subtree`, history preserved) for laying
+out OT-2 deck labware and browsing simulation logs -- no Temporal/hardware
+involved.** `dashboard.py` mounts it as a WSGI sub-app (`a2wsgi`) at
+`/planner` with a shared nav bar, so it's a tab alongside the batch
+dashboard instead of a separate app on a separate port. Its lifespan's
+Temporal connection failure is caught (`app.state.client = None`) precisely
+so a down/missing Temporal server doesn't take the planner tab down with it.
+
 **Layout:**
 ```
+planner/        standalone deck-layout planner + simulation-log viewer (Flask), mounted
+                  at /planner by dashboard.py -- no Temporal/hardware dependency
 mara_system/
   models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
   activities.py   synthesize_film (stub) only -- Dobot/Tsuru activities live in their

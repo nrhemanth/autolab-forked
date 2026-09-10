@@ -90,9 +90,22 @@ lab hardware. `MARA_HOST_UPLOAD_DIR` is what lets that native worker find a
 CSV the containerized dashboard saved -- same file, bind-mounted into the
 container and referenced by its host path in the workflow input.
 
+## Deck/labware planner
+
+`planner/` is a separate Flask app (originally the standalone
+`robot-planning-app` repo, folded in here via `git subtree` so its history is
+preserved) for laying out labware on an OT-2 deck and browsing
+`opentrons_simulate` logs -- no Temporal/hardware involved. `dashboard.py`
+mounts it as a WSGI sub-app (`a2wsgi`) at `/planner`, alongside a shared nav
+bar, so both tools live in one process/port with a "Dashboard"/"Planner" tab
+switch instead of two separate apps. It works even when Temporal isn't
+reachable (see `dashboard.py`'s `lifespan`).
+
 ## Layout
 
 ```
+planner/          standalone Flask deck-layout planner + simulation-log viewer,
+                    mounted at /planner by dashboard.py -- no Temporal/hardware dependency
 mara_system/
   models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
   activities.py   synthesize_film (stub) only -- Dobot/Tsuru activities live in their
