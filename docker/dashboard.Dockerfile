@@ -29,4 +29,4 @@ ENV PYTHONUNBUFFERED=1
 
 EXPOSE 8001
 
-CMD ["python", "-m", "mara_system.cli.dashboard"]
+CMD ["python", "-m", "uvicorn", "mara_system.cli.dashboard:app", "--host", "0.0.0.0", "--port", "8001"]
