@@ -15658,3 +15658,18 @@
 2026-09-09 04:13:23,619 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\090326_n3_round12\PL_C2_HUKFIQ_4.txt to item HUKFIQ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
 2026-09-09 04:33:22,678 [datalab_beholder.daemon] INFO: Attaching 1 file(s) for mara
 2026-09-09 04:33:24,057 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\090326_n3_round12\PL_C2_HUKFIQ_4.txt to item HUKFIQ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-09-17 15:15:28,273 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-09-17 15:15:28,315 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-09-17 15:15:28,317 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-09-17 15:15:28,319 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-09-17 15:15:29,407 [datalab_beholder.daemon] INFO: Attaching 1 file(s) for mara
+2026-09-17 15:15:30,690 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\090326_n3_round12\PL_C2_HUKFIQ_4.txt to item HUKFIQ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
+2026-09-17 15:20:22,381 [datalab_beholder.daemon] INFO: Received signal 2, shutting down...
+2026-09-17 15:20:22,387 [datalab_beholder.daemon] INFO: Stopping daemon...
+2026-09-17 15:20:22,808 [datalab_beholder.daemon] INFO: Daemon stopped.
+2026-09-17 15:20:47,622 [datalab_beholder.daemon] INFO: Starting beholder daemon (id=mara)
+2026-09-17 15:20:47,648 [datalab_beholder.daemon] INFO: Watching 1 path(s): mara (C:\Users\cnt25\Documents\GitHub\autolab\results)
+2026-09-17 15:20:47,650 [datalab_beholder.daemon] INFO: Attach interval: 1200s
+2026-09-17 15:20:47,651 [datalab_beholder.daemon] INFO: Daemon running. Press Ctrl+C to stop.
+2026-09-17 15:20:48,697 [datalab_beholder.daemon] INFO: Attaching 1 file(s) for mara
+2026-09-17 15:20:50,013 [datalab_beholder.client] ERROR: Failed to attach C:\Users\cnt25\Documents\GitHub\autolab\results\090326_n3_round12\PL_C2_HUKFIQ_4.txt to item HUKFIQ: HTTP 304 error at https://datalab-api.camsunlab.com/upload-file/: b''
