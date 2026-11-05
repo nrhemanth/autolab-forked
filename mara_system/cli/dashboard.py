@@ -16,15 +16,10 @@ protocol_path and the uploaded CSV are resolved on whatever machine the
 activities.py) opens them locally from its own filesystem, same as
 batch_starter.py already requires. This app saves the uploaded CSV to
 MARA_UPLOAD_DIR (default "uploads/") next to wherever it's run, so it only
-works out of the box when the dashboard and worker share a filesystem --
-e.g. both running natively, or (see docker/dashboard.Dockerfile) the
-container's UPLOAD_DIR bind-mounted to the same host directory the worker
-sees. If the dashboard runs in a container but the worker runs natively
-(the expected split, since the worker needs USB/serial access for live
-hardware -- see docker/docker-compose.yml's comment), set
-MARA_UPLOAD_DIR_FOR_WORKER to the host-side path of that same bind mount,
-since the container's own view of the path (e.g. /app/uploads/x.csv) isn't
-what the native worker process can open.
+works out of the box when the dashboard and worker share a filesystem.
+If the worker sees the upload directory under a different path than this
+process does, set MARA_UPLOAD_DIR_FOR_WORKER to the worker-side path of
+that directory.
 """
 
 from __future__ import annotations

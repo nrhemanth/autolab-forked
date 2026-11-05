@@ -29,9 +29,8 @@ uv sync --extra hardware
 `--extra hardware` pulls in `dobottcp` and `tsuru`, only needed by
 `mara_system.worker` (via `dobot/activities.py`/`tsuru/activities.py`) -- `workflows.py`/
 `dashboard.py` stay hardware-free by design (see CLAUDE.md's "determinism
-boundary" note), so a plain `uv sync` (no extra) is enough for those, and is
-what `docker/dashboard.Dockerfile` uses so it doesn't need the sibling
-`../Tsuru` checkout at all. `--extra hardware` pulls in two things that
+boundary" note), so a plain `uv sync` (no extra) is enough for those and
+doesn't need the sibling `../Tsuru` checkout at all. `--extra hardware` pulls in two things that
 aren't plain PyPI packages:
 
 - `tsuru` — installed editable from `../Tsuru` (must exist as a sibling
@@ -51,44 +50,15 @@ aren't plain PyPI packages:
   (`MARA_LIVE_HARDWARE=1`) — the dry-run path never imports it at runtime
   in a way that requires the device to be present.
 
-You'll also need a Temporal server running (separate from `uv sync`), either
-the ephemeral in-memory dev server:
+You'll also need a Temporal server running (separate from `uv sync`):
 
 ```powershell
 temporal server start-dev
 ```
 
-or a persistent, Postgres-backed one via Docker (`docker/docker-compose.yml`,
-based verbatim on Temporal's own `docker-compose-postgres.yml` -- just with
-the UI's host port remapped to 8233 so it lands on the same URL either way),
-which also brings up a **containerized dashboard** alongside it:
-
-```powershell
-docker compose -f docker/docker-compose.yml up -d
-```
-
-Run `temporal server start-dev` or this compose stack, never both -- they'd
-both try to bind host port 7233. Nothing else in this repo (`worker.py`,
-`batch_starter.py`, ...) needs to know or care which one is running; they
-just connect to whatever's listening on `localhost:7233`. Unlike the dev
-server, run history persists in the `temporal-postgresql-data` Docker
-volume across restarts -- `docker compose -f docker/docker-compose.yml
-down` stops the stack without losing it; add `-v` to also drop the volume.
-
-Web UI at http://localhost:8233 either way — useful for watching a run live.
-
-The compose stack's `dashboard` service builds from `docker/
-dashboard.Dockerfile` and needs one thing set correctly in `docker/.env`
-first: `MARA_HOST_UPLOAD_DIR`, the absolute host path of this repo's
-`uploads/` dir (pre-filled for this checkout's own path -- adjust if yours
-differs). `mara_system.worker` deliberately isn't containerized here (see
-that service's comment in `docker-compose.yml`) -- it needs USB/serial
-access to the Tsuru gantry that Docker Desktop on Windows doesn't pass
-through to Linux containers, so it keeps running natively
-(`uv run python -m mara_system.worker`) on whatever machine is wired to the
-lab hardware. `MARA_HOST_UPLOAD_DIR` is what lets that native worker find a
-CSV the containerized dashboard saved -- same file, bind-mounted into the
-container and referenced by its host path in the workflow input.
+Everything in this repo (`worker.py`, `batch_starter.py`, ...) connects to
+it on `localhost:7233`. Web UI at http://localhost:8233 — useful for
+watching a run live.
 
 ## Layout
 
@@ -265,29 +235,20 @@ uv run python -m mara_system.cli.manual_status <run_id>
 `batch_starter.py`/`temporal workflow signal` from the CLI both still work
 unchanged; `mara_system/dashboard.py` is a browser-based alternative to
 them, not a replacement -- upload a CSV, start a run, and approve/reject
-the deck-confirm gate from a page instead of the terminal. Run it either
-natively:
+the deck-confirm gate from a page instead of the terminal:
 
 ```powershell
 uv run python -m mara_system.cli.dashboard
 ```
 
-or containerized, as part of `docker/docker-compose.yml` (see the Setup
-section above for the one thing to set first, `MARA_HOST_UPLOAD_DIR`):
-
-```powershell
-docker compose -f docker/docker-compose.yml up -d dashboard
-```
-
-Either way, open http://localhost:8001 . Requires the worker and a Temporal
-server already running (dev server or the Docker one), same as
-`batch_starter.py`. The protocol path and uploaded CSV are resolved on
-whatever machine the *worker* runs on (same constraint `batch_starter.py`
-already has) -- running natively, the dashboard just saves uploads to
-`uploads/` (gitignored) wherever it itself runs, so it only works out of
-the box when the dashboard and worker share a filesystem; containerized,
-`MARA_UPLOAD_DIR_FOR_WORKER` bridges that gap (see `dashboard.py`'s
-docstring).
+Then open http://localhost:8001 . Requires the worker and a Temporal
+server already running, same as `batch_starter.py`. The protocol path and
+uploaded CSV are resolved on whatever machine the *worker* runs on (same
+constraint `batch_starter.py` already has) -- the dashboard saves uploads
+to `uploads/` (gitignored) wherever it itself runs, so it only works out of
+the box when the dashboard and worker share a filesystem;
+`MARA_UPLOAD_DIR_FOR_WORKER` bridges that gap otherwise (see
+`dashboard.py`'s docstring).
 
 ## Safety notes
 
@@ -367,12 +328,3 @@ Will watch the results directory and upload to datalab. Can be restarted with:
 ```
 
 provided the exe is in this directory. It will read `config.yaml`.
-
-
-
-
-```
-docker build -f docker/dashboard.Dockerfile -t mara-dashboard:manual-controls .
-
-docker compose -f docker/docker-compose.yml up -d --force-recreate dashboard-manual
-```

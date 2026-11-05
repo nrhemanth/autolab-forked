@@ -19,8 +19,8 @@ dependencies = [
 [project.optional-dependencies]
 # Only mara_system.worker (via activities.py -> robots/) ever imports these --
 # workflows.py/dashboard.py stay hardware-free by design (see CLAUDE.md's
-# "determinism boundary" note), so the dashboard's Docker image installs
-# without this extra and doesn't need the sibling ../Tsuru checkout at all.
+# "determinism boundary" note), so running only the dashboard doesn't need
+# this extra or the sibling ../Tsuru checkout at all.
 hardware = [
     "dobottcp>=1.1.6",
     "opencv-python>=4.10.0",

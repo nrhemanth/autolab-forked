@@ -42,19 +42,10 @@ uv sync --extra hardware
 installed system-wide for live Ocean HDX use (see README.md for the
 one-time `.pth` file setup). None of that's needed for `workflows.py`/
 `dashboard.py`, which stay hardware-free by design (see the determinism
-boundary note below) -- a plain `uv sync` covers those, and is what
-`docker/dashboard.Dockerfile` uses.
+boundary note below) -- a plain `uv sync` covers those.
 
-Needs a separate Temporal server running: the ephemeral in-memory
-`temporal server start-dev`, or `docker compose -f docker/docker-compose.yml
-up -d` for a persistent Postgres-backed one (see README.md) -- run one or
-the other, never both, they'd fight over host port 7233. Web UI at
-http://localhost:8233 either way. `docker compose -f docker/docker-compose.yml
-up -d` (all services, no name given) also brings up a containerized
-`dashboard` alongside the server; that service builds from
-`docker/dashboard.Dockerfile` and needs `docker/.env`'s
-`MARA_HOST_UPLOAD_DIR` set correctly (see README.md) so the
-still-natively-run `mara_system.worker` can find CSVs it saves.
+Needs a separate Temporal server running: `temporal server start-dev`
+(listens on port 7233). Web UI at http://localhost:8233.
 
 Simulated demo pipeline (no hardware, good first sanity check):
 ```powershell
@@ -100,8 +91,7 @@ via `ROBOT_URL`:
 uv run python -m mara_system.cli.batch_starter mara_system/robot_protocols/protocols/mara_ot2.py input\<batch>.csv
 uv run python -m mara_system.cli.batch_status <run_id>
 ```
-`mara_system.cli.dashboard` (FastAPI, `uv run python -m mara_system.cli.dashboard`
-or `docker compose -f docker/docker-compose.yml up -d dashboard`,
+`mara_system.cli.dashboard` (FastAPI, `uv run python -m mara_system.cli.dashboard`,
 http://localhost:8001) is a browser-based alternative to
 `batch_starter.py`/`temporal workflow signal` -- upload a CSV, start a run,
 approve/reject the deck-confirm gate -- not a replacement for either.
