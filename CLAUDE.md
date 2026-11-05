@@ -44,8 +44,13 @@ one-time `.pth` file setup). None of that's needed for `workflows.py`/
 `dashboard.py`, which stay hardware-free by design (see the determinism
 boundary note below) -- a plain `uv sync` covers those.
 
-Needs a separate Temporal server running: `temporal server start-dev`
-(listens on port 7233). Web UI at http://localhost:8233.
+Needs a separate Temporal server running on port 7233 (Web UI at
+http://localhost:8233). `Start-Lab.cmd` / `Stop-Lab.cmd` (scripts in
+`scripts\`, settings in `scripts\LabCommon.ps1`) start and stop Temporal
+(`bin\temporal.exe`, history in `temporal.db`), the worker and the dashboard
+natively, with no Docker. Start-Lab refuses to reuse a Temporal on 7233 that
+isn't this repo's, because CuspAI's dev server can run on the same PC and
+port. Worker settings go in `.env`, not `$env:`.
 
 Simulated demo pipeline (no hardware, good first sanity check):
 ```powershell

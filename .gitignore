@@ -16,3 +16,11 @@ preflight_drop_cast.jpg
 
 # datalab-beholder binary (download separately, see README)
 datalab-beholder-*.exe
+
+# Native lab launchers (scripts\Start-Lab.ps1): local Temporal binary, its
+# live database (keep it -- it holds the workflow history), worker log
+bin/
+temporal.db
+temporal.db-shm
+temporal.db-wal
+logs/

@@ -50,21 +50,63 @@ aren't plain PyPI packages:
   (`MARA_LIVE_HARDWARE=1`) — the dry-run path never imports it at runtime
   in a way that requires the device to be present.
 
-You'll also need a Temporal server running (separate from `uv sync`):
-
-```powershell
-temporal server start-dev
-```
-
+You'll also need a Temporal server running (separate from `uv sync`).
 Everything in this repo (`worker.py`, `batch_starter.py`, ...) connects to
 it on `localhost:7233`. Web UI at http://localhost:8233 — useful for
 watching a run live.
 
+## Starting and stopping the lab (no Docker)
+
+Double-click **`Start-Lab.cmd`**. It checks the PC, then opens one Windows
+Terminal window ("Mara") with a tab each for:
+
+- **Mara Temporal**: the Temporal dev server, storing workflow history in
+  `temporal.db` in the repo root, so it survives restarts.
+- **Mara Worker**: `uv run --extra hardware python -m mara_system.worker`.
+  Its output also goes to `logs\worker.log`. Start-Lab waits for
+  `Mara workers started` and stops with a message if the worker exits
+  instead (usually a device that's off or on the wrong port).
+- **Mara Dashboard**: http://localhost:8001. Use `Start-Lab.cmd -NoDashboard`
+  to skip it.
+
+Anything already running is reused. When you're done, double-click
+**`Stop-Lab.cmd`**. It asks before stopping, and wants you to type `STOP`
+if a workflow is still running. It only ever stops this repo's Temporal.
+Closing a tab does not stop a robot that's already moving.
+
+One-time setup on a new PC:
+
+- Copy `temporal.exe` into `bin\` (not in git), or put the `temporal` CLI on
+  PATH, or set `MARA_TEMPORAL_EXE` to its full path.
+- `uv` on PATH, and the `../Tsuru` checkout (see Setup above).
+- Put worker settings (`DOBOT_IP`, `TSURU_PORT`, `MARA_SKIP_*`,
+  `DATALAB_API_KEY`, ...) in `.env` in the repo root. The worker loads it
+  itself, so settings apply however the worker is started. Windows Terminal
+  tabs don't reliably inherit `$env:` values set in another window.
+- Keep `temporal.db` once it exists. It holds the run history. Deleting it
+  starts Temporal empty.
+
+**Port 7233 is shared with other labs' Temporal servers.** If another
+Temporal, such as CuspAI's, is already on 7233, Start-Lab stops and says
+which one. It won't put Mara workflows in another lab's database. Stop the
+other lab first.
+
+To run things by hand instead, use one terminal per line:
+
+```powershell
+bin\temporal.exe server start-dev --ip 127.0.0.1 --port 7233 --ui-port 8233 --db-filename temporal.db
+uv run --extra hardware python -m mara_system.worker
+uv run --extra hardware python -m mara_system.cli.dashboard
+```
+
 ## Layout
 
 ```
+Start-Lab.cmd     double-click launchers (see "Starting and stopping the lab")
+Stop-Lab.cmd
 mara_system/      the Temporal pipeline package (detailed below)
-scripts/          one-off OT-2 diagnostics (check_labware_upload.py, check_protocols_schema.py)
+scripts/          Start-Lab/Stop-Lab PowerShell (LabCommon.ps1 holds the settings),
+                    one-off OT-2 diagnostics (check_labware_upload.py, check_protocols_schema.py)
                     + openapi.json, the Opentrons HTTP API spec they read
 docs/             ManualMara.md -- notes on running Mara by hand
 examples/         test_run_sample.csv -- sample batch CSV
