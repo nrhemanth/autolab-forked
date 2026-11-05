@@ -1,6 +1,0 @@
-Mara workers starting -- all activities drive real hardware.
-[Skip flags] MARA_SKIP_DOBOT=False MARA_SKIP_HEATER=False MARA_SKIP_OCEAN_HDX=False
-[Tsuru] tsuru_sdk resolved from: C:\Users\cnt25\Documents\GitHub\Tsuru\src\tsuru_sdk\config.py
-[Tsuru] TSURU_PLATE_TYPE=Thinfilm_16 -> PlateType(col_dist=-95, row_dist=-95, rows=4, cols=4)
-[Tsuru] PL offset -> ProbeOffset(offset_x=555, offset_y=595)
-[Tsuru] Camera offset -> ProbeOffset(offset_x=540, offset_y=760)

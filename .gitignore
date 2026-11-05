@@ -1,12 +1,18 @@
 .venv/
 __pycache__/
 *.pyc
-preflight.jpg
 results/
 uploads/
 .claude/
-
-beholder.log
-state.db
 .env
 config.yaml
+
+# Runtime output
+*.log
+*.log.[0-9]*
+state.db
+preflight.jpg
+preflight_drop_cast.jpg
+
+# datalab-beholder binary (download separately, see README)
+datalab-beholder-*.exe

@@ -63,6 +63,14 @@ watching a run live.
 ## Layout
 
 ```
+mara_system/      the Temporal pipeline package (detailed below)
+scripts/          one-off OT-2 diagnostics (check_labware_upload.py, check_protocols_schema.py)
+                    + openapi.json, the Opentrons HTTP API spec they read
+docs/             ManualMara.md -- notes on running Mara by hand
+examples/         test_run_sample.csv -- sample batch CSV
+```
+
+```
 mara_system/
   models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
   activities.py   synthesize_film (stub) only -- Dobot/Tsuru activities live in their
@@ -327,4 +335,7 @@ Will watch the results directory and upload to datalab. Can be restarted with:
 .\datalab-beholder-windows-amd64.exe start
 ```
 
-provided the exe is in this directory. It will read `config.yaml`.
+provided the exe is in the repo root. The exe isn't tracked in git (it's
+gitignored); get a copy from datalab and put it in the repo root. It reads
+`config.yaml` and writes `beholder.log*` and `state.db` there, which are
+also gitignored.

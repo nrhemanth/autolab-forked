@@ -8,14 +8,14 @@ explicitly stopped again at the end so it doesn't block future runs.
 
 Usage:
     $env:ROBOT_URL = "http://192.168.1.101:31950"
-    uv run python check_labware_upload.py
+    uv run python scripts/check_labware_upload.py
 """
 import os
 import sys
 import time
 from pathlib import Path
 
-REPO_ROOT = Path(r"c:\Users\cnt25\Documents\GitHub\autolab")
+REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from mara_system.ot2.runtime import MaraClient, MaraError  # noqa: E402
