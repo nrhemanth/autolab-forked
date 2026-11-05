@@ -329,13 +329,27 @@ uv run python -m mara_system.cli.two_step_status <run_id>
 
 ## datalab beholder
 
-Will watch the results directory and upload to datalab. Can be restarted with:
+Watches this repo's `results\` directory and uploads new files to datalab.
+It lives **outside the repo**, in `C:\datalab-beholder\`, so its config,
+logs and `state.db` (its record of what's already been uploaded) never
+touch git:
 
 ```
+C:\datalab-beholder\
+  datalab-beholder-windows-amd64.exe
+  config.yaml      datalab URL, API key, watched_paths -> <repo>\results
+  state.db         created by the daemon -- don't delete, or it re-uploads
+  beholder.log*    created by the daemon
+```
+
+Start or restart it with:
+
+```powershell
+cd C:\datalab-beholder
 .\datalab-beholder-windows-amd64.exe start
 ```
 
-provided the exe is in the repo root. The exe isn't tracked in git (it's
-gitignored); get a copy from datalab and put it in the repo root. It reads
-`config.yaml` and writes `beholder.log*` and `state.db` there, which are
-also gitignored.
+Setting up a new machine: put the exe in `C:\datalab-beholder\`, run
+`.\datalab-beholder-windows-amd64.exe init` there to get a `config.yaml`
+template, then fill in the datalab URL, API key, and a `watched_paths` entry
+pointing at this repo's `results\` folder.
