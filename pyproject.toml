@@ -1,0 +1,31 @@
+[project]
+name = "temporal-project"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx>=0.28.1",
+    "python-multipart>=0.0.12",
+    "pydantic>=2.13.4",
+    "temporalio>=1.30.0",
+    "uvicorn>=0.32.0",
+    "numpy>=2.1",
+    "datalab-api>=0.2.7",
+    "python-dotenv>=1.2.3",
+]
+
+[project.optional-dependencies]
+# Only mara_system.worker (via activities.py -> robots/) ever imports these --
+# workflows.py/dashboard.py stay hardware-free by design (see CLAUDE.md's
+# "determinism boundary" note), so the dashboard's Docker image installs
+# without this extra and doesn't need the sibling ../Tsuru checkout at all.
+hardware = [
+    "dobottcp>=1.1.6",
+    "opencv-python>=4.10.0",
+    "tsuru",
+]
+
+[tool.uv.sources]
+tsuru = { path = "../Tsuru", editable = true }

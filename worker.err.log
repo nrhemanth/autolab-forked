@@ -1,0 +1,24 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\cnt25\Documents\GitHub\autolab\mara_system\worker.py", line 325, in <module>
+    asyncio.run(main())
+    ~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\cnt25\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\asyncio\runners.py", line 204, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "C:\Users\cnt25\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\asyncio\runners.py", line 127, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\cnt25\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\Lib\asyncio\base_events.py", line 719, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "C:\Users\cnt25\Documents\GitHub\autolab\mara_system\worker.py", line 193, in main
+    tsuru_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\cnt25\Documents\GitHub\autolab\mara_system\tsuru\activities.py", line 97, in connect
+    self._spectrometer.connect()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\cnt25\Documents\GitHub\autolab\mara_system\tsuru\ocean_hdx.py", line 49, in connect
+    raise RuntimeError("No Ocean HDX device found over USB.")
+RuntimeError: No Ocean HDX device found over USB.

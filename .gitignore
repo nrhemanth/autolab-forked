@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+preflight.jpg
+results/
+uploads/
+.claude/
+
+beholder.log
+state.db
+.env
+config.yaml

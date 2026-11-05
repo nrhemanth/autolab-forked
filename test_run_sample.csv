@@ -1,0 +1,2 @@
+sample_id,film_num,film_well,well,anneal_time,anneal_temperature,hotcast_temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
+AAAAAA,1,A1,A1,1,30,20,60,120,120,1,2,2
