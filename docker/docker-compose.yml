@@ -67,10 +67,10 @@ services:
     ports:
       - 8233:8080
   # mara_system.cli.dashboard -- see dashboard.Dockerfile for why it doesn't need
-  # the [hardware] extra/sibling ../Tsuru checkout. mara_system.worker is
+  # the [hardware] extra/sibling ../Tsubame checkout. mara_system.worker is
   # NOT containerized here on purpose (see docker-compose's own module-level
   # comment at the top of this file and cli/dashboard.py's docstring): it needs
-  # USB/serial access to the Tsuru gantry that Docker Desktop on Windows
+  # USB/serial access to the Tsubame gantry that Docker Desktop on Windows
   # doesn't pass through to Linux containers, so it keeps running natively
   # alongside whichever machine is wired to the lab hardware. That's exactly
   # why MARA_UPLOAD_DIR_FOR_WORKER/the bind mount below exist -- the

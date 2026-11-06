@@ -1,8 +1,8 @@
 """USB webcam control for per-well photo capture, ported from the real Mara
-repo's characterize/tsuru_camera_scan.py. Opens a device directly by index
+repo's characterize/tsubame_camera_scan.py. Opens a device directly by index
 via OpenCV, so the Windows Camera app doesn't need to be running.
 
-Meant to be opened once per worker process (see TsuruActivities.connect())
+Meant to be opened once per worker process (see TsubameActivities.connect())
 and reused across every film in a run, matching this package's other
 hardware wrappers.
 """
@@ -57,7 +57,7 @@ class LiveFrameGrabber:
     move - camera.read() never gets called during that window, so frames
     pile up unread in the driver's buffer. A fixed post-arrival "flush for N
     seconds" can't reliably outrun that backlog (worst case is the very
-    first well, which also eats the Tsuru connection's reset delay before
+    first well, which also eats the Tsubame connection's reset delay before
     any move even starts) - it's guessing a constant against an unknown
     backlog depth. Reading continuously in the background sidesteps the
     problem entirely: there's never a backlog to catch up on, because

@@ -3,7 +3,7 @@ scan of every well in a batch CSV, using each well's real sample_id --
 for re-running just PL characterization on a plate that already has films
 sitting on it (e.g. after cancelling a MaraBatchWorkflow/
 TwoStepSynthesisWorkflow run partway through characterization, such as a
-collision on the Tsuru gantry), without redoing synthesis/transfer/heater
+collision on the Tsubame gantry), without redoing synthesis/transfer/heater
 activation.
 
 Usage:

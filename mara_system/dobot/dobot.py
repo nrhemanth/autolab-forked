@@ -275,8 +275,8 @@ def gripper_close(robot):
 #
 # The connection is meant to be opened once per worker process and reused
 # across every film in a run -- connecting/enabling per call would be slow
-# and there's no need for it, unlike Tsuru's serial port which loses its
-# calibrated state if reopened mid-run (see tsuru_gantry.py).
+# and there's no need for it, unlike Tsubame's serial port which loses its
+# calibrated state if reopened mid-run (see tsubame_gantry.py).
 
 # Four files, merged -- mirrors the reference transfer_film.py script's own
 # WAYPOINTS_FILES list this class was ported from. waypoints.json only has
@@ -548,12 +548,12 @@ class DobotTransfer:
         plate, once anneal is done -- replaces the old external heater ->
         internal hotplate leg (transfer_from_external_heater) now that the
         characterization plate is ready. The characterization plate is its
-        own separate, human-placed plate -- not mounted on the Tsuru gantry,
+        own separate, human-placed plate -- not mounted on the Tsubame gantry,
         the OT2 deck, or the external heater's housing -- so neither
         _clear_liquid_handler_housing nor _clear_housing_external applies
         here the way they do for an inline/external drop-off, and the
         caller (DobotActivities.transfer_to_characterization) doesn't need
-        to park the Tsuru gantry or hold any lock before calling this. A
+        to park the Tsubame gantry or hold any lock before calling this. A
         human moves that plate onto the gantry themselves afterward, once
         the film's on it."""
         if self._robot is None:

@@ -14,9 +14,9 @@ Configure:
     DOBOT_IP=192.168.1.106        (default shown; the arm's real IP -- 192.168.5.1
                                    is only the controller's factory-default address,
                                    see dobot/dobot.py's module docstring)
-    TSURU_PORT=COM6               (default shown; the gantry's serial port)
-    TSURU_PLATE_TYPE=Thinfilm_16
-    TSURU_INTEGRATION_US=500000   (Ocean HDX integration time, microseconds)
+    TSUBAME_PORT=COM6               (default shown; the gantry's serial port)
+    TSUBAME_PLATE_TYPE=Thinfilm_16
+    TSUBAME_INTEGRATION_US=500000   (Ocean HDX integration time, microseconds)
     MARA_RESULTS_DIR=results      (where PL spectra + summaries get written)
     IKA_PORT=COM8                 (default shown; the internal/deck IKA RCT 5's serial port)
     IKA_EXTERNAL_PORT=COM9        (default shown; the separate external annealing IKA RCT 5's
@@ -36,7 +36,7 @@ reduced result for the spectrometer specifically -- see below):
     MARA_SKIP_HEATER=1      no connect(), activate_heater/deactivate_heater
                              skip both IKA hotplates (internal and external)
     MARA_SKIP_OCEAN_HDX=1   no connect(), no background capture, no spectrum
-                             capture -- but the Tsuru gantry (and Dobot)
+                             capture -- but the Tsubame gantry (and Dobot)
                              still move for real; characterize_film still
                              moves to the well, just returns a StageResult
                              with no spectrum/peak data instead of skipping
@@ -72,7 +72,7 @@ from temporalio.worker import Worker
 from mara_system.datalab.activities import DatalabActivities
 from mara_system.dobot.activities import DobotActivities
 from mara_system.hotplate.activities import HeaterActivities
-from mara_system.tsuru.activities import TsuruActivities
+from mara_system.Tsubame.activities import TsubameActivities
 from mara_system.ot2.activities import get_run_status, list_new_markers, start_confirmed_run, upload_and_snap_preflight
 from mara_system.workflows import (
     DATALAB_QUEUE,
@@ -80,7 +80,7 @@ from mara_system.workflows import (
     EXTERNAL_HEATER_QUEUE,
     HEATER_QUEUE,
     OT2_QUEUE,
-    TSURU_QUEUE,
+    TSUBAME_QUEUE,
     CameraCaptureMultiWorkflow,
     CameraCaptureWorkflow,
     CaptureBackgroundWorkflow,
@@ -115,9 +115,9 @@ ORCHESTRATION_QUEUE = "mara-orchestration"
 load_dotenv()
 
 DOBOT_IP = os.environ.get("DOBOT_IP", "192.168.1.106")
-TSURU_PORT = os.environ.get("TSURU_PORT", "COM6")
-TSURU_PLATE_TYPE = os.environ.get("TSURU_PLATE_TYPE", "Thinfilm_16")
-TSURU_INTEGRATION_US = int(os.environ.get("TSURU_INTEGRATION_US", "500000"))
+TSUBAME_PORT = os.environ.get("TSUBAME_PORT", "COM6")
+TSUBAME_PLATE_TYPE = os.environ.get("TSUBAME_PLATE_TYPE", "Thinfilm_16")
+TSUBAME_INTEGRATION_US = int(os.environ.get("TSUBAME_INTEGRATION_US", "500000"))
 RESULTS_DIR = Path(os.environ.get("MARA_RESULTS_DIR", "results"))
 # Per-device skip flags -- see this module's own docstring for what each
 # one actually does (never a fake result, just "don't touch this device").
@@ -146,36 +146,36 @@ async def main() -> None:
     # a stale duplicate worker process still running elsewhere with an old
     # value, without having to guess from activity logs after the fact.
     print(f"[Skip flags] MARA_SKIP_DOBOT={SKIP_DOBOT} MARA_SKIP_HEATER={SKIP_HEATER} MARA_SKIP_OCEAN_HDX={SKIP_OCEAN_HDX}")
-    # Diagnostic: print exactly what this process resolved TSURU_PLATE_TYPE's
-    # geometry/offsets to, straight from tsuru_sdk.config -- to catch a stale
-    # worker process, a wrong TSURU_PLATE_TYPE, or an unexpected tsuru_sdk
-    # install (e.g. not the editable ../Tsuru checkout) without guessing.
-    from tsuru_sdk import config as _tsuru_config
-    print(f"[Tsuru] tsuru_sdk resolved from: {_tsuru_config.__file__}")
-    print(f"[Tsuru] TSURU_PLATE_TYPE={TSURU_PLATE_TYPE} -> {_tsuru_config.PLATE_TYPES.get(TSURU_PLATE_TYPE)}")
-    print(f"[Tsuru] PL offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('PL')}")
-    print(f"[Tsuru] Camera offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('Camera')}")
+    # Diagnostic: print exactly what this process resolved TSUBAME_PLATE_TYPE's
+    # geometry/offsets to, straight from tsubame_sdk.config -- to catch a stale
+    # worker process, a wrong TSUBAME_PLATE_TYPE, or an unexpected tsubame_sdk
+    # install (e.g. not the editable ../Tsubame checkout) without guessing.
+    from tsubame_sdk import config as _tsubame_config
+    print(f"[Tsubame] tsubame_sdk resolved from: {_tsubame_config.__file__}")
+    print(f"[Tsubame] TSUBAME_PLATE_TYPE={TSUBAME_PLATE_TYPE} -> {_tsubame_config.PLATE_TYPES.get(TSUBAME_PLATE_TYPE)}")
+    print(f"[Tsubame] PL offset -> {_tsubame_config.PLATE_OFFSETS.get(TSUBAME_PLATE_TYPE, {}).get('PL')}")
+    print(f"[Tsubame] Camera offset -> {_tsubame_config.PLATE_OFFSETS.get(TSUBAME_PLATE_TYPE, {}).get('Camera')}")
 
     # Used to be shared with DobotActivities too -- every DANGER_WELLS
-    # transfer leg held Tsuru parked via park_for_transfer while the arm
+    # transfer leg held Tsubame parked via park_for_transfer while the arm
     # moved in, and later just transfer_to_characterization alone (parking
     # the gantry for the whole move, since the characterization plate used
     # to sit on it). Both removed: DANGER_WELLS's legs once the rig's
-    # geometry no longer put the Dobot near the Tsuru probe (see
+    # geometry no longer put the Dobot near the Tsubame probe (see
     # DANGER_WELLS's comment in dobot/activities.py), transfer_to_characterization
     # once the characterization plate became its own separate, human-placed
     # plate instead of a gantry-mounted one. DobotActivities no longer takes
-    # this lock (or a TsuruActivities reference) at all -- it's kept here
-    # only for TsuruActivities' own internal use, serializing its activities
+    # this lock (or a TsubameActivities reference) at all -- it's kept here
+    # only for TsubameActivities' own internal use, serializing its activities
     # against each other.
     arm_lock = asyncio.Lock()
 
-    tsuru_activities = TsuruActivities(
-        port=TSURU_PORT,
-        plate_type=TSURU_PLATE_TYPE,
+    tsubame_activities = TsubameActivities(
+        port=TSUBAME_PORT,
+        plate_type=TSUBAME_PLATE_TYPE,
         results_dir=RESULTS_DIR,
         arm_lock=arm_lock,
-        integration_time_us=TSURU_INTEGRATION_US,
+        integration_time_us=TSUBAME_INTEGRATION_US,
         spectrometer_live=not SKIP_OCEAN_HDX,
         camera_index=CAMERA_INDEX,
         camera_zoom=CAMERA_ZOOM,
@@ -190,15 +190,15 @@ async def main() -> None:
     datalab_activities = DatalabActivities(url=DATALAB_URL)
 
     dobot_activities.connect()
-    tsuru_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
+    tsubame_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
     heater_activities.connect()
     external_heater_activities.connect()
     try:
         datalab_activities.connect()
     except Exception as exc:
-        # Best-effort, like the webcam in TsuruActivities.connect() -- an
+        # Best-effort, like the webcam in TsubameActivities.connect() -- an
         # unreachable Datalab instance or a missing/bad DATALAB_API_KEY
-        # shouldn't take down OT2/Dobot/Tsuru/Heater along with it.
+        # shouldn't take down OT2/Dobot/Tsubame/Heater along with it.
         # update_sample_status will simply fail (self._client stays None)
         # if TwoStepSynthesisWorkflow tries to call it later.
         print(
@@ -258,19 +258,19 @@ async def main() -> None:
                 ],
                 max_concurrent_activities=1,
             )
-            tsuru_worker = Worker(
+            tsubame_worker = Worker(
                 client,
-                task_queue=TSURU_QUEUE,
+                task_queue=TSUBAME_QUEUE,
                 activities=[
-                    tsuru_activities.characterize_film,
-                    tsuru_activities.characterize_films,
-                    tsuru_activities.characterize_film_grid,
-                    tsuru_activities.characterize_films_grid,
-                    tsuru_activities.camera_capture,
-                    tsuru_activities.camera_captures,
-                    tsuru_activities.capture_background,
-                    tsuru_activities.zero_gantry,
-                    tsuru_activities.park_gantry,
+                    tsubame_activities.characterize_film,
+                    tsubame_activities.characterize_films,
+                    tsubame_activities.characterize_film_grid,
+                    tsubame_activities.characterize_films_grid,
+                    tsubame_activities.camera_capture,
+                    tsubame_activities.camera_captures,
+                    tsubame_activities.capture_background,
+                    tsubame_activities.zero_gantry,
+                    tsubame_activities.park_gantry,
                 ],
                 max_concurrent_activities=1,
             )
@@ -303,19 +303,19 @@ async def main() -> None:
                 ],
             )
 
-            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru, Heater (internal), Heater (external), Datalab.")
+            print("Mara workers started: orchestration, OT2, DOBOT, Tsubame, Heater (internal), Heater (external), Datalab.")
             await asyncio.gather(
                 orchestration_worker.run(),
                 ot2_worker.run(),
                 dobot_worker.run(),
-                tsuru_worker.run(),
+                tsubame_worker.run(),
                 heater_worker.run(),
                 external_heater_worker.run(),
                 datalab_worker.run(),
             )
     finally:
         dobot_activities.close()
-        tsuru_activities.close()
+        tsubame_activities.close()
         heater_activities.close()
         datalab_activities.close()
         external_heater_activities.close()

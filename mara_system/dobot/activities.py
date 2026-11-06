@@ -3,15 +3,15 @@
 transfer_film wires to the real Dobot E6 driver (dobot.py, this package).
 There is no dry-run/simulated mode here -- `live=False` (MARA_SKIP_DOBOT in
 worker.py) doesn't fake a result, it just skips touching the arm entirely
-and returns a StageResult labeled "skipped" -- for testing Tsuru/heaters in
+and returns a StageResult labeled "skipped" -- for testing Tsubame/heaters in
 isolation when the arm isn't reachable or isn't needed for what's being
-tested, same rationale as TsuruActivities' spectrometer_live.
+tested, same rationale as TsubameActivities' spectrometer_live.
 
 The Dobot connection is opened once per worker process (see worker.py) and
 reused across every film in a run, not reconnected per activity call --
 reconnecting per call would be slow.
 
-See mara_system/tsuru/activities.py for the Tsuru gantry/Ocean HDX
+See mara_system/Tsubame/activities.py for the Tsubame gantry/Ocean HDX
 counterpart (characterize_film).
 """
 
@@ -26,13 +26,13 @@ from mara_system.models import StageResult
 from mara_system.dobot.dobot import DobotTransfer
 
 # Formerly: wells where the Dobot's drop-off motion physically collided
-# with the Tsuru probe's resting position (near the A1 side of the plate)
-# unless Tsuru parked out of the way first (transfer_film/
+# with the Tsubame probe's resting position (near the A1 side of the plate)
+# unless Tsubame parked out of the way first (transfer_film/
 # transfer_to_external_heater/transfer_from_external_heater called
-# TsuruActivities.park_for_transfer under arm_lock before moving into one
+# TsubameActivities.park_for_transfer under arm_lock before moving into one
 # of these). Carried over from the Kamome rig's geometry. Confirmed
 # 2026-08-17 that the current rig's geometry no longer puts the Dobot
-# anywhere near the Tsuru probe on any transfer leg, so that guard was
+# anywhere near the Tsubame probe on any transfer leg, so that guard was
 # removed -- if the physical layout changes again, re-add an equivalent
 # gantry-parking call (see git history) before trusting transfers into
 # these wells live again.
@@ -48,8 +48,8 @@ def _skipped(well: str, detail: str) -> StageResult:
 class DobotActivities:
     """Owns one persistent Dobot E6 connection for the whole worker process.
 
-    Used to also share a `tsuru`/`arm_lock` pair with TsuruActivities, so
-    transfer_to_characterization could park the Tsuru gantry and hold it
+    Used to also share a `tsubame`/`arm_lock` pair with TsubameActivities, so
+    transfer_to_characterization could park the Tsubame gantry and hold it
     parked for the whole Dobot move -- back when the characterization plate
     sat on the gantry itself. The characterization plate is now its own
     separate, human-placed plate (not gantry-mounted), so that leg -- like
@@ -167,7 +167,7 @@ class DobotActivities:
         """TwoStepFilmWorkflow only (see workflows.py): external heater ->
         characterization plate, once anneal is done. The characterization
         plate is now a separate, human-placed plate rather than something
-        mounted on the Tsuru gantry, so this leg needs no gantry
+        mounted on the Tsubame gantry, so this leg needs no gantry
         coordination at all -- no park, no arm_lock -- same as every other
         transfer leg in this class. A human moves that plate onto the
         gantry and confirms it themselves afterward (TwoStepFilmWorkflow's

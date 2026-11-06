@@ -1,7 +1,7 @@
 # Mara Temporal orchestration
 
 Temporal-orchestrated pipeline for Mara's self-driving thin-film lab: an
-Opentrons OT-2 (synthesis), a Dobot Magician E6 (transfer), and a Tsuru
+Opentrons OT-2 (synthesis), a Dobot Magician E6 (transfer), and a Tsubame
 gantry + Ocean HDX spectrometer (PL characterization). Lives under
 `mara_system/`.
 
@@ -26,18 +26,18 @@ There are **three independent pipelines** here:
 uv sync --extra hardware
 ```
 
-`--extra hardware` pulls in `dobottcp` and `tsuru`, only needed by
-`mara_system.worker` (via `dobot/activities.py`/`tsuru/activities.py`) -- `workflows.py`/
+`--extra hardware` pulls in `dobottcp` and `tsubame`, only needed by
+`mara_system.worker` (via `dobot/activities.py`/`Tsubame/activities.py`) -- `workflows.py`/
 `dashboard.py` stay hardware-free by design (see CLAUDE.md's "determinism
 boundary" note), so a plain `uv sync` (no extra) is enough for those, and is
 what `docker/dashboard.Dockerfile` uses so it doesn't need the sibling
-`../Tsuru` checkout at all. `--extra hardware` pulls in two things that
+`../Tsubame` checkout at all. `--extra hardware` pulls in two things that
 aren't plain PyPI packages:
 
-- `tsuru` — installed editable from `../Tsuru` (must exist as a sibling
-  checkout, exposing the `tsuru_sdk` package; see `pyproject.toml`'s
+- `tsubame` — installed editable from `../Tsubame` (must exist as a sibling
+  checkout, exposing the `tsubame_sdk` package; see `pyproject.toml`'s
   `[tool.uv.sources]`).
-- The Ocean HDX driver (`mara_system/tsuru/ocean_hdx.py`) needs the vendor
+- The Ocean HDX driver (`mara_system/Tsubame/ocean_hdx.py`) needs the vendor
   **OceanDirect SDK** installed system-wide (Ocean Optics' own installer,
   lands in `C:\Program Files\Ocean Optics\OceanDirect SDK\Python`) — `uv
   sync` won't install this for you. Point this venv at it once with a
@@ -83,7 +83,7 @@ first: `MARA_HOST_UPLOAD_DIR`, the absolute host path of this repo's
 `uploads/` dir (pre-filled for this checkout's own path -- adjust if yours
 differs). `mara_system.worker` deliberately isn't containerized here (see
 that service's comment in `docker-compose.yml`) -- it needs USB/serial
-access to the Tsuru gantry that Docker Desktop on Windows doesn't pass
+access to the Tsubame gantry that Docker Desktop on Windows doesn't pass
 through to Linux containers, so it keeps running natively
 (`uv run python -m mara_system.worker`) on whatever machine is wired to the
 lab hardware. `MARA_HOST_UPLOAD_DIR` is what lets that native worker find a
@@ -95,7 +95,7 @@ container and referenced by its host path in the workflow input.
 ```
 mara_system/
   models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
-  activities.py   synthesize_film (stub) only -- Dobot/Tsuru activities live in their
+  activities.py   synthesize_film (stub) only -- Dobot/Tsubame activities live in their
                     own per-robot packages below
   workflows.py    FilmWorkflow/MaraRunWorkflow (demo), PickupWorkflow/MaraBatchWorkflow (real),
                     ManualFilmWorkflow/ManualRunWorkflow (manual, no activities)
@@ -112,21 +112,21 @@ mara_system/
     *.json        waypoints.json + inline/external/characterize_A1toD4.json, dobot.py's
                     own WAYPOINTS_FILES -- every well's real "{cell}_inline"/
                     "{cell}_external"/"characterize_{cell}" points
-  tsuru/
-    activities.py TsuruActivities (characterize_film)
-    tsuru_gantry.py real Tsuru positioning (tsuru_sdk)
+  Tsubame/
+    activities.py TsubameActivities (characterize_film)
+    tsubame_gantry.py real Tsubame positioning (tsubame_sdk)
     ocean_hdx.py    real PL spectrum capture (OceanDirect SDK)
-    connection.py, tsuru.py -- pre-tsuru_sdk local copies, not imported by tsuru_gantry.py/
-      ocean_hdx.py (those go through the external editable `tsuru_sdk` package instead)
+    connection.py -- pre-tsubame_sdk local copy, not imported by tsubame_gantry.py/
+      ocean_hdx.py (those go through the external editable `tsubame_sdk` package instead)
   robot_protocols/  reference-only / not wired into the Temporal pipeline (underscore = internal)
     protocols/mara_ot2.py  the actual OT-2 protocol file (uploaded to the robot, not imported here)
-    protocols/tsuru_camera_scan.py   standalone camera-scan script (Tsuru gantry + USB webcam via
+    protocols/tsubame_camera_scan.py   standalone camera-scan script (Tsubame gantry + USB webcam via
       OpenCV) -- not part of the Temporal pipeline, see "Standalone robot scripts" below
-    protocols/tsuru_pl_grid_scan.py  9-point-per-well PL grid scan -- reference copy carried over
+    protocols/tsubame_pl_grid_scan.py  9-point-per-well PL grid scan -- reference copy carried over
       from the real Mara repo; its `characterize.*`/`hardware.*` imports don't resolve in this repo yet
     kamome/  leftover from the Kamome rig this replaced
-    tests/  tsuru_test.py -- standalone park-sequence script, imported by
-      tsuru/tsuru_gantry.py (TsuruCharacterize.park's park_sequence) despite living here
+    tests/  tsubame_test.py -- standalone park-sequence script, imported by
+      Tsubame/tsubame_gantry.py (TsubameCharacterize.park's park_sequence) despite living here
     home/  standalone homing scripts (ot2_home.py works as-is; dobot_home.py/
            kamome_home.py are reference-only, same caveat as above)
   ot2/
@@ -161,7 +161,7 @@ uv run python -m mara_system.cli.status <run_id>
 ## Running the real batch pipeline
 
 This drives an actual OT-2 (or the mock robot -- see below), and can drive
-the real Dobot + Tsuru + Ocean HDX too.
+the real Dobot + Tsubame + Ocean HDX too.
 
 **1. Start the worker.** By default `transfer_film`/`characterize_film` are
 simulated -- nothing physical moves. To drive real hardware:
@@ -169,9 +169,9 @@ simulated -- nothing physical moves. To drive real hardware:
 ```powershell
 $env:MARA_LIVE_HARDWARE = "1"
 $env:DOBOT_IP = "192.168.5.1"              # the arm's real IP
-$env:TSURU_PORT = "COM6"                   # the gantry's serial port
-$env:TSURU_PLATE_TYPE = "Thinfilm_16"
-$env:TSURU_INTEGRATION_US = "500000"       # Ocean HDX integration time
+$env:TSUBAME_PORT = "COM6"                   # the gantry's serial port
+$env:TSUBAME_PLATE_TYPE = "Thinfilm_16"
+$env:TSUBAME_INTEGRATION_US = "500000"       # Ocean HDX integration time
 $env:MARA_RESULTS_DIR = "results"          # where PL spectra + summaries land
 
 uv run python -m mara_system.worker
@@ -182,7 +182,7 @@ excitation, then press Enter to capture background..."* for the Ocean HDX
 one-time dark-background calibration. Do that before any well gets
 characterized.
 
-Leave `MARA_LIVE_HARDWARE` unset (or `"0"`) to keep Dobot/Tsuru/Ocean HDX
+Leave `MARA_LIVE_HARDWARE` unset (or `"0"`) to keep Dobot/Tsubame/Ocean HDX
 simulated while still driving a *real* OT-2 -- useful for testing the
 marker-polling logic without touching the arm/gantry.
 
@@ -295,7 +295,7 @@ docstring).
   explicitly set it.
 - The deck-confirm gate (`approve_run` signal, blocking `wait_condition` in
   `MaraBatchWorkflow`) and the Ocean HDX background-calibration prompt
-  (blocking terminal `input()` in `TsuruActivities.connect()`) are both
+  (blocking terminal `input()` in `TsubameActivities.connect()`) are both
   real, deliberate human gates -- by design, not something to automate away.
   Don't send `approve_run(True)` without actually having checked the photo.
 - Each robot gets its own Temporal task queue with `max_concurrent_activities=1`,
@@ -312,29 +312,29 @@ tests. All need `uv sync --extra hardware` first.
 
 Per-well camera/PL-grid capture within the real batch pipeline goes through
 Temporal activities instead now -- `camera_capture` and
-`characterize_film_grid` on `TsuruActivities` (`mara_system/tsuru/activities.py`),
+`characterize_film_grid` on `TsubameActivities` (`mara_system/Tsubame/activities.py`),
 ported from the camera-scan and PL-grid-scan scripts below. `camera_capture`
 needs `MARA_CAMERA_LIVE=1` (plus optionally `CAMERA_INDEX`/`CAMERA_ZOOM`) in
 addition to `MARA_LIVE_HARDWARE=1` -- see CLAUDE.md's Architecture section.
 
-**Camera scan** (`tsuru_camera_scan.py`) -- sweeps a well-plate range with
-the Tsuru gantry, photographing each well with a USB webcam (OpenCV) and
+**Camera scan** (`tsubame_camera_scan.py`) -- sweeps a well-plate range with
+the Tsubame gantry, photographing each well with a USB webcam (OpenCV) and
 saving `{well}_{sample_id}.jpg` into an output dir:
 
 ```powershell
-uv run python -m mara_system.robot_protocols.protocols.tsuru_camera_scan Thinfilm_20 A1 D5 results\ samples.csv
+uv run python -m mara_system.robot_protocols.protocols.tsubame_camera_scan Thinfilm_20 A1 D5 results\ samples.csv
 ```
 
-`TSURU_PORT`/`CAMERA_INDEX`/`CAMERA_ZOOM` env vars override the gantry port,
+`TSUBAME_PORT`/`CAMERA_INDEX`/`CAMERA_ZOOM` env vars override the gantry port,
 webcam index, and an optional zoom level; the trailing `samples.csv` is
 optional and only used to name files by sample ID instead of well.
 
-**Gantry park** (`robot_protocols/tests/tsuru_test.py`) -- homes then parks
-the Tsuru gantry (x=0, y=0) directly over its own serial connection, out of
+**Gantry park** (`robot_protocols/tests/tsubame_test.py`) -- homes then parks
+the Tsubame gantry (x=0, y=0) directly over its own serial connection, out of
 the way of everything, e.g. so a robot arm can drop off a film:
 
 ```powershell
-uv run python -m mara_system.robot_protocols.tests.tsuru_test
+uv run python -m mara_system.robot_protocols.tests.tsubame_test
 ```
 
 Activate worker:
@@ -342,9 +342,9 @@ Activate worker:
 ```bash
 $env:MARA_LIVE_HARDWARE = "1"
 $env:DOBOT_IP = "192.168.1.106"
-$env:TSURU_PORT = "COM6"
-$env:TSURU_PLATE_TYPE = "Thinfilm_16"
-$env:TSURU_INTEGRATION_US = "500000"
+$env:TSUBAME_PORT = "COM6"
+$env:TSUBAME_PLATE_TYPE = "Thinfilm_16"
+$env:TSUBAME_INTEGRATION_US = "500000"
 $env:MARA_RESULTS_DIR = "results"
 $env:MARA_CAMERA_LIVE = "1"
 uv run python -m mara_system.worker

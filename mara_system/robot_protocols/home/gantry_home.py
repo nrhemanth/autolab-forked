@@ -1,8 +1,8 @@
-from tsuru_sdk.connection import TsuruConnection
+from tsubame_sdk.connection import TsubameConnection
 
-from mara_system.robot_protocols.tests.tsuru_test import park_sequence
+from mara_system.robot_protocols.tests.tsubame_test import park_sequence
 
 PORT = "COM6"
 
-with TsuruConnection(PORT) as conn:
+with TsubameConnection(PORT) as conn:
     park_sequence(conn)

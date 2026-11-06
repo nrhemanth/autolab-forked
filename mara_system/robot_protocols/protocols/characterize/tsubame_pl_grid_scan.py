@@ -1,7 +1,7 @@
-"""Orchestration entry point: scan a well-plate range with the Tsuru gantry,
+"""Orchestration entry point: scan a well-plate range with the Tsubame gantry,
 collecting 9 background-subtracted PL spectra per well - a 3x3 grid of points
 10mm apart, centered on the well's calibrated center - instead of just one
-spectrum at the center (see characterize/tsuru_pl_scan.py for the single-point
+spectrum at the center (see characterize/tsubame_pl_scan.py for the single-point
 version). Useful when the film doesn't reliably end up centered in the well.
 
 Grid points are labeled 1-9 like a numpad, 5 = center:
@@ -10,16 +10,16 @@ Grid points are labeled 1-9 like a numpad, 5 = center:
     7 8 9
 Collection snakes per well: 1>2>3>6>5>4>7>8>9 (row-major serpentine).
 
-No firmware or tsuru_sdk changes needed. Tsuru.move_well only knows how to
+No firmware or tsubame_sdk changes needed. Tsubame.move_well only knows how to
 target a labeled well on a *plate*, computed from a PlateType's geometry plus
 a PLATE_OFFSETS[plate_type][mode] anchor - there's no lower-level "nudge by
 X/Y mm" primitive exposed. So each real well's 3x3 grid is itself modeled as
 a temporary, throwaway 3-row/3-col PlateType (registered into
-tsuru_sdk.config.PLATE_TYPES under a scratch key) paired with a matching
-scratch tsuru_sdk.config.PLATE_OFFSETS["PL"] entry, algebraically placed so
+tsubame_sdk.config.PLATE_TYPES under a scratch key) paired with a matching
+scratch tsubame_sdk.config.PLATE_OFFSETS["PL"] entry, algebraically placed so
 that the grid's center well (its "B2") lands exactly on the real well's
-calibrated PL center - then scanned with the ordinary Tsuru.scan_plate().
-PL's offset is measured directly per plate type now (see tsuru_sdk/config.py
+calibrated PL center - then scanned with the ordinary Tsubame.scan_plate().
+PL's offset is measured directly per plate type now (see tsubame_sdk/config.py
 - PLATE_OFFSETS replaced the old shared-baseline-plus-delta scheme), so this
 just reads that offset straight off the real plate; there's no delta to
 cancel out anymore.
@@ -37,8 +37,8 @@ A1_FOKYMT_5.csv for A1's center point), so all 9 points per well plus every
 well/sample stay distinct.
 
 Usage:
-    python -m characterize.tsuru_pl_grid_scan Thinfilm_20 A1 D4 samples.csv results/
-    TSURU_PORT=COM6 python -m characterize.tsuru_pl_grid_scan Thinfilm_20 A1 D4 samples.csv
+    python -m characterize.tsubame_pl_grid_scan Thinfilm_20 A1 D4 samples.csv results/
+    TSUBAME_PORT=COM6 python -m characterize.tsubame_pl_grid_scan Thinfilm_20 A1 D4 samples.csv
 """
 
 from __future__ import annotations
@@ -48,20 +48,20 @@ import sys
 import time
 from pathlib import Path
 
-from characterize.tsuru_pl_scan import read_sample_ids, write_spectrum_csv, write_spectrum_txt
+from characterize.tsubame_pl_scan import read_sample_ids, write_spectrum_csv, write_spectrum_txt
 from hardware.ocean_HDX import OceanHDX
 from hardware.tsuru import PORT as DEFAULT_PORT
-from tsuru_sdk import Mode, Tsuru
-from tsuru_sdk import config as tsuru_config
-from tsuru_sdk.config import PLATE_TYPES, PlateType, ProbeOffset
-from tsuru_sdk.tsuru import _well_row_col
+from tsubame_sdk import Mode, Tsubame
+from tsubame_sdk import config as tsubame_config
+from tsubame_sdk.config import PLATE_TYPES, PlateType, ProbeOffset
+from tsubame_sdk.tsubame import _well_row_col
 
 GRID_STEP_MM = 15.0  # spacing between adjacent grid points, in both X and Y
 GRID_COL_DIST = GRID_STEP_MM  # +X = further right, matching every real PlateType's convention
 GRID_ROW_DIST = GRID_STEP_MM  # see "Sign caveat" in the module docstring
 GRID_KEY = "_pl_grid_scan_scratch"  # scratch PLATE_TYPES entry, overwritten per well
 
-# Tsuru.scan_plate fires each move_well the instant the previous one reports
+# Tsubame.scan_plate fires each move_well the instant the previous one reports
 # "At well", with no settle time - at the grid's tight 10-15mm spacing the
 # back-to-back direction reversals (e.g. row A's A1->A2->A3 immediately
 # followed by row B running the other way) were observed to make the gantry
@@ -79,7 +79,7 @@ def register_grid_plate_type(plate_type: str, well: str) -> None:
     lands on `well`'s calibrated PL center on `plate_type` - see module
     docstring for the derivation."""
     plate = PLATE_TYPES[plate_type]
-    offset = tsuru_config.PLATE_OFFSETS[plate_type]["PL"]
+    offset = tsubame_config.PLATE_OFFSETS[plate_type]["PL"]
     well_row, well_col = _well_row_col(well)
 
     center_x = offset.offset_x + (well_col - 1) * plate.col_dist
@@ -91,7 +91,7 @@ def register_grid_plate_type(plate_type: str, well: str) -> None:
         rows=3,
         cols=3,
     )
-    tsuru_config.PLATE_OFFSETS[GRID_KEY] = {
+    tsubame_config.PLATE_OFFSETS[GRID_KEY] = {
         "PL": ProbeOffset(offset_x=center_x - GRID_COL_DIST, offset_y=center_y - GRID_ROW_DIST),
     }
 
@@ -102,7 +102,7 @@ def main(plate_type: str, start_well: str, end_well: str, samples_csv: Path, out
         raise ValueError(f"Unknown plate type '{plate_type}'. Available: {available}")
 
     sample_ids = read_sample_ids(samples_csv)
-    tsuru_port = os.environ.get("TSURU_PORT", DEFAULT_PORT)
+    tsubame_port = os.environ.get("TSUBAME_PORT", DEFAULT_PORT)
     out_dir.mkdir(parents=True, exist_ok=True)
     scanned: list[str] = []
 
@@ -112,7 +112,7 @@ def main(plate_type: str, start_well: str, end_well: str, samples_csv: Path, out
         wavelengths = spec.get_wavelengths()
         metadata = spec.get_metadata()
 
-        with Tsuru(tsuru_port) as gantry:
+        with Tsubame(tsubame_port) as gantry:
             gantry.home()
 
             def on_well(well: str) -> None:

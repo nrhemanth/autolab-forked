@@ -1,4 +1,4 @@
-# Tsuru/connection.py
+# Tsubame/connection.py
 """
 Manages the serial connection to the Arduino.
 Both the scan and calibration sketches use 9600 baud.
@@ -8,18 +8,18 @@ import serial
 import time
 
 
-class TsuruConnection:
+class TsubameConnection:
     """
-    Opens and holds the serial port to the Tsuru Arduino.
+    Opens and holds the serial port to the Tsubame Arduino.
 
     Usage:
-        conn = TsuruConnection("COM3")
+        conn = TsubameConnection("COM3")
         conn.open()
         conn.send("scan_select,...")
         conn.close()
 
     Or as a context manager:
-        with TsuruConnection("COM3") as conn:
+        with TsubameConnection("COM3") as conn:
             conn.send(...)
     """
 
@@ -50,7 +50,7 @@ class TsuruConnection:
         """
         Send "ping" and check for a "pong" reply from the Arduino.
 
-        Requires firmware that understands "ping" (Tsuru_Firmware.ino).
+        Requires firmware that understands "ping" (Tsubame_Firmware.ino).
         Returns True if "pong" was received within `timeout` seconds.
         """
         if not self._ser or not self._ser.is_open:

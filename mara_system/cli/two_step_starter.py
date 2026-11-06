@@ -32,7 +32,7 @@ mara_drop_cast.py, e.g.:
 
 Once each well anneals, it's transferred automatically onto its own
 characterization plate (see workflows.py's transfer_to_characterization) --
-a separate, human-placed plate, not mounted on the Tsuru gantry. Move that
+a separate, human-placed plate, not mounted on the Tsubame gantry. Move that
 plate onto the gantry by hand, then signal that well's own TwoStepFilmWorkflow
 child so grid PL characterization can start:
 

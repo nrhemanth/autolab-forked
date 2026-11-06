@@ -559,7 +559,7 @@ dependencies = [
 hardware = [
     { name = "dobottcp" },
     { name = "opencv-python" },
-    { name = "tsuru" },
+    { name = "tsubame" },
 ]
 
 [package.metadata]
@@ -574,7 +574,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.3" },
     { name = "python-multipart", specifier = ">=0.0.12" },
     { name = "temporalio", specifier = ">=1.30.0" },
-    { name = "tsuru", marker = "extra == 'hardware'", editable = "../Tsuru" },
+    { name = "tsubame", marker = "extra == 'hardware'", editable = "../Tsubame" },
     { name = "uvicorn", specifier = ">=0.32.0" },
 ]
 provides-extras = ["hardware"]
@@ -616,9 +616,9 @@ wheels = [
 ]
 
 [[package]]
-name = "tsuru"
+name = "tsubame"
 version = "0.1.0"
-source = { editable = "../Tsuru" }
+source = { editable = "../Tsubame" }
 dependencies = [
     { name = "pyserial" },
 ]

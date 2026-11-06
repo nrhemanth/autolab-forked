@@ -1,14 +1,14 @@
-"""Orchestration entry point: scan a well-plate range with the Tsuru gantry,
+"""Orchestration entry point: scan a well-plate range with the Tsubame gantry,
 photographing each well with the USB camera and saving each shot as
 "{well}_{ID}.jpg" (e.g. "A1_FOKYMT.jpg").
 
-Tsuru replacement for preruns/pl_scan.py's Kamome-based version. Doesn't
-touch the OT-2 at all - drives the Tsuru gantry (tsuru_sdk.Tsuru) directly,
+Tsubame replacement for preruns/pl_scan.py's Kamome-based version. Doesn't
+touch the OT-2 at all - drives the Tsubame gantry (tsubame_sdk.Tsubame) directly,
 on its own serial connection, plus a USB webcam via OpenCV (opened directly
 by device index, so the Windows Camera app doesn't need to be running).
 
 Unlike the Kamome version, well iteration doesn't need to be hand-rolled
-here - Tsuru.scan_plate() already sweeps a plate's well range itself and
+here - Tsubame.scan_plate() already sweeps a plate's well range itself and
 calls back per well once the gantry has arrived and settled.
 
 Sample IDs come from an optional CSV with "well" and "ID" (or "sample_id")
@@ -16,8 +16,8 @@ columns - same shape as protocols/2D_mapbi3_perovskite_test.py's BATCH_CSV.
 Wells with no matching row are saved as just "{well}.jpg".
 
 Usage:
-    uv run python -m mara_system.robot_protocols.protocols.characterize.tsuru_camera_scan Thinfilm_20 A1 D5 results/ samples.csv
-    TSURU_PORT=COM5 CAMERA_INDEX=1 uv run python -m mara_system.robot_protocols.protocols.characterize.tsuru_camera_scan Thinfilm_20 A1 D5
+    uv run python -m mara_system.robot_protocols.protocols.characterize.tsubame_camera_scan Thinfilm_20 A1 D5 results/ samples.csv
+    TSUBAME_PORT=COM5 CAMERA_INDEX=1 uv run python -m mara_system.robot_protocols.protocols.characterize.tsubame_camera_scan Thinfilm_20 A1 D5
 
 CAMERA_ZOOM (optional) sets cv2.CAP_PROP_ZOOM after opening the camera - only
 takes effect if the camera exposes a UVC zoom control; fixed-lens webcams
@@ -36,18 +36,18 @@ from pathlib import Path
 
 import cv2
 
-from tsuru_sdk import Mode, Tsuru
-from tsuru_sdk.config import PLATE_TYPES
+from tsubame_sdk import Mode, Tsubame
+from tsubame_sdk.config import PLATE_TYPES
 
-from mara_system.tsuru.tsuru_gantry import DEFAULT_PORT
+from mara_system.Tsubame.tsubame_gantry import DEFAULT_PORT
 
 DEFAULT_CAMERA_INDEX = 0
 WARMUP_SECONDS = 1.0  # let the grabber thread get a first frame + exposure settle before scanning
 
-# Tsuru.scan_plate fires each move_well the instant the previous one reports
+# Tsubame.scan_plate fires each move_well the instant the previous one reports
 # "At well", with no settle time - the serpentine sweep reverses X direction
 # every other row, and back-to-back reversals were observed to make the
-# gantry drift (see characterize/tsuru_pl_grid_scan.py, where this was first
+# gantry drift (see characterize/tsubame_pl_grid_scan.py, where this was first
 # hit at tighter spacing). Dwell after each well before the next move_well
 # goes out. Override via env var to tune without editing code.
 SETTLE_SECONDS = float(os.environ.get("SETTLE_SECONDS", "0.4"))
@@ -114,7 +114,7 @@ class LiveFrameGrabber:
     during that window, so frames pile up unread in the driver's buffer. A
     fixed post-arrival "flush for N seconds" can't reliably outrun that
     backlog (worst case is the very first well, which also eats the
-    Tsuru connection's ~2s reset delay before any move even starts) - it's
+    Tsubame connection's ~2s reset delay before any move even starts) - it's
     guessing a constant against an unknown backlog depth. Reading
     continuously in the background sidesteps the problem entirely: there's
     never a backlog to catch up on, because something is always draining
@@ -157,7 +157,7 @@ def main(plate_type: str, start_well: str, end_well: str, out_dir: Path, csv_pat
         available = ", ".join(PLATE_TYPES.keys())
         raise ValueError(f"Unknown plate type '{plate_type}'. Available: {available}")
 
-    tsuru_port = os.environ.get("TSURU_PORT", DEFAULT_PORT)
+    tsubame_port = os.environ.get("TSUBAME_PORT", DEFAULT_PORT)
     camera_index = int(os.environ.get("CAMERA_INDEX", DEFAULT_CAMERA_INDEX))
     out_dir.mkdir(parents=True, exist_ok=True)
     well_ids = load_well_ids(csv_path) if csv_path else {}
@@ -184,7 +184,7 @@ def main(plate_type: str, start_well: str, end_well: str, out_dir: Path, csv_pat
             print(f"[{well}] saved {out_path.name}")
             time.sleep(SETTLE_SECONDS)
 
-        with Tsuru(tsuru_port) as gantry:
+        with Tsubame(tsubame_port) as gantry:
             gantry.home()
             gantry.scan_plate(Mode.CAMERA, plate_type, start_well, end_well, on_well=on_well)
             gantry.home()  # park

@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Temporal-orchestrated pipeline for Mara's self-driving thin-film lab: an
-Opentrons OT-2 (synthesis), a Dobot Magician E6 (transfer), and a Tsuru
+Opentrons OT-2 (synthesis), a Dobot Magician E6 (transfer), and a Tsubame
 gantry + Ocean HDX spectrometer (PL characterization). All code lives under
 `mara_system/`.
 
@@ -36,9 +36,9 @@ Setup:
 uv sync --extra hardware
 ```
 `--extra hardware` is only needed by `mara_system.worker` (via
-`dobot/activities.py`/`tsuru/activities.py`) -- pulls in one non-PyPI dependency, `tsuru`
-(editable, from `../Tsuru` — must exist as a sibling checkout, exposing the
-`tsuru_sdk` package) and requires the vendor OceanDirect SDK to be
+`dobot/activities.py`/`Tsubame/activities.py`) -- pulls in one non-PyPI dependency, `tsubame`
+(editable, from `../Tsubame` — must exist as a sibling checkout, exposing the
+`tsubame_sdk` package) and requires the vendor OceanDirect SDK to be
 installed system-wide for live Ocean HDX use (see README.md for the
 one-time `.pth` file setup). None of that's needed for `workflows.py`/
 `dashboard.py`, which stay hardware-free by design (see the determinism
@@ -82,7 +82,7 @@ uv run python -m mara_system.cli.manual_status <run_id>
 
 Real batch pipeline — worker (defaults to simulated `transfer_film`/
 `characterize_film`/`activate_heater`; set `MARA_LIVE_HARDWARE=1` plus
-`DOBOT_IP`, `TSURU_PORT`, `TSURU_PLATE_TYPE`, `TSURU_INTEGRATION_US`,
+`DOBOT_IP`, `TSUBAME_PORT`, `TSUBAME_PLATE_TYPE`, `TSUBAME_INTEGRATION_US`,
 `MARA_RESULTS_DIR`, `IKA_PORT` (internal/deck hotplate) and, for
 `TwoStepSynthesisWorkflow` only, `IKA_EXTERNAL_PORT` (the separate external
 annealing hotplate — a second, physically distinct IKA RCT 5) to drive real
@@ -113,13 +113,13 @@ There is no automated test suite or lint config in this project yet.
 **Determinism boundary (`workflows.py` vs. activities):** workflow code
 must stay deterministic/replayable — no `CapyClient`/pyserial/socket/
 stdin/print/`datetime.now()` in `workflows.py`. All real I/O lives in
-`activities.py`, `dobot/activities.py`, `tsuru/activities.py`, and
+`activities.py`, `dobot/activities.py`, `Tsubame/activities.py`, and
 `mara_system/ot2/activities.py`; workflows invoke activities by name
 string, keeping workflow imports limited to shared DTOs and the SDK. When
 touching workflow code, preserve this split.
 
 **Per-robot task queues, one concurrency slot each:** `OT2_QUEUE`,
-`DOBOT_QUEUE`, `TSURU_QUEUE` (defined in `workflows.py`) each get their own
+`DOBOT_QUEUE`, `TSUBAME_QUEUE` (defined in `workflows.py`) each get their own
 `Worker` with `max_concurrent_activities=1` in `worker.py`, matching the
 physical constraint of one arm / one gantry / one robot. Different films
 still progress through different robots concurrently. Don't raise the
@@ -127,30 +127,30 @@ concurrency limit without also making the underlying driver thread-safe.
 
 **Live/simulated toggle is per-activity, not per-workflow:** the same
 workflow code drives either a safe simulation or real hardware depending on
-the `live` flag passed into `DobotActivities`/`TsuruActivities` at worker
+the `live` flag passed into `DobotActivities`/`TsubameActivities` at worker
 startup (`MARA_LIVE_HARDWARE`). `synthesize_film` (used only by the
 `MaraRunWorkflow` demo path) is always simulated — there's no live version.
-Real hardware connections (Dobot, Tsuru gantry, Ocean HDX, and — if
+Real hardware connections (Dobot, Tsubame gantry, Ocean HDX, and — if
 `MARA_CAMERA_LIVE=1` — a USB webcam) are opened once per worker process and
 reused across every film in a run; reconnecting per activity call would be
-slow (Dobot) or actively wrong (Tsuru loses the Arduino's calibrated state;
+slow (Dobot) or actively wrong (Tsubame loses the Arduino's calibrated state;
 Ocean HDX would lose its captured background).
 
-**`TsuruActivities` has two other activities besides `characterize_film`,
+**`TsubameActivities` has two other activities besides `characterize_film`,
 both ported from standalone `robot_protocols/protocols/characterize/` scripts and
 sharing `arm_lock`/`characterize_film`'s DANGER_WELLS-adjacent collision
 coordination the same way:** `characterize_film_grid` (from
-`tsuru_pl_grid_scan.py`) does a 9-point 3x3 PL grid scan of one well instead
+`tsubame_pl_grid_scan.py`) does a 9-point 3x3 PL grid scan of one well instead
 of a single center point, returning a `list[StageResult]`, one per grid
-point (`TsuruCharacterize.characterize_grid`/`_register_grid_plate_type` in
-`tsuru_gantry.py` do the scratch-`PlateType` math); `camera_capture` (from
-`tsuru_camera_scan.py`) photographs one well with a USB webcam
-(`tsuru/camera.py`'s `LiveFrameGrabber`), gated independently by
+point (`TsubameCharacterize.characterize_grid`/`_register_grid_plate_type` in
+`tsubame_gantry.py` do the scratch-`PlateType` math); `camera_capture` (from
+`tsubame_camera_scan.py`) photographs one well with a USB webcam
+(`Tsubame/camera.py`'s `LiveFrameGrabber`), gated independently by
 `camera_live`/`MARA_CAMERA_LIVE` since no existing pipeline step already
 needs it live. `characterize_film` itself also now writes a companion
 OceanView-format `.txt` file next to its CSV (`ocean_hdx.py`'s
 `format_oceanview_txt`/`OceanHDXMetadata`, ported from
-`tsuru_pl_scan.py` — that script's single-point capture was otherwise
+`tsubame_pl_scan.py` — that script's single-point capture was otherwise
 identical to what `characterize_film` already did).
 
 **Real pipeline has no per-well synthesize activity.** Unlike
@@ -314,35 +314,35 @@ mounted on the gantry. The `TwoStepFilmWorkflow` child that takes over from
 there enforces whatever's left of `POST_ANNEAL_COOLDOWN` (5 min) counted
 from when the film landed on that plate (`char_transfer.end_time`), then
 waits for a human to click "Characterize" (`mark_characterize_ready`)
-confirming they've physically placed the plate onto the Tsuru gantry —
+confirming they've physically placed the plate onto the Tsubame gantry —
 grid PL characterization starts immediately on that click, unlike
 `PickupWorkflow`'s own `mark_characterize_ready`, which waits a further
 `CHARACTERIZE_START_DELAY` after the click.
 
-**Dobot/Tsuru arm collision avoidance (`dobot/activities.py`, `tsuru/activities.py`, `worker.py`):**
+**Dobot/Tsubame arm collision avoidance (`dobot/activities.py`, `Tsubame/activities.py`, `worker.py`):**
 carried over from the Kamome rig this replaced — the probe rests near the
 A1 side of the plate, so a Dobot transfer into `DANGER_WELLS` (`A1`, `A2`,
 `B1`, `B2`) can physically hit it unless the gantry parks clear first.
-**`TsuruCharacterize.home()` and `tsuru_sdk.Tsuru.home()` are two different
+**`TsubameCharacterize.home()` and `tsubame_sdk.Tsubame.home()` are two different
 positions, not aliases of each other — mixing them up caused a real
-near-collision on the bench.** `tsuru_sdk.Tsuru.home()` (the raw firmware
+near-collision on the bench.** `tsubame_sdk.Tsubame.home()` (the raw firmware
 `home` command) moves straight to the firmware's own hardcoded `(0, 0)`
-(`Tsuru_Firmware.ino`'s `homex = 0, homey = 0`) — a position that was never
-verified clear from an arbitrary well. `TsuruCharacterize.home()` instead
+(`Tsubame_Firmware.ino`'s `homex = 0, homey = 0`) — a position that was never
+verified clear from an arbitrary well. `TsubameCharacterize.home()` instead
 sends the raw `park,home,{X},{Y}` command to
-`tsuru_sdk.config.HOME_POSITIONS["home"]` — a *different* point, actually
+`tsubame_sdk.config.HOME_POSITIONS["home"]` — a *different* point, actually
 measured safe on the physical rig — and is what `characterize()`,
 `characterize_grid()`, and `position_camera()` all route every well move
 through (home → well → home, not a direct path from wherever the gantry
-previously sat). `TsuruCharacterize.park()` is the separate, further step
+previously sat). `TsubameCharacterize.park()` is the separate, further step
 for full Dobot clearance: the same safe `home()` waypoint first, then the
 raw `park,park,0,0` command on to the true `(0, 0)` park position — via
-`robot_protocols/tests/tsuru_test.py`'s `park_sequence()`, since
-`tsuru_sdk.Tsuru` doesn't expose either step as a method of its own. No
+`robot_protocols/tests/tsubame_test.py`'s `park_sequence()`, since
+`tsubame_sdk.Tsubame` doesn't expose either step as a method of its own. No
 Dobot transfer leg calls `park()` (or any gantry method) anymore — every
 `DANGER_WELLS`-adjacent guard that used to call it before a transfer
 (`park_for_transfer`, held under `arm_lock`) was removed once the rig's
-geometry stopped putting the Dobot near the Tsuru probe on any leg,
+geometry stopped putting the Dobot near the Tsubame probe on any leg,
 `transfer_to_characterization` included once its characterization plate
 became a separate, human-placed item instead of something gantry-mounted
 (see the "Hot-cast timing" note above). `park()` today is reachable only as
@@ -351,16 +351,16 @@ an explicit manual action — the `park_gantry` activity/`ParkGantryWorkflow`
 `characterize_grid()`/`characterize_grid_multi()`/`camera_captures()` to
 leave the gantry clear when those sweeps finish.
 `characterize_film`/`characterize_film_grid`/`camera_capture` call
-`TsuruCharacterize.home()` (via
+`TsubameCharacterize.home()` (via
 `characterize()`/`characterize_grid()`/`position_camera()`), never `park()`
 directly, since they only need the safe waypoint. Unlike Kamome's
-`park(side)`, Tsuru's home/park positions aren't directional, so there's no
-side argument anymore. `TsuruActivities` still holds its own
+`park(side)`, Tsubame's home/park positions aren't directional, so there's no
+side argument anymore. `TsubameActivities` still holds its own
 `asyncio.Lock` (`arm_lock`, constructed once in `worker.py`) to serialize
 its own gantry-moving activities against each other, but `DobotActivities`
-no longer takes this lock (or a `TsuruActivities` reference) at all — the
+no longer takes this lock (or a `TsubameActivities` reference) at all — the
 two robots' activities no longer coordinate with each other in any way.
-`DANGER_WELLS` itself hasn't been re-verified on the physical Tsuru bench —
+`DANGER_WELLS` itself hasn't been re-verified on the physical Tsubame bench —
 confirm before trusting it live.
 
 **Marker-polling cursor only advances past resolved commands**
@@ -382,8 +382,8 @@ activities are called with `RetryPolicy(maximum_attempts=1)` deliberately —
 an auto-retry of the first would re-upload and re-snap from scratch, and of
 the second would risk double-playing a run. The Ocean HDX background
 capture used to be a blocking terminal `input()` prompt inside
-`TsuruActivities.connect()`; it's now its own `capture_background` activity
-(`CaptureBackgroundWorkflow`, `TSURU_QUEUE`), triggered on demand from the
+`TsubameActivities.connect()`; it's now its own `capture_background` activity
+(`CaptureBackgroundWorkflow`, `TSUBAME_QUEUE`), triggered on demand from the
 dashboard's "Capture background" button instead of blocking worker startup.
 `connect()` still opens the Ocean HDX session but no longer captures a
 background itself. The human action stays exactly as deliberate — cap the
@@ -446,7 +446,7 @@ str values; just don't change the field's declared type to `FilmStatus`.
 ```
 mara_system/
   models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
-  activities.py   synthesize_film (stub) only -- Dobot/Tsuru activities live in their
+  activities.py   synthesize_film (stub) only -- Dobot/Tsubame activities live in their
                     own per-robot packages below
   workflows.py    FilmWorkflow/MaraRunWorkflow (demo), PickupWorkflow/MaraBatchWorkflow (real),
                     ManualFilmWorkflow/ManualRunWorkflow (manual, no activities)
@@ -463,15 +463,15 @@ mara_system/
     *.json        waypoints.json + inline/external/characterize_A1toD4.json,
                     dobot.py's own WAYPOINTS_FILES -- every well's real
                     "{cell}_inline"/"{cell}_external"/"characterize_{cell}" points
-  tsuru/
-    activities.py TsuruActivities (characterize_film, characterize_films,
+  Tsubame/
+    activities.py TsubameActivities (characterize_film, characterize_films,
                     characterize_film_grid, camera_capture, capture_background,
                     zero_gantry)
-    tsuru_gantry.py real Tsuru positioning (tsuru_sdk) + characterize_grid's scratch-PlateType math
+    tsubame_gantry.py real Tsubame positioning (tsubame_sdk) + characterize_grid's scratch-PlateType math
     ocean_hdx.py    real PL spectrum capture (OceanDirect SDK) + OceanView .txt export
     camera.py       USB webcam capture for camera_capture (LiveFrameGrabber)
-    connection.py, tsuru.py -- pre-tsuru_sdk local copies, not imported by tsuru_gantry.py/
-      ocean_hdx.py (those go through the external editable `tsuru_sdk` package instead)
+    connection.py -- pre-tsubame_sdk local copy, not imported by tsubame_gantry.py/
+      ocean_hdx.py (those go through the external editable `tsubame_sdk` package instead)
   hotplate/
     activities.py HeaterActivities (activate_heater, deactivate_heater)
     hp_rct5.py    real IKA RCT 5 hotplate control (raw pyserial, IKA NAMUR protocol)
@@ -479,13 +479,13 @@ mara_system/
             scripts and fixtures -- don't import from workflow/activity code except
             where noted below)
     protocols/mara_ot2.py       the actual OT-2 protocol file (uploaded to the robot, not imported here)
-    protocols/kamome_gantry.py, tsuru_camera_scan.py, tsuru_pl_grid_scan.py -- standalone
+    protocols/kamome_gantry.py, tsubame_camera_scan.py, tsubame_pl_grid_scan.py -- standalone
       protocol/scan scripts, not used by the Temporal pipelines
     kamome/  leftover from the Kamome rig this replaced
     home/    standalone homing scripts (ot2_home.py works as-is; dobot_home.py/
              kamome_home.py are reference-only and don't currently resolve)
-    tests/   tsuru_test.py -- standalone park-sequence script, imported by
-             tsuru/tsuru_gantry.py (TsuruCharacterize.park's park_sequence)
+    tests/   tsubame_test.py -- standalone park-sequence script, imported by
+             Tsubame/tsubame_gantry.py (TsubameCharacterize.park's park_sequence)
              despite living here
   ot2/
     runtime.py    CapyClient -- HTTP client for the OT-2's Opentrons API
@@ -507,33 +507,33 @@ mara_system/
   away. Sending `approve_run(True)` without a human having actually checked
   the deck photo, or triggering `capture_background` without having
   actually capped the probe first, defeats the whole point of the gate.
-- **The Tsuru gantry's coordinate system doesn't survive a worker
-  restart.** `tsuru_sdk.connection.TsuruConnection.open()` resets the
+- **The Tsubame gantry's coordinate system doesn't survive a worker
+  restart.** `tsubame_sdk.connection.TsubameConnection.open()` resets the
   Arduino on every new serial connection (see its own `reset_delay`
   docstring), which resets the firmware's stepper position counters to
   wherever the gantry physically happens to be at that moment — not the
   true, physically-measured origin. `zero_gantry`
-  (`TsuruCharacterize.zero()`, `tsuru/activities.py`) re-anchors it, but
+  (`TsubameCharacterize.zero()`, `Tsubame/activities.py`) re-anchors it, but
   only means anything if the gantry was manually pushed to its real
   hard-stop corner (probe fully left, plate fully away from the motor)
   immediately beforehand. **`ZeroGantryWorkflow` — the only workflow that
   ever called the `zero_gantry` activity — was removed**, so as of now
   nothing in this codebase can actually trigger that calibration step; a
   new one-off workflow/script would need to call `"zero_gantry"` by name
-  against `TSURU_QUEUE` to run it again. This was already a soft
+  against `TSUBAME_QUEUE` to run it again. This was already a soft
   requirement rather than a hard-enforced one:
-  `TsuruActivities._require_zeroed()`, which used to block
+  `TsubameActivities._require_zeroed()`, which used to block
   `characterize_film`/`characterize_films`/`characterize_film_grid`/
   `camera_capture`/`park_for_transfer` from running live until `zero_gantry`
   had succeeded that session, was itself removed earlier as "redundant
   friction" once calibration became a one-time manual step before a run
-  (see `TsuruActivities`' own class docstring) — so none of those
+  (see `TsubameActivities`' own class docstring) — so none of those
   activities refuse to run live for lack of a zero anymore, they'll just
   silently trust whatever origin the Arduino picked up on its last serial
   reset. This was the real root cause behind a recurring "home moves to the
   wrong place" bug that looked at first like a Python/coordinate bug but
   wasn't — worth remembering if it resurfaces now that nothing re-zeroes
-  automatically. On top of that, `TsuruCharacterize` (`tsuru_gantry.py`)
+  automatically. On top of that, `TsubameCharacterize` (`tsubame_gantry.py`)
   tracks its own last commanded waypoint (`_last_position`) and `zero()`
   refuses to run at all if that was `home()` — `HOME_POSITIONS["home"]` is
   only a verified-safe waypoint, not the true hard-stop corner, so zeroing

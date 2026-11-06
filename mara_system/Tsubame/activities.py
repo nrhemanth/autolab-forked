@@ -1,14 +1,14 @@
-"""Tsuru-facing activities.
+"""Tsubame-facing activities.
 
-characterize_film/characterize_film_grid wire to the real Tsuru gantry +
+characterize_film/characterize_film_grid wire to the real Tsubame gantry +
 Ocean HDX spectrometer drivers (this package); camera_capture wires to a USB
 webcam via camera.py. There is no dry-run/simulated mode here -- every
 activity always drives real hardware.
 
 All real hardware connections are opened once per worker process (see
 worker.py) and reused across every film in a run, not reconnected per
-activity call -- reconnecting per call is actively wrong for Tsuru (resets
-the Arduino's calibrated state, see tsuru_gantry.py) and for Ocean HDX
+activity call -- reconnecting per call is actively wrong for Tsubame (resets
+the Arduino's calibrated state, see tsubame_gantry.py) and for Ocean HDX
 (would lose the captured background).
 
 See mara_system/dobot/activities.py for the Dobot counterpart
@@ -27,13 +27,13 @@ import cv2
 from temporalio import activity
 
 from mara_system.models import StageResult
-from mara_system.tsuru.camera import DEFAULT_CAMERA_INDEX, WARMUP_SECONDS, LiveFrameGrabber, apply_zoom, open_camera
-from mara_system.tsuru.tsuru_gantry import TsuruCharacterize
-from mara_system.tsuru.ocean_hdx import OceanHDX, format_oceanview_txt
+from mara_system.Tsubame.camera import DEFAULT_CAMERA_INDEX, WARMUP_SECONDS, LiveFrameGrabber, apply_zoom, open_camera
+from mara_system.Tsubame.tsubame_gantry import TsubameCharacterize
+from mara_system.Tsubame.ocean_hdx import OceanHDX, format_oceanview_txt
 
 
-class TsuruActivities:
-    """Owns one persistent Tsuru serial session, Ocean HDX USB session, and
+class TsubameActivities:
+    """Owns one persistent Tsubame serial session, Ocean HDX USB session, and
     USB webcam session for the whole worker process. connect() opens the
     Ocean HDX session but does NOT capture its background -- that's the
     separate capture_background activity, run on demand (e.g. from the
@@ -82,7 +82,7 @@ class TsuruActivities:
         camera_zoom: float | None = None,
     ):
         self.results_dir = results_dir
-        self._gantry = TsuruCharacterize(port=port, plate_type=plate_type)
+        self._gantry = TsubameCharacterize(port=port, plate_type=plate_type)
         self._spectrometer = OceanHDX(integration_time_us=integration_time_us) if spectrometer_live else None
         self._wavelengths: list[float] | None = None
         self._arm_lock = arm_lock
@@ -102,7 +102,7 @@ class TsuruActivities:
         # Best-effort: the webcam is the one piece of hardware here with no
         # existing pipeline step that already depends on it (see the module
         # docstring), so a bad/disconnected/driver-broken camera shouldn't
-        # take down Dobot+Tsuru+OT2 along with it. camera_capture/
+        # take down Dobot+Tsubame+OT2 along with it. camera_capture/
         # camera_captures raise if self._camera is still None when called.
         try:
             self._camera = open_camera(self._camera_index)
@@ -154,25 +154,25 @@ class TsuruActivities:
         physically is right now -- a real hardware action, meant to be
         triggered explicitly, only after a human has physically pushed the
         gantry by hand to its true hard-stop corner (probe fully left,
-        plate fully away from the motor -- see TsuruCharacterize.zero()'s
+        plate fully away from the motor -- see TsubameCharacterize.zero()'s
         own docstring). No workflow in this codebase currently calls this
         activity (ZeroGantryWorkflow, its former one-shot dashboard
         wrapper, was removed) -- reaching it today means writing a new
         one-off workflow/script that calls "zero_gantry" by name against
-        TSURU_QUEUE. Nothing else in this class requires this to have run
-        -- see TsuruActivities' own class docstring for why that
-        requirement was removed. TsuruCharacterize.zero() itself still
+        TSUBAME_QUEUE. Nothing else in this class requires this to have run
+        -- see TsubameActivities' own class docstring for why that
+        requirement was removed. TsubameCharacterize.zero() itself still
         refuses to run at all if this class's own last commanded gantry
         move was home() -- only park() or an untracked/fresh position (a
         manual push, or a new connect()) are trusted; see that method's
         docstring."""
         await asyncio.to_thread(self._gantry.zero)
-        activity.logger.info("[Tsuru] gantry zeroed")
+        activity.logger.info("[Tsubame] gantry zeroed")
         return "zeroed"
 
     @activity.defn(name="park_gantry")
     async def park_gantry(self) -> str:
-        """Moves the gantry through TsuruCharacterize.park()'s two-step
+        """Moves the gantry through TsubameCharacterize.park()'s two-step
         sequence (home waypoint, then true (0, 0) park) -- a real hardware
         action, meant to be triggered explicitly (e.g. the dashboard's
         "Park gantry" button, or automatically once every well's PL read is
@@ -181,7 +181,7 @@ class TsuruActivities:
         leg calls this itself anymore -- none of them touch the gantry (see
         dobot/activities.py)."""
         await asyncio.to_thread(self._gantry.park)
-        activity.logger.info("[Tsuru] gantry parked")
+        activity.logger.info("[Tsubame] gantry parked")
         return "parked"
 
     @activity.defn(name="capture_background")
@@ -201,7 +201,7 @@ class TsuruActivities:
 
         await asyncio.to_thread(self._spectrometer.capture_background)
         self._wavelengths = self._spectrometer.get_wavelengths()
-        activity.logger.info("[Tsuru] Ocean HDX background captured")
+        activity.logger.info("[Tsubame] Ocean HDX background captured")
         return "background captured"
 
     @activity.defn(name="characterize_film")
@@ -210,7 +210,7 @@ class TsuruActivities:
         else "{well}_0.csv"/".txt" -- point is always 0 here (a single-point
         read), distinct from characterize_film_grid's 1-9 numbered points."""
         start = datetime.now(timezone.utc)
-        activity.logger.info(f"[Tsuru] starting {well}")
+        activity.logger.info(f"[Tsubame] starting {well}")
         # point is always 0 here -- a single-point read, distinct from
         # characterize_film_grid's 1-9 numbered points.
         stem = f"PL_{well}_{sample_id}_0" if sample_id else f"{well}_0"
@@ -235,7 +235,7 @@ class TsuruActivities:
             async with self._arm_lock:
                 await asyncio.to_thread(_do_no_spectrometer)
             end = datetime.now(timezone.utc)
-            activity.logger.info(f"[Tsuru] finished {well} (no spectrometer attached, spectrum skipped)")
+            activity.logger.info(f"[Tsubame] finished {well} (no spectrometer attached, spectrum skipped)")
             return StageResult(
                 well=well,
                 start_time=start.isoformat(),
@@ -264,7 +264,7 @@ class TsuruActivities:
         peak_intensity = max(intensities)
         peak_wavelength = self._wavelengths[intensities.index(peak_intensity)]
         activity.logger.info(
-            f"[Tsuru] finished {well}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
+            f"[Tsubame] finished {well}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
         )
 
         return StageResult(
@@ -303,12 +303,12 @@ class TsuruActivities:
             self._gantry.home()
             for well in wells:
                 start = datetime.now(timezone.utc)
-                activity.logger.info(f"[Tsuru] starting {well}")
+                activity.logger.info(f"[Tsubame] starting {well}")
                 self._gantry.move_to_well(well)
 
                 if self._spectrometer is None:
                     end = datetime.now(timezone.utc)
-                    activity.logger.info(f"[Tsuru] finished {well} (no spectrometer attached, spectrum skipped)")
+                    activity.logger.info(f"[Tsubame] finished {well} (no spectrometer attached, spectrum skipped)")
                     results.append(StageResult(
                         well=well,
                         start_time=start.isoformat(),
@@ -328,7 +328,7 @@ class TsuruActivities:
                 peak_intensity = max(intensities)
                 peak_wavelength = self._wavelengths[intensities.index(peak_intensity)]
                 activity.logger.info(
-                    f"[Tsuru] finished {well}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
+                    f"[Tsubame] finished {well}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
                 )
                 results.append(StageResult(
                     well=well,
@@ -354,8 +354,8 @@ class TsuruActivities:
         """9-point 3x3 PL grid scan of `well` (10mm spacing, numbered 1-9
         like a numpad, 5 = center) -- for wells where the film doesn't
         reliably end up centered. Ported from the standalone
-        characterize/tsuru_pl_grid_scan.py script; see
-        TsuruCharacterize.characterize_grid for the scratch-PlateType
+        characterize/tsubame_pl_grid_scan.py script; see
+        TsubameCharacterize.characterize_grid for the scratch-PlateType
         mechanics. Returns one StageResult per grid point (well field is
         "{well}_{point}", e.g. "A1_5"), each with its own CSV/.txt file --
         sample_id, if given, is folded into that file's stem the same way
@@ -381,7 +381,7 @@ class TsuruActivities:
             peak_intensity = max(intensities)
             peak_wavelength = self._wavelengths[intensities.index(peak_intensity)]
             activity.logger.info(
-                f"[Tsuru] {well} point {point}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
+                f"[Tsubame] {well} point {point}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
             )
             results.append(
                 StageResult(
@@ -402,12 +402,12 @@ class TsuruActivities:
             # needed here.
             self._gantry.characterize_grid(well, _on_point)
 
-        activity.logger.info(f"[Tsuru] starting {well} grid scan")
+        activity.logger.info(f"[Tsubame] starting {well} grid scan")
         # No longer shared with DobotActivities -- arm_lock now just
         # serializes this class's own gantry moves against each other.
         async with self._arm_lock:
             await asyncio.to_thread(_do_grid)
-        activity.logger.info(f"[Tsuru] finished {well} grid scan ({len(results)} points)")
+        activity.logger.info(f"[Tsubame] finished {well} grid scan ({len(results)} points)")
 
         return results
 
@@ -452,7 +452,7 @@ class TsuruActivities:
             peak_intensity = max(intensities)
             peak_wavelength = self._wavelengths[intensities.index(peak_intensity)]
             activity.logger.info(
-                f"[Tsuru] {well} point {point}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
+                f"[Tsubame] {well} point {point}: peak={peak_intensity:.1f} at {peak_wavelength:.1f} nm"
             )
             results.append(
                 StageResult(
@@ -470,12 +470,12 @@ class TsuruActivities:
         def _do_grid() -> None:
             self._gantry.characterize_grid_multi(wells, _on_point)
 
-        activity.logger.info(f"[Tsuru] starting grid scan of {len(wells)} well(s)")
+        activity.logger.info(f"[Tsubame] starting grid scan of {len(wells)} well(s)")
         # No longer shared with DobotActivities -- arm_lock now just
         # serializes this class's own gantry moves against each other.
         async with self._arm_lock:
             await asyncio.to_thread(_do_grid)
-        activity.logger.info(f"[Tsuru] finished grid scan of {len(wells)} well(s) ({len(results)} points)")
+        activity.logger.info(f"[Tsubame] finished grid scan of {len(wells)} well(s) ({len(results)} points)")
 
         return results
 
@@ -487,14 +487,14 @@ class TsuruActivities:
         capture (see the dashboard's "Characterize camera" button) tag the
         photo with whichever sample is actually in that well right now,
         since this activity has no other way to know that on its own.
-        Ported from the standalone characterize/tsuru_camera_scan.py
+        Ported from the standalone characterize/tsubame_camera_scan.py
         script's per-well capture. Raises if the webcam failed to open at
         worker startup (see connect())."""
         if self._camera is None:
             raise RuntimeError("camera_capture requires a working USB webcam -- check CAMERA_INDEX and restart the worker.")
 
         start = datetime.now(timezone.utc)
-        activity.logger.info(f"[Tsuru-camera] starting {well}")
+        activity.logger.info(f"[Tsubame-camera] starting {well}")
 
         def _do():
             # home -> well -> home. position_camera() does the first leg
@@ -515,7 +515,7 @@ class TsuruActivities:
         self.results_dir.mkdir(parents=True, exist_ok=True)
         image_path = self.results_dir / f"{stem}.jpg"
         cv2.imwrite(str(image_path), frame)
-        activity.logger.info(f"[Tsuru-camera] finished {well}: saved {image_path.name}")
+        activity.logger.info(f"[Tsubame-camera] finished {well}: saved {image_path.name}")
 
         return StageResult(
             well=well,
@@ -538,7 +538,7 @@ class TsuruActivities:
         fully clear at the end, the same safe state park_for_transfer
         leaves it in before a Dobot transfer. Entry only homes, no leading
         park -- home() is already documented safe from an arbitrary prior
-        position (see TsuruCharacterize.home()'s own docstring), so a
+        position (see TsubameCharacterize.home()'s own docstring), so a
         leading park() there was pure overhead: park() is itself a two-leg
         home-then-park sequence, so "park() then home()" was actually
         home -> park -> home before the sweep even started, same redundant
@@ -564,7 +564,7 @@ class TsuruActivities:
             self._gantry.home()
             for well, sample_id in zip(wells, ids):
                 start = datetime.now(timezone.utc)
-                activity.logger.info(f"[Tsuru-camera] starting {well}")
+                activity.logger.info(f"[Tsubame-camera] starting {well}")
                 self._gantry.move_to_well_camera(well)
                 frame = self._camera_grabber.latest()
                 end = datetime.now(timezone.utc)
@@ -573,7 +573,7 @@ class TsuruActivities:
                 self.results_dir.mkdir(parents=True, exist_ok=True)
                 image_path = self.results_dir / f"{stem}.jpg"
                 cv2.imwrite(str(image_path), frame)
-                activity.logger.info(f"[Tsuru-camera] finished {well}: saved {image_path.name}")
+                activity.logger.info(f"[Tsubame-camera] finished {well}: saved {image_path.name}")
 
                 results.append(StageResult(
                     well=well,

@@ -1,16 +1,16 @@
-"""Orchestration entry point: scan a well-plate range with the Tsuru gantry,
+"""Orchestration entry point: scan a well-plate range with the Tsubame gantry,
 collecting a background-subtracted PL spectrum from the Ocean HDX at each
 well.
 
-Tsuru replacement for preruns/pl_scan.py's Kamome-based version. Doesn't
-touch the OT-2 at all - drives the Tsuru gantry (hardware/tsuru.py) and the
+Tsubame replacement for preruns/pl_scan.py's Kamome-based version. Doesn't
+touch the OT-2 at all - drives the Tsubame gantry (hardware/tsubame.py) and the
 Ocean HDX spectrometer (hardware/ocean_HDX.py) directly, on their own
 serial/USB connections. Background is captured once at the start (probe
 capped / excitation off) and subtracted from every well's spectrum
 automatically - see OceanHDX.capture_background().
 
 Unlike the Kamome version, well iteration doesn't need to be hand-rolled
-here - Tsuru.scan_plate() already sweeps a plate's well range itself and
+here - Tsubame.scan_plate() already sweeps a plate's well range itself and
 calls back per well once the gantry has arrived and settled.
 
 samples.csv must have one row per well, with columns: film_num, film_well, sample_id.
@@ -18,8 +18,8 @@ Output files are named <well>_<sample_id>.csv / .txt (e.g. A1_FOKYMT.csv), so
 they don't collide with the same well from a different plate/run.
 
 Usage:
-    python -m preruns.tsuru_pl_scan Thinfilm_20 A1 D5 samples.csv results/
-    TSURU_PORT=COM5 python -m preruns.tsuru_pl_scan Thinfilm_20 A1 D5 samples.csv
+    python -m preruns.tsubame_pl_scan Thinfilm_20 A1 D5 samples.csv results/
+    TSUBAME_PORT=COM5 python -m preruns.tsubame_pl_scan Thinfilm_20 A1 D5 samples.csv
 """
 
 from __future__ import annotations
@@ -32,13 +32,13 @@ from pathlib import Path
 
 from hardware.ocean_HDX import OceanHDX, OceanHDXMetadata, format_oceanview_txt
 from hardware.tsuru import PORT as DEFAULT_PORT
-from tsuru_sdk import Mode, Tsuru
-from tsuru_sdk.config import PLATE_TYPES
+from tsubame_sdk import Mode, Tsubame
+from tsubame_sdk.config import PLATE_TYPES
 
-# Tsuru.scan_plate fires each move_well the instant the previous one reports
+# Tsubame.scan_plate fires each move_well the instant the previous one reports
 # "At well", with no settle time - the serpentine sweep reverses X direction
 # every other row, and back-to-back reversals were observed to make the
-# gantry drift (see characterize/tsuru_pl_grid_scan.py, where this was first
+# gantry drift (see characterize/tsubame_pl_grid_scan.py, where this was first
 # hit at tighter spacing). Dwell after each well before the next move_well
 # goes out. Override via env var to tune without editing code.
 SETTLE_SECONDS = float(os.environ.get("SETTLE_SECONDS", "0.4"))
@@ -71,7 +71,7 @@ def main(plate_type: str, start_well: str, end_well: str, samples_csv: Path, out
         raise ValueError(f"Unknown plate type '{plate_type}'. Available: {available}")
 
     sample_ids = read_sample_ids(samples_csv)
-    tsuru_port = os.environ.get("TSURU_PORT", DEFAULT_PORT)
+    tsubame_port = os.environ.get("TSUBAME_PORT", DEFAULT_PORT)
     out_dir.mkdir(parents=True, exist_ok=True)
     scanned: list[str] = []
 
@@ -92,7 +92,7 @@ def main(plate_type: str, start_well: str, end_well: str, samples_csv: Path, out
             scanned.append(well)
             time.sleep(SETTLE_SECONDS)
 
-        with Tsuru(tsuru_port) as gantry:
+        with Tsubame(tsubame_port) as gantry:
             gantry.scan_plate(Mode.PL, plate_type, start_well, end_well, on_well=on_well)
             gantry.home()
 

@@ -23,7 +23,7 @@ Three independent entry points:
     is moved to a separate external heater immediately after (longest
     anneal_min first), anneals there, then transfers onto its own
     characterization plate once its own anneal is done
-    (transfer_to_characterization -- the Dobot doesn't touch the Tsuru
+    (transfer_to_characterization -- the Dobot doesn't touch the Tsubame
     gantry for this leg; the plate is a separate, human-placed item, not
     gantry-mounted). Each film then waits for a human to confirm that plate
     is on the gantry (mark_characterize_ready) before grid PL
@@ -66,7 +66,7 @@ with workflow.unsafe.imports_passed_through():
 # while different films still progress through other robots concurrently.
 OT2_QUEUE = "mara-ot2"
 DOBOT_QUEUE = "mara-dobot"
-TSURU_QUEUE = "mara-tsuru"
+TSUBAME_QUEUE = "mara-tsubame"
 HEATER_QUEUE = "mara-heater"
 # TwoStepSynthesisWorkflow only: the external heater is a second, physically
 # separate IKA RCT 5 (its own serial port -- see worker.py's IKA_EXTERNAL_PORT),
@@ -199,7 +199,7 @@ class PickupWorkflow:
         grid: list[StageResult] = await workflow.execute_activity(
             "characterize_film_grid",
             args=[well, sample_id],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * 3,
         )
@@ -253,8 +253,8 @@ class MaraBatchWorkflow:
     zeroing is a one-time-per-session manual calibration step, not
     something any workflow in this file triggers itself (there's currently
     no workflow wired to the zero_gantry activity at all -- see
-    TsuruActivities.zero_gantry's own docstring); park_gantry doesn't
-    require a fresh zero this session either way (see TsuruActivities'
+    TsubameActivities.zero_gantry's own docstring); park_gantry doesn't
+    require a fresh zero this session either way (see TsubameActivities'
     own class docstring).
     """
 
@@ -445,7 +445,7 @@ class MaraBatchWorkflow:
 
         await workflow.execute_activity(
             "park_gantry",
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=str,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
         )
@@ -458,7 +458,7 @@ class MaraBatchWorkflow:
         camera_results: list[StageResult] = await workflow.execute_activity(
             "camera_captures",
             args=[wells_in_order, [sample_id_by_well.get(well) for well in wells_in_order]],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells_in_order), 1),
         )
@@ -486,14 +486,14 @@ class TwoStepFilmWorkflow:
     so their timing is visible from the moment this child's status is first
     queryable, not just once the child gets around to recording it itself.
     This child only owns what's left after that: cooling, waiting for a
-    human to confirm the film's plate is actually on the Tsuru gantry, and
+    human to confirm the film's plate is actually on the Tsubame gantry, and
     PL characterization.
 
     Waits out whatever's left of POST_ANNEAL_COOLDOWN (5 min) counted from
     when the film actually landed on its characterization plate
     (char_transfer.end_time), then waits for a human to click "Characterize"
     (mark_characterize_ready) confirming they've physically placed that
-    plate onto the Tsuru gantry -- the plate is no longer mounted on the
+    plate onto the Tsubame gantry -- the plate is no longer mounted on the
     gantry itself (see transfer_to_characterization's own docstring in
     dobot/activities.py), so nothing here can know that's happened on its
     own. Grid PL characterization starts immediately on that click, not
@@ -516,7 +516,7 @@ class TwoStepFilmWorkflow:
     def mark_characterize_ready(self) -> None:
         """A human sends this (e.g. the dashboard's "Characterize" button)
         once they've physically placed this film's characterization plate
-        onto the Tsuru gantry. Idempotent -- a resend shouldn't reset the
+        onto the Tsubame gantry. Idempotent -- a resend shouldn't reset the
         recorded confirmation time. See PickupWorkflow's own
         mark_characterize_ready for the equivalent single-hotplate-pipeline
         signal -- unlike that one, grid characterization here starts right
@@ -563,7 +563,7 @@ class TwoStepFilmWorkflow:
         grid: list[StageResult] = await workflow.execute_activity(
             "characterize_film_grid",
             args=[well, sample_id],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * 3,
         )
@@ -638,7 +638,7 @@ class TwoStepSynthesisWorkflow:
     clock. transfer_to_characterization lands the film on its own
     characterization plate (see its own docstring in dobot/activities.py;
     that plate is a separate, human-placed item now, not mounted on the
-    Tsuru gantry, so this leg doesn't park or coordinate with the gantry at
+    Tsubame gantry, so this leg doesn't park or coordinate with the gantry at
     all).
 
     Once every film has been drop-cast and transferred out to the external
@@ -658,7 +658,7 @@ class TwoStepSynthesisWorkflow:
     whatever's left of POST_ANNEAL_COOLDOWN since the film landed on its
     characterization plate, then waits for a human to click "Characterize"
     (mark_characterize_ready) confirming they've physically placed that
-    plate onto the Tsuru gantry, then PL-characterizes immediately. Once
+    plate onto the Tsubame gantry, then PL-characterizes immediately. Once
     every well's PL read is done, this workflow
     calls park_gantry (a real hardware move -- see MaraBatchWorkflow's own
     docstring for the same step and why zero_gantry isn't also called here),
@@ -964,7 +964,7 @@ class TwoStepSynthesisWorkflow:
             # arm that may already be in an unknown state -- better to fail
             # once and surface it to a human than retry blind. This leg
             # (transfer_to_characterization) lands the film on its own
-            # characterization plate, not on the Tsuru gantry -- see its own
+            # characterization plate, not on the Tsubame gantry -- see its own
             # docstring in dobot/activities.py -- so it no longer needs to
             # park or otherwise coordinate with the gantry.
             char_transfer: StageResult = await workflow.execute_activity(
@@ -1177,7 +1177,7 @@ class TwoStepSynthesisWorkflow:
 
         await workflow.execute_activity(
             "park_gantry",
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=str,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
         )
@@ -1190,7 +1190,7 @@ class TwoStepSynthesisWorkflow:
         camera_results: list[StageResult] = await workflow.execute_activity(
             "camera_captures",
             args=[wells_in_order, [sample_id_by_well.get(well) for well in wells_in_order]],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells_in_order), 1),
         )
@@ -1435,7 +1435,7 @@ class TransferToCharacterizationWorkflow:
     workflow died after a film's anneal finished, without redoing the OT2
     upload/preflight/play sequence. Not part of TwoStepSynthesisWorkflow/
     TwoStepFilmWorkflow's own sequence (which calls transfer_to_characterization
-    directly). Doesn't touch the Tsuru gantry -- see that activity's own
+    directly). Doesn't touch the Tsubame gantry -- see that activity's own
     docstring in dobot/activities.py."""
 
     @workflow.run
@@ -1451,7 +1451,7 @@ class TransferToCharacterizationWorkflow:
 
 @workflow.defn
 class CharacterizeFilmWorkflow:
-    """One-shot manual Tsuru/Ocean HDX PL characterization of a single well.
+    """One-shot manual Tsubame/Ocean HDX PL characterization of a single well.
     sample_id is optional and purely for naming the saved spectrum file
     ("{well}-{sample_id}.csv"/".txt" instead of just "{well}.csv"/".txt") --
     see CameraCaptureWorkflow's own docstring for the same pattern."""
@@ -1461,7 +1461,7 @@ class CharacterizeFilmWorkflow:
         return await workflow.execute_activity(
             "characterize_film",
             args=[well, sample_id],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=StageResult,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
         )
@@ -1469,7 +1469,7 @@ class CharacterizeFilmWorkflow:
 
 @workflow.defn
 class CharacterizeFilmsWorkflow:
-    """One-shot manual Tsuru/Ocean HDX PL characterization of several wells
+    """One-shot manual Tsubame/Ocean HDX PL characterization of several wells
     in one continuous sweep, e.g. A1 then A2 -- triggered from the
     dashboard's multi-select well picker. Single characterize_films
     activity call (not a loop of characterize_film's per-well calls): home
@@ -1483,7 +1483,7 @@ class CharacterizeFilmsWorkflow:
         return await workflow.execute_activity(
             "characterize_films",
             args=[wells, sample_id],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells), 1),
         )
@@ -1508,7 +1508,7 @@ class CharacterizeFilmGridWorkflow:
             well_results = await workflow.execute_activity(
                 "characterize_film_grid",
                 args=[well, sample_id],
-                task_queue=TSURU_QUEUE,
+                task_queue=TSUBAME_QUEUE,
                 result_type=list[StageResult],
                 start_to_close_timeout=ACTIVITY_TIMEOUT * 3,
             )
@@ -1521,14 +1521,14 @@ class CaptureBackgroundWorkflow:
     """One-shot manual Ocean HDX background/dark-spectrum capture, triggered
     directly from the dashboard once a human has physically capped the
     probe -- replaces what used to be a blocking terminal input() prompt in
-    TsuruActivities.connect(). Must succeed at least once before any live
+    TsubameActivities.connect(). Must succeed at least once before any live
     characterize_film/characterize_film_grid call (both refuse otherwise)."""
 
     @workflow.run
     async def run(self) -> str:
         return await workflow.execute_activity(
             "capture_background",
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=str,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
         )
@@ -1537,7 +1537,7 @@ class CaptureBackgroundWorkflow:
 @workflow.defn
 class ParkGantryWorkflow:
     """One-shot manual gantry park, triggered directly from the dashboard --
-    moves the gantry clear via TsuruCharacterize.park()'s two-step sequence
+    moves the gantry clear via TsubameCharacterize.park()'s two-step sequence
     (home waypoint, then true (0, 0) park), without an actual Dobot transfer
     attached."""
 
@@ -1545,7 +1545,7 @@ class ParkGantryWorkflow:
     async def run(self) -> str:
         return await workflow.execute_activity(
             "park_gantry",
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=str,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
         )
@@ -1553,7 +1553,7 @@ class ParkGantryWorkflow:
 
 @workflow.defn
 class CameraCaptureWorkflow:
-    """One-shot manual Tsuru camera photo of a single well. sample_id is
+    """One-shot manual Tsubame camera photo of a single well. sample_id is
     optional and purely for naming the saved file ("{well}-{sample_id}.jpg"
     instead of just "{well}.jpg") -- see camera_capture's own docstring."""
 
@@ -1562,7 +1562,7 @@ class CameraCaptureWorkflow:
         return await workflow.execute_activity(
             "camera_capture",
             args=[well, sample_id],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=StageResult,
             start_to_close_timeout=ACTIVITY_TIMEOUT,
         )
@@ -1588,7 +1588,7 @@ class CameraCaptureMultiWorkflow:
         return await workflow.execute_activity(
             "camera_captures",
             args=[wells, [sample_id] * len(wells) if sample_id else None],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells), 1),
         )
@@ -1600,7 +1600,7 @@ class ScanPlPlateGridWorkflow:
     batch CSV -- for re-running just the PL characterization stage on a
     plate that already has films sitting on it (e.g. after cancelling a
     MaraBatchWorkflow/TwoStepSynthesisWorkflow run partway through
-    characterization, such as a collision on the Tsuru gantry), without
+    characterization, such as a collision on the Tsubame gantry), without
     redoing synthesis/transfer/heater activation. Takes the same
     `list[SampleRow]` a batch run does (build_sample_rows(read_sample_data(csv))
     -- see batch_starter.py/scan_pl_starter.py) and derives each well's real
@@ -1619,7 +1619,7 @@ class ScanPlPlateGridWorkflow:
     scan with that well's own Dobot transfer (needing the gantry parked in
     between). Nothing else touches the gantry mid-sweep here, so repeating
     that park after every single well was pure overhead. See
-    TsuruCharacterize.characterize_grid_multi's own docstring. No progress
+    TsubameCharacterize.characterize_grid_multi's own docstring. No progress
     query -- it's one activity call now, not N, so there's no per-well
     checkpoint to report until the whole sweep returns. The CSV itself is
     only read client-side (by whatever starts this workflow) to build the
@@ -1634,7 +1634,7 @@ class ScanPlPlateGridWorkflow:
         return await workflow.execute_activity(
             "characterize_films_grid",
             args=[wells, sample_ids],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * 3 * max(len(wells), 1),
         )
@@ -1664,7 +1664,7 @@ class ScanCameraPlateWorkflow:
         return await workflow.execute_activity(
             "camera_captures",
             args=[wells, sample_ids],
-            task_queue=TSURU_QUEUE,
+            task_queue=TSUBAME_QUEUE,
             result_type=list[StageResult],
             start_to_close_timeout=ACTIVITY_TIMEOUT * max(len(wells), 1),
         )

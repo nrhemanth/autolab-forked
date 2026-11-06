@@ -1,9 +1,9 @@
-"""Tsuru gantry positioning, wrapping the `tsuru_sdk` package (installed as
-an editable local dependency from ../../Tsuru).
+"""Tsubame gantry positioning, wrapping the `tsubame_sdk` package (installed as
+an editable local dependency from ../../Tsubame).
 
 move_to_well() requires a session held open across every call in the run --
 reopening the serial connection per well resets the Arduino's calibrated
-state (see tsuru_sdk.tsuru.Tsuru). Connect once per worker process via
+state (see tsubame_sdk.tsubame.Tsubame). Connect once per worker process via
 connect(), call characterize(well) per film, close() when the run is done.
 """
 
@@ -11,20 +11,20 @@ from __future__ import annotations
 
 import time
 
-from tsuru_sdk import Mode, Tsuru
-from tsuru_sdk import config as tsuru_config
-from tsuru_sdk.config import PLATE_TYPES, PlateType, ProbeOffset
-from tsuru_sdk.connection import TsuruConnection
-from tsuru_sdk.tsuru import _well_row_col, iter_wells
+from tsubame_sdk import Mode, Tsubame
+from tsubame_sdk import config as tsubame_config
+from tsubame_sdk.config import PLATE_TYPES, PlateType, ProbeOffset
+from tsubame_sdk.connection import TsubameConnection
+from tsubame_sdk.tsubame import _well_row_col, iter_wells
 
-from mara_system.robot_protocols.tests.tsuru_test import park_sequence
+from mara_system.robot_protocols.tests.tsubame_test import park_sequence
 
 DEFAULT_PORT = "COM6"
 DEFAULT_PLATE_TYPE = "Thinfilm_16"
 
 # 3x3-grid PL scan (characterize_grid) -- see that method's docstring for the
 # scratch-PlateType derivation this mirrors from the original
-# characterize/tsuru_pl_grid_scan.py script.
+# characterize/tsubame_pl_grid_scan.py script.
 GRID_STEP_MM = 15.0
 GRID_COL_DIST = GRID_STEP_MM  # +X = further right, matching every real PlateType's convention
 GRID_ROW_DIST = GRID_STEP_MM  # see "Sign caveat" in characterize_grid's docstring
@@ -44,11 +44,11 @@ HOME_SETTLE_SECONDS = 0.5
 GRID_POINT_LABEL = {f"{row}{col}": (r - 1) * 3 + col for r, row in enumerate("ABC", 1) for col in (1, 2, 3)}
 
 
-class TsuruCharacterize:
+class TsubameCharacterize:
     def __init__(self, port: str = DEFAULT_PORT, plate_type: str = DEFAULT_PLATE_TYPE):
         self.port = port
         self.plate_type = plate_type
-        self._gantry: Tsuru | None = None
+        self._gantry: Tsubame | None = None
         # Last waypoint this class itself commanded the gantry to -- "home",
         # "park", "well", or None (fresh connect(), or a manual physical
         # push that software can't observe). zero() only trusts "park" or
@@ -58,7 +58,7 @@ class TsuruCharacterize:
         self._last_position: str | None = None
 
     def connect(self) -> None:
-        self._gantry = Tsuru(self.port)
+        self._gantry = Tsubame(self.port)
         self._gantry.connect()
         self._last_position = None
 
@@ -82,7 +82,7 @@ class TsuruCharacterize:
             self._gantry.disconnect()
             self._gantry = None
 
-    def __enter__(self) -> "TsuruCharacterize":
+    def __enter__(self) -> "TsubameCharacterize":
         self.connect()
         return self
 
@@ -116,16 +116,16 @@ class TsuruCharacterize:
 
     def home(self) -> None:
         """Move to the physically-verified-safe waypoint
-        (tsuru_sdk.config.HOME_POSITIONS["home"], "measured on the physical
-        rig" per that module's own comment) -- NOT tsuru_sdk.Tsuru's raw
-        "home" firmware command (tsuru_sdk.Tsuru.home()). That command moves
+        (tsubame_sdk.config.HOME_POSITIONS["home"], "measured on the physical
+        rig" per that module's own comment) -- NOT tsubame_sdk.Tsubame's raw
+        "home" firmware command (tsubame_sdk.Tsubame.home()). That command moves
         straight to the firmware's own hardcoded (0, 0)
-        (Tsuru_Firmware.ino's `homex = 0, homey = 0`), a position that has
+        (Tsubame_Firmware.ino's `homex = 0, homey = 0`), a position that has
         never been verified clear from an arbitrary well -- confirmed the
         hard way when a live characterize_film run moving straight there
         nearly collided and the gantry had to be powered off. Sends the
         same raw "park,home,{X},{Y}" command park_sequence()'s first leg
-        uses (tsuru_sdk.Tsuru doesn't expose this as a method of its own),
+        uses (tsubame_sdk.Tsubame doesn't expose this as a method of its own),
         landing at HOME_POSITIONS["home"] instead of the firmware's (0, 0).
 
         Sleeps HOME_SETTLE_SECONDS after the firmware's "At park: home" ack
@@ -138,7 +138,7 @@ class TsuruCharacterize:
         park() to well A1 with no pause at home."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
-        home_x, home_y = tsuru_config.HOME_POSITIONS["home"]
+        home_x, home_y = tsubame_config.HOME_POSITIONS["home"]
         self._gantry.conn.send(f"park,home,{home_x},{home_y}")
         self._gantry.conn.read_until("At park: home")
         time.sleep(HOME_SETTLE_SECONDS)
@@ -147,7 +147,7 @@ class TsuruCharacterize:
     def position_camera(self, well: str) -> None:
         """Move the probe/gantry to `well`'s calibrated camera position,
         for camera_capture -- unlike characterize()'s PL position, this uses
-        Mode.CAMERA's own PLATE_OFFSETS anchor (see tsuru_sdk/config.py)."""
+        Mode.CAMERA's own PLATE_OFFSETS anchor (see tsubame_sdk/config.py)."""
         if self._gantry is None:
             raise RuntimeError("Not connected - call connect() first.")
         self.home()
@@ -171,18 +171,18 @@ class TsuruCharacterize:
         PLATE_OFFSETS entry) under GRID_KEY, whose center well (virtual "B2")
         lands on `well`'s calibrated PL center on self.plate_type.
 
-        tsuru_sdk's Tsuru.move_well only knows how to target a labeled well on
+        tsubame_sdk's Tsubame.move_well only knows how to target a labeled well on
         a *plate*, computed from a PlateType's geometry plus a
         PLATE_OFFSETS[plate_type][mode] anchor -- there's no lower-level
         "nudge by X/Y mm" primitive exposed. So each real well's 3x3 grid is
         modeled as a temporary, throwaway PlateType registered into
-        tsuru_sdk.config.PLATE_TYPES under GRID_KEY, paired with a matching
+        tsubame_sdk.config.PLATE_TYPES under GRID_KEY, paired with a matching
         scratch PLATE_OFFSETS["PL"] entry, algebraically placed so the grid's
         center well lands exactly on the real well's calibrated PL center --
         then walked point by point in characterize_grid()'s own move_to_well()
         loop."""
         plate = PLATE_TYPES[self.plate_type]
-        offset = tsuru_config.PLATE_OFFSETS[self.plate_type]["PL"]
+        offset = tsubame_config.PLATE_OFFSETS[self.plate_type]["PL"]
         well_row, well_col = _well_row_col(well)
 
         center_x = offset.offset_x + (well_col - 1) * plate.col_dist
@@ -194,7 +194,7 @@ class TsuruCharacterize:
             rows=3,
             cols=3,
         )
-        tsuru_config.PLATE_OFFSETS[GRID_KEY] = {
+        tsubame_config.PLATE_OFFSETS[GRID_KEY] = {
             "PL": ProbeOffset(offset_x=center_x - GRID_COL_DIST, offset_y=center_y - GRID_ROW_DIST),
         }
 
@@ -228,9 +228,9 @@ class TsuruCharacterize:
         no longer required for Dobot safety the way it used to be.
 
         Walks the 9 points with our own loop over move_to_well() rather than
-        tsuru_sdk.Tsuru.scan_plate() -- scan_plate() (and by extension this
+        tsubame_sdk.Tsubame.scan_plate() -- scan_plate() (and by extension this
         method, before this rewrite) has never actually been exercised
-        against real hardware anywhere in the Tsuru repo; only the single-
+        against real hardware anywhere in the Tsubame repo; only the single-
         call move_to_well() primitive it would loop has (testing/
         move_to_well.py sends the identical move_well wire command). Same
         well order (iter_wells' serpentine 1>2>3>6>5>4>7>8>9) and per-point
@@ -299,10 +299,10 @@ class TsuruCharacterize:
         sequence: first to the verified-safe HOME_POSITIONS["home"] waypoint
         (same "park,home,{X},{Y}" this class's own home() sends), then on to
         the true x=0,y=0 park position, via
-        robot_protocols/tests/tsuru_test.py's park_sequence(). Does NOT call
-        tsuru_sdk.Tsuru's raw home() command first -- that goes straight to
+        robot_protocols/tests/tsubame_test.py's park_sequence(). Does NOT call
+        tsubame_sdk.Tsubame's raw home() command first -- that goes straight to
         the firmware's own hardcoded (0, 0)
-        (Tsuru_Firmware.ino's `homex = 0, homey = 0`), which is a different,
+        (Tsubame_Firmware.ino's `homex = 0, homey = 0`), which is a different,
         unverified position that risked a real collision when tried
         directly from a well (see home()'s own docstring); adding it here
         would just reintroduce that same unsafe direct jump before the
@@ -324,16 +324,16 @@ class TsuruCharacterize:
     def zero(self) -> None:
         """Re-anchors the firmware's coordinate origin at wherever the
         gantry physically is right now -- no motion at all, just tells the
-        steppers "position 0 is here" (Tsuru_Firmware.ino's zeroPosition()).
+        steppers "position 0 is here" (Tsubame_Firmware.ino's zeroPosition()).
         Only call this immediately after physically pushing the gantry by
         hand to its true hard-stop corner (probe fully left, plate fully
         away from the motor) -- calling it anywhere else silently makes
         every subsequent absolute-coordinate move (home/park/well/grid
         point) wrong. Every new serial connection resets the Arduino (see
-        tsuru_sdk.connection.TsuruConnection.open's reset_delay), which
+        tsubame_sdk.connection.TsubameConnection.open's reset_delay), which
         resets the stepper position counters too -- so this needs to be
         redone once per worker session, not once ever. Sends the raw
-        "zero" command directly since tsuru_sdk.Tsuru doesn't expose it as
+        "zero" command directly since tsubame_sdk.Tsubame doesn't expose it as
         a method of its own.
 
         Refuses to run if the last commanded move this class knows about
@@ -362,9 +362,9 @@ class TsuruCharacterize:
         self._last_position = "park"
 
     @property
-    def connection(self) -> TsuruConnection:
+    def connection(self) -> TsubameConnection:
         """The raw serial connection, for callers that need commands
-        tsuru_sdk.Tsuru doesn't expose (e.g. robot_protocols/tests/tsuru_test.py's
+        tsubame_sdk.Tsubame doesn't expose (e.g. robot_protocols/tests/tsubame_test.py's
         raw park sequence) without opening a second connection on the same
         port."""
         if self._gantry is None:

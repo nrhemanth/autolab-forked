@@ -21,14 +21,14 @@ Example:
 ```
 
 ## Characterize
-Calibrate Tsuru scan and run the following code to scan images and PL
+Calibrate Tsubame scan and run the following code to scan images and PL
 
 Example:
 ```
- $env:TSURU_PORT = "COM6"  
- python -m characterize.tsuru_camera_scan Thinfilm_20 A1 A1 results/081226/ input\test_MAPBI3\081226_clean_unclean.csv       
+ $env:TSUBAME_PORT = "COM6"  
+ python -m characterize.tsubame_camera_scan Thinfilm_20 A1 A1 results/081226/ input\test_MAPBI3\081226_clean_unclean.csv       
 
- python -m characterize.tsuru_pl_grid_scan Thinfilm_20 A1 D4 input\test_MAPBI3\081226_clean_unclean.csv results/081226_glass   
+ python -m characterize.tsubame_pl_grid_scan Thinfilm_20 A1 D4 input\test_MAPBI3\081226_clean_unclean.csv results/081226_glass   
 ```
 
 # Check the plots

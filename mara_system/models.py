@@ -100,7 +100,7 @@ class FilmTimings:
     # workflows.py): the deck -> external heater Dobot leg, the anneal dwell
     # on the external heater itself, the external heater -> characterization
     # plate Dobot leg (transfer_to_characterization -- onto its own
-    # separate, human-placed plate, not the Tsuru gantry), and the
+    # separate, human-placed plate, not the Tsubame gantry), and the
     # batch-level camera sweep that runs once for every well after the
     # lights_on signal.
     ext_heater_transfer_start: str | None = None

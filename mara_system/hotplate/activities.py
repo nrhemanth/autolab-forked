@@ -2,9 +2,9 @@
 serial. There is no dry-run/simulated mode here -- `live=False`
 (MARA_SKIP_HEATER in worker.py) doesn't fake a result, it just skips
 touching the hotplate entirely and returns instantly -- for testing
-Dobot/Tsuru in isolation when the hotplate/its serial adapter isn't
+Dobot/Tsubame in isolation when the hotplate/its serial adapter isn't
 attached or working. See mara_system/dobot/activities.py and
-mara_system/tsuru/activities.py for the counterparts.
+mara_system/Tsubame/activities.py for the counterparts.
 
 The connection is opened once per worker process (see worker.py) and reused
 for the life of the process, not reconnected per activity call.
@@ -32,7 +32,7 @@ HEATER_WARMUP_SECONDS = 1 * 60  # fixed wait after start_heating() before consid
 
 class HeaterActivities:
     """Owns one persistent IKA RCT 5 serial connection for the whole worker
-    process, like DobotActivities/TsuruActivities own their own devices."""
+    process, like DobotActivities/TsubameActivities own their own devices."""
 
     def __init__(self, port: str, live: bool = True):
         self.port = port

@@ -75,7 +75,7 @@ ORCHESTRATION_QUEUE = "mara-orchestration"
 # "starts in ..." countdown shown after the click. Must match workflows.py's
 # CHARACTERIZE_START_DELAY. TwoStepFilmWorkflow has its own
 # mark_characterize_ready gate too (confirming its film's plate has been
-# placed on the Tsuru gantry, since that plate is a separate, human-placed
+# placed on the Tsubame gantry, since that plate is a separate, human-placed
 # item), but grid characterization starts right on that click with no
 # further delay -- so it has no equivalent "starts in ..." countdown here.
 CHARACTERIZE_START_DELAY = timedelta(minutes=5)
@@ -868,7 +868,7 @@ async def twostep_lights_on(run_id: str):
 @app.post("/twostep/runs/{run_id}/{well}/mark-characterize")
 async def twostep_mark_characterize(run_id: str, well: str):
     """Only click this once the film's characterization plate has actually
-    been physically placed on the Tsuru gantry -- see TwoStepFilmWorkflow's
+    been physically placed on the Tsubame gantry -- see TwoStepFilmWorkflow's
     mark_characterize_ready signal docstring. Grid PL characterization
     starts immediately once this fires, unlike PickupWorkflow's own
     mark-characterize action (no CHARACTERIZE_START_DELAY here)."""
@@ -1018,7 +1018,7 @@ async def manual_capture_background() -> HTMLResponse:
 
 @app.post("/manual/park-gantry", response_class=HTMLResponse)
 async def manual_park_gantry() -> HTMLResponse:
-    """No well involved -- moves the gantry clear via TsuruCharacterize
+    """No well involved -- moves the gantry clear via TsubameCharacterize
     .park()'s two-step sequence. No Dobot transfer leg calls this
     automatically anymore (see dobot/activities.py's DANGER_WELLS comment
     and transfer_to_characterization's own docstring) -- this is a manual
