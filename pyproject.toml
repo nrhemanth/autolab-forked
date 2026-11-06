@@ -1,0 +1,21 @@
+[project]
+name = "temporal-project"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.28.1",
+    "pydantic>=2.13.4",
+    "temporalio>=1.30.0",
+]
+
+[project.optional-dependencies]
+# Needed by mara_system.worker and the alarm-recovery script, not by the starter.
+hardware = [
+    "dobottcp>=1.1.6",
+    "tsubame",
+]
+
+[tool.uv.sources]
+tsubame = { path = "../Tsubame", editable = true }
