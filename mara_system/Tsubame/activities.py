@@ -36,6 +36,9 @@ from mara_system.Tsubame.tsubame_gantry import MAX_GRID_STEP_MM, StopRequested, 
 
 STATUS_FILE = "_gantry_status.json"
 HEARTBEAT_EVERY_SECONDS = 1.0
+# Peak search window: excludes the excitation line so the reported peak is the PL.
+PEAK_MIN_NM = 450.0
+PEAK_MAX_NM = 850.0
 
 
 def _now() -> str:
@@ -151,8 +154,12 @@ class TsubameActivities:
             return PLPoint(well=well, point=point, sample_id=sample_id, stem=stem, captured_at=captured_at)
         intensities = self._spectrometer.get_spectrum()
         path = self._save_spectrum(folder, stem, intensities)
-        peak_intensity = max(intensities)
-        peak_wavelength = self._wavelengths[intensities.index(peak_intensity)]
+        in_window = [i for i, w in enumerate(self._wavelengths) if PEAK_MIN_NM <= w <= PEAK_MAX_NM]
+        if in_window:
+            peak_i = max(in_window, key=lambda i: intensities[i])
+            peak_intensity, peak_wavelength = intensities[peak_i], self._wavelengths[peak_i]
+        else:
+            peak_intensity, peak_wavelength = None, None
         return PLPoint(
             well=well,
             point=point,
