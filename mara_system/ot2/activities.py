@@ -1,154 +1,279 @@
-"""OT2 orchestration activities: the only place allowed to do real I/O against
-the robot (HTTP). Adapted from the real Mara repo's mara.temporal.activities,
-dropping the heater step (this pipeline doesn't drive the IKA hotplate -- see
-mara_ot2.py) and adding the preflight camera-confirm gate (preflight_manual.py
-does this synchronously before play; mara.temporal's version skips it
-entirely) -- split across upload_and_snap_preflight and start_confirmed_run so
-MaraBatchWorkflow can pause for a human-approval signal in between instead of
-blocking a terminal on stdin.
+"""OT-2 activities: the only code that talks HTTP to the robot.
 
-These always make real HTTP calls -- there's no simulated branch. To dry-run
-without touching a physical robot, point ROBOT_URL at mara-mock-robot (the
-FastAPI mock in the real Mara repo) instead of a real IP; it speaks the same
-HTTP API.
+Every call is a real request to ROBOT_URL; there is no simulated mode. To
+dry-run without a physical robot, point ROBOT_URL at mara-mock-robot (the
+FastAPI mock in the Mara repo), which speaks the same HTTP API.
+
+Files written under results_dir:
+
+    _ot2_status.json                 robot reachability/lights/current run, read by the web app
+    ot2/<run_folder>/<photo_name>    deck photo taken before each protocol is played
+
+The web app writes ot2/<run_folder>/batch.csv and request.json; this module
+only reads the CSV.
 """
 
 from __future__ import annotations
 
+import asyncio
+import os
+import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from temporalio import activity
 
-from mara_system.ot2.preflight import snap_deck_photo
-from mara_system.ot2.runtime import MaraClient
+from mara_system.jsonio import write_status
+from mara_system.models import DROP_CAST_PROTOCOL, FORMULATE_PROTOCOLS, safe_name
+from mara_system.ot2.runtime import TERMINAL_STATUSES, MaraClient
 from mara_system.ot2.shared import (
-    BatchRunInput,
+    CommandMarker,
     ListMarkersInput,
     MarkerPage,
     PreflightHandle,
-    RunHandle,
-    RunStatusInput,
+    PrepareInput,
+    RunState,
     StartRunInput,
 )
 from mara_system.ot2.timers import TIMER_START_RE
-from mara_system.ot2.shared import CommandMarker
 
-# Must match the variable_name mara_ot2.py's add_parameters() registers via
-# parameters.add_csv_file(...) -- the two can't share a Python constant since
-# mara_ot2.py is uploaded standalone and runs on the robot, not imported here.
+STATUS_FILE = "_ot2_status.json"
+PROTOCOL_DIR = Path(__file__).resolve().parents[1] / "robot_protocols" / "protocols" / "synthesis"
+LABWARE_DIR = PROTOCOL_DIR / "labware"
+ALLOWED_PROTOCOLS = set(FORMULATE_PROTOCOLS) | {DROP_CAST_PROTOCOL}
+ALLOWED_LABWARE = {name for names in FORMULATE_PROTOCOLS.values() for name in names}
+# Must match the variable_name the protocols register with add_csv_file().
 BATCH_CSV_PARAMETER_NAME = "batch_csv"
-
-# MaraClient's own default (30s, ot2/runtime.py) is too short for
-# upload_protocol/create_run specifically -- both trigger a fresh
-# server-side protocol analysis on the OT-2's own (Raspberry Pi-class)
-# compute, which routinely takes longer than 30s for a protocol that parses/
-# validates a full CSV, and create_run's analysis can't be cached across
-# calls since TwoStepSynthesisWorkflow calls it once per film with a
-# different target_film_id/tip_index each time. Confirmed by a real
-# httpx.ReadTimeout on create_run during a live run. Both activities are
-# start_to_close_timeout'd generously at the Temporal layer already (30 min,
-# see workflows.py's StartRunInput calls) and use maximum_attempts=1
-# deliberately (see their own docstrings), so a timeout here loses real
-# progress with no retry -- this just needs to be long enough that the HTTP
-# layer isn't the thing giving up first.
+# Protocol upload and create_run both trigger an analysis on the robot's own
+# Raspberry Pi-class computer, which routinely takes longer than the
+# client's 30 s default (a real httpx.ReadTimeout on create_run, Q2D runs).
 SLOW_HTTP_TIMEOUT_SECONDS = 180.0
+STATUS_POLL_SECONDS = 10.0
 
 
-@activity.defn(name="upload_and_snap_preflight")
-def upload_and_snap_preflight(input: BatchRunInput) -> PreflightHandle:
-    """Upload the protocol, upload the batch CSV as a data file (referenced
-    by id in start_confirmed_run's runTimeParameterFiles -- see
-    MaraClient.upload_data_file), and snap a deck photo (same gate
-    preflight_manual.py uses). Doesn't play yet -- MaraBatchWorkflow pauses
-    on a workflow signal (approve_run) between this and start_confirmed_run
-    so approval can come from a human via the Temporal UI/CLI or a
-    dashboard, not a blocking terminal prompt.
-
-    Don't let Temporal auto-retry this -- a retry would re-upload and
-    re-snap from scratch.
-    """
-    with MaraClient(input.robot_url, timeout=SLOW_HTTP_TIMEOUT_SECONDS) as Mara:
-        Mara.health()
-        protocol = Mara.upload_protocol(Path(input.protocol_path))
-        activity.logger.info(f"uploaded protocol {protocol.id}")
-
-        data_file = Mara.upload_data_file(Path(input.samples_csv_path))
-        activity.logger.info(f"uploaded batch CSV as data file {data_file.id}")
-
-        snap_deck_photo(Mara, image_path=Path(input.preflight_image_path))
-        return PreflightHandle(
-            protocol_id=protocol.id,
-            image_path=input.preflight_image_path,
-            batch_csv_file_id=data_file.id,
-        )
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
-@activity.defn(name="start_confirmed_run")
-def start_confirmed_run(input: StartRunInput) -> RunHandle:
-    """Create + play a run for an already-uploaded, human-approved protocol,
-    pointing its batch_csv runtime parameter at the CSV uploaded in
-    upload_and_snap_preflight, plus any value parameters (e.g.
-    mara_drop_cast.py's target_film_id -- see StartRunInput.run_time_parameters)
-    the caller passes. Safe to call more than once against the same
-    protocol_id/batch_csv_file_id with different run_time_parameters --
-    TwoStepSynthesisWorkflow does exactly that, once per film, since the
-    OT-2 only allows one active run at a time. Don't let Temporal auto-retry
-    this -- retrying "play" after an ambiguous failure risks double-playing
-    a run.
-    """
-    with MaraClient(input.robot_url, timeout=SLOW_HTTP_TIMEOUT_SECONDS) as Mara:
-        run = Mara.create_run(
-            input.protocol_id,
-            run_time_parameters=input.run_time_parameters,
-            run_time_parameter_files={BATCH_CSV_PARAMETER_NAME: input.batch_csv_file_id},
-        )
-        Mara.run_action(run.id, "play")
-        return RunHandle(protocol_id=input.protocol_id, run_id=run.id)
 
 
-@activity.defn(name="get_run_status")
-def get_run_status(input: RunStatusInput) -> str:
-    with MaraClient(input.robot_url) as Mara:
-        return Mara.get_run(input.run_id).status
+def _run_errors(run) -> list[str]:
+    return [str(e.get("detail") or e.get("errorType") or e) for e in (run.errors or [])]
 
 
-@activity.defn(name="list_new_markers")
-def list_new_markers(input: ListMarkersInput) -> MarkerPage:
-    """One page of TIMER_START markers starting at `cursor`. Checks both
-    params.message (real Opentrons API) and params.text (mock) -- the
-    real-vs-mock command shape difference documented in the Mara repo's
-    CLAUDE.md.
+class OT2Activities:
+    def __init__(self, robot_url: str, results_dir: Path):
+        self.robot_url = robot_url
+        self.results_dir = results_dir
+        self._started_at = _now()
+        self._status_lock = threading.Lock()
+        self._busy: str | None = None
 
-    The cursor only advances past commands that have already reached a
-    terminal status (succeeded/failed) -- a command still queued/running
-    when polled is left for the next poll instead of being counted past,
-    since OT-2 commands execute in order: if command N isn't resolved yet,
-    N+1 onward can't be either. Advancing past an unresolved command would
-    permanently skip it once it does succeed. In practice this race is only
-    reachable when polling faster than a command resolves (a fast mock plus
-    a short poll interval); real OT-2 commands resolve in well under a
-    second, far faster than any real poll_interval_seconds.
-    """
-    with MaraClient(input.robot_url) as Mara:
-        page = Mara.list_commands(input.run_id, cursor=input.cursor)
+    def _client(self, slow: bool = False) -> MaraClient:
+        return MaraClient(self.robot_url, timeout=SLOW_HTTP_TIMEOUT_SECONDS if slow else 30.0)
 
-    markers: list[CommandMarker] = []
-    resolved_count = 0
-    for cmd in page.data:
-        if cmd.status in ("queued", "running"):
-            break  # not resolved yet -- recheck this one on the next poll
-        resolved_count += 1
-        if cmd.status != "succeeded":
-            continue
-        params = getattr(cmd, "params", {}) or {}
-        text = params.get("message") or params.get("text") or ""
-        match = TIMER_START_RE.search(text)
-        if not match:
-            continue
-        sample_id = match.group(1)
-        completed_at = getattr(cmd, "completedAt", None)
-        if completed_at is None:
-            continue  # marker command hasn't recorded a completion timestamp yet
-        markers.append(CommandMarker(sample_id=sample_id, fired_at=completed_at))
+    def _run_folder(self, run_folder: str) -> Path:
+        if not run_folder or safe_name(run_folder) != run_folder:
+            raise ValueError(f"invalid run folder {run_folder!r}")
+        return self.results_dir / "ot2" / run_folder
 
-    return MarkerPage(markers=markers, next_cursor=input.cursor + resolved_count)
+    # -- status file ---------------------------------------------------------
+
+    def write_status(self, online: bool = True) -> dict:
+        """Ask the robot for health, lights and its current run, and write
+        _ot2_status.json. Read-only on the robot. Called from a background
+        thread every STATUS_POLL_SECONDS and after every action."""
+        info: dict = {
+            "online": online,
+            "worker_pid": os.getpid(),
+            "worker_started_at": self._started_at,
+            "updated_at": _now(),
+            "robot_url": self.robot_url,
+            "busy": self._busy,
+            "reachable": False,
+            "robot_name": None,
+            "lights": None,
+            "current_run": None,
+            "error": None,
+        }
+        if online:
+            try:
+                with MaraClient(self.robot_url, timeout=5.0) as c:
+                    health = c.health()
+                    info["robot_name"] = health.get("name")
+                    info["reachable"] = True
+                    info["lights"] = c.get_lights()
+                    run = c.get_current_run()
+                    if run is not None:
+                        info["current_run"] = {"id": run.id, "status": run.status}
+            except Exception as exc:
+                info["error"] = f"{type(exc).__name__}: {exc}"
+        with self._status_lock:
+            write_status(self.results_dir / STATUS_FILE, info)
+        return info
+
+    async def poll_status_forever(self) -> None:
+        while True:
+            await asyncio.to_thread(self.write_status)
+            await asyncio.sleep(STATUS_POLL_SECONDS)
+
+    def _require_idle(self, c: MaraClient) -> None:
+        run = c.get_current_run()
+        if run is not None and run.status not in TERMINAL_STATUSES:
+            raise RuntimeError(
+                f"The OT-2 already has an active run ({run.id}, {run.status}). "
+                "Stop it from this app or the Opentrons App first."
+            )
+
+    # -- protocol runs -------------------------------------------------------
+
+    @activity.defn(name="ot2_prepare")
+    async def prepare(self, inp: PrepareInput) -> PreflightHandle:
+        """Upload the protocol and the batch CSV, then take a deck photo. Does
+        not play anything: the workflow waits for a human to approve the
+        photo first. Not retried: a retry would upload and photograph again."""
+        if inp.protocol not in ALLOWED_PROTOCOLS:
+            raise ValueError(f"unknown protocol {inp.protocol!r}")
+        bad = [name for name in inp.labware if name not in ALLOWED_LABWARE]
+        if bad:
+            raise ValueError(f"unknown labware {bad}")
+        if safe_name(inp.photo_name) != inp.photo_name:
+            raise ValueError(f"invalid photo name {inp.photo_name!r}")
+        folder = self._run_folder(inp.run_folder)
+        csv_path = folder / "batch.csv"
+        if not csv_path.is_file():
+            raise FileNotFoundError(f"batch CSV not found: {csv_path}")
+
+        def _do() -> PreflightHandle:
+            with self._client(slow=True) as c:
+                c.health()
+                protocol = c.upload_protocol(PROTOCOL_DIR / inp.protocol, labware_paths=[LABWARE_DIR / n for n in inp.labware])
+                activity.logger.info(f"[OT-2] uploaded {inp.protocol} as {protocol.id}")
+                data_file = c.upload_data_file(csv_path)
+                activity.logger.info(f"[OT-2] uploaded batch CSV as {data_file.id}")
+                (folder / inp.photo_name).write_bytes(c.take_picture())
+                return PreflightHandle(protocol_id=protocol.id, batch_csv_file_id=data_file.id, photo_name=inp.photo_name)
+
+        self._busy = f"preparing {inp.protocol}"
+        try:
+            return await asyncio.to_thread(_do)
+        finally:
+            self._busy = None
+            await asyncio.to_thread(self.write_status)
+
+    @activity.defn(name="ot2_start_run")
+    async def start_run(self, inp: StartRunInput) -> RunState:
+        """Create and play a run of an uploaded, human-approved protocol.
+        Refuses if the robot already has an active run. Not retried: retrying
+        "play" after an ambiguous failure could play a run twice."""
+
+        def _do() -> RunState:
+            with self._client(slow=True) as c:
+                self._require_idle(c)
+                run = c.create_run(
+                    inp.protocol_id,
+                    run_time_parameters=inp.run_time_parameters,
+                    run_time_parameter_files={BATCH_CSV_PARAMETER_NAME: inp.batch_csv_file_id},
+                )
+                for name in inp.labware:
+                    if name not in ALLOWED_LABWARE:
+                        raise ValueError(f"unknown labware {name!r}")
+                    uri = c.attach_labware_definition(run.id, LABWARE_DIR / name)
+                    activity.logger.info(f"[OT-2] attached {uri} to run {run.id}")
+                c.run_action(run.id, "play")
+                activity.logger.info(f"[OT-2] playing run {run.id} {inp.run_time_parameters or ''}")
+                return RunState(run_id=run.id, status="running")
+
+        try:
+            return await asyncio.to_thread(_do)
+        finally:
+            await asyncio.to_thread(self.write_status)
+
+    @activity.defn(name="ot2_run_state")
+    async def run_state(self, run_id: str) -> RunState:
+        def _do() -> RunState:
+            with self._client() as c:
+                run = c.get_run(run_id)
+                return RunState(run_id=run.id, status=run.status, errors=_run_errors(run))
+
+        return await asyncio.to_thread(_do)
+
+    @activity.defn(name="ot2_list_markers")
+    async def list_markers(self, inp: ListMarkersInput) -> MarkerPage:
+        """One page of TIMER_START markers from `cursor` on. The cursor only
+        moves past commands that have finished: OT-2 commands run in order,
+        so skipping a queued/running one would lose its marker for good.
+        Reads params.message (real robot) and params.text (mock)."""
+
+        def _do() -> MarkerPage:
+            with self._client() as c:
+                page = c.list_commands(inp.run_id, cursor=inp.cursor)
+            markers: list[CommandMarker] = []
+            resolved = 0
+            for cmd in page.data:
+                if cmd.status in ("queued", "running"):
+                    break
+                resolved += 1
+                if cmd.status != "succeeded":
+                    continue
+                params = getattr(cmd, "params", {}) or {}
+                match = TIMER_START_RE.search(params.get("message") or params.get("text") or "")
+                completed_at = getattr(cmd, "completedAt", None)
+                if match and completed_at:
+                    markers.append(CommandMarker(sample_id=match.group(1), fired_at=completed_at))
+            return MarkerPage(markers=markers, next_cursor=inp.cursor + resolved)
+
+        return await asyncio.to_thread(_do)
+
+    @activity.defn(name="ot2_stop_run")
+    async def stop_run(self, run_id: str) -> str:
+        """Stop a run (the OT-2 halts, it does not finish the current step).
+        run_id "" means the robot's current run. No-op if the run already
+        ended or there is none."""
+
+        def _do() -> str:
+            with self._client() as c:
+                run = c.get_run(run_id) if run_id else c.get_current_run()
+                if run is None:
+                    return "no active run"
+                if run.status in TERMINAL_STATUSES:
+                    return run.status
+                c.run_action(run.id, "stop")
+                activity.logger.info(f"[OT-2] stop requested for run {run.id}")
+                return "stop-requested"
+
+        try:
+            return await asyncio.to_thread(_do)
+        finally:
+            await asyncio.to_thread(self.write_status)
+
+    # -- manual controls -----------------------------------------------------
+
+    @activity.defn(name="ot2_home")
+    async def home(self) -> str:
+        """Home every axis. Refuses while a run is active."""
+
+        def _do() -> None:
+            with self._client(slow=True) as c:
+                self._require_idle(c)
+                c.home()
+
+        self._busy = "homing"
+        try:
+            await asyncio.to_thread(_do)
+        finally:
+            self._busy = None
+            await asyncio.to_thread(self.write_status)
+        activity.logger.info("[OT-2] homed")
+        return "homed"
+
+    @activity.defn(name="ot2_set_lights")
+    async def set_lights(self, on: bool) -> bool:
+        def _do() -> bool:
+            with self._client() as c:
+                return c.set_lights(on)
+
+        try:
+            return await asyncio.to_thread(_do)
+        finally:
+            await asyncio.to_thread(self.write_status)

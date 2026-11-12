@@ -275,8 +275,8 @@ def gripper_close(robot):
 #
 # The connection is meant to be opened once per worker process and reused
 # across every film in a run -- connecting/enabling per call would be slow
-# and there's no need for it, unlike Tsuru's serial port which loses its
-# calibrated state if reopened mid-run (see tsuru_gantry.py).
+# and there's no need for it, unlike Tsubame's serial port which loses its
+# calibrated state if reopened mid-run (see tsubame_gantry.py).
 
 # Four files, merged -- mirrors the reference transfer_film.py script's own
 # WAYPOINTS_FILES list this class was ported from. waypoints.json only has
@@ -510,11 +510,58 @@ class DobotTransfer:
         self._move_to_safe_transit()
         self._move_to_waypoint(place_name)
         self._drop_off_film()
-        if place_suffix == "inline" or "external":
+        # This used to read `if place_suffix == "inline" or "external":`,
+        # which is always true, so the Y pull-back has always run for both
+        # inline and external drop-offs on the bench. Written out explicitly
+        # so the motion stays exactly as tested; the docstring above
+        # describes the inline-only intent, which was never what ran.
+        if place_suffix in ("inline", "external"):
             self._clear_liquid_handler_housing(place_name)
         if place_suffix == "external":
             self._clear_housing_external()
         self._move_to_home()
+
+    # -- manual controls (web app Transfer tab) -----------------------------
+
+    def _require(self) -> DobotE6:
+        if self._robot is None:
+            raise RuntimeError("Not connected - call connect() first.")
+        return self._robot
+
+    def home(self) -> None:
+        """MovJ to start_pos, the same first/last step of every transfer."""
+        self._require()
+        self._move_to_home()
+
+    def clear_alarm(self) -> None:
+        """ClearError() then EnableRobot(), the recovery after a collision
+        trip (same as robot_protocols' old clear_alarm.py, minus changing the
+        collision level). Doesn't move the arm."""
+        robot = self._require()
+        robot.clear_error()
+        robot.enable()
+
+    def set_gripper(self, open_: bool) -> None:
+        robot = self._require()
+        robot.tool_do(GRIPPER_TOOL_DO, 0 if open_ else 1)
+
+    def read_status(self) -> dict:
+        """Robot mode, error ids and pose. Read-only."""
+        robot = self._require()
+        mode = robot.get_robot_mode_value()
+        try:
+            pose = list(robot.get_pose())
+        except Exception:
+            pose = None
+        return {"mode": mode, "error_id": robot.get_error_id(), "pose": pose}
+
+    def run_move(self, move: str, cell: str) -> None:
+        """One named transfer (see mara_system.models.TRANSFER_MOVES)."""
+        try:
+            method = self.MOVES[move]
+        except KeyError:
+            raise ValueError(f"unknown move {move!r}") from None
+        method(self, cell)
 
     def transfer(self, cell: str) -> None:
         """Full pick-and-place sequence for one film, e.g. cell='A1': deck
@@ -547,15 +594,15 @@ class DobotTransfer:
         """TwoStepFilmWorkflow only: external heater -> characterization
         plate, once anneal is done -- replaces the old external heater ->
         internal hotplate leg (transfer_from_external_heater) now that the
-        characterization plate is ready. The characterization plate sits on
-        the Tsuru gantry itself, not the OT2 deck or the external heater's
-        housing, so neither _clear_liquid_handler_housing nor
-        _clear_housing_external applies here the way they do for an
-        inline/external drop-off. Caller (DobotActivities.transfer_to_characterization)
-        must park the Tsuru gantry -- and hold arm_lock through the whole
-        move, not just the park -- before calling this, so the gantry stays
-        clear and stationary while the Dobot reaches in and places the film
-        on "characterize_{cell}"."""
+        characterization plate is ready. The characterization plate is its
+        own separate, human-placed plate -- not mounted on the Tsubame gantry,
+        the OT2 deck, or the external heater's housing -- so neither
+        _clear_liquid_handler_housing nor _clear_housing_external applies
+        here the way they do for an inline/external drop-off, and the
+        caller (DobotActivities.transfer_to_characterization) doesn't need
+        to park the Tsubame gantry or hold any lock before calling this. A
+        human moves that plate onto the gantry themselves afterward, once
+        the film's on it."""
         if self._robot is None:
             raise RuntimeError("Not connected - call connect() first.")
         pick_name = f"{cell}_external"
@@ -568,6 +615,31 @@ class DobotTransfer:
         self._move_to_waypoint(place_name)
         self._drop_off_film()
         self._move_to_home()
+
+    # Keys match mara_system.models.TRANSFER_MOVES.
+    MOVES = {
+        "deck_to_heater": transfer_to_external_heater,
+        "heater_to_deck": transfer_from_external_heater,
+        "heater_to_characterization": transfer_to_characterization,
+    }
+
+
+# RobotMode() codes, as named in Dobot's TCP/IP protocol docs. Only 5 (idle)
+# and 9 (error) are relied on by this module (see IDLE_MODE/ERROR_MODE); the
+# rest are display labels for the web app, shown next to the raw code.
+ROBOT_MODES = {
+    "1": "initializing",
+    "2": "brake open",
+    "3": "powered off",
+    "4": "disabled",
+    "5": "enabled, idle",
+    "6": "drag mode",
+    "7": "running",
+    "8": "single move",
+    "9": "error",
+    "10": "paused",
+    "11": "collision",
+}
 
 
 # ----------------------------------------------------------------------

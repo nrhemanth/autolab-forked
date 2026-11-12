@@ -1,232 +1,258 @@
-"""Dobot-facing activities.
+"""Dobot E6 activities. Every activity drives the real arm; there is no
+simulated mode.
 
-transfer_film wires to the real Dobot E6 driver (dobot.py, this package),
-gated by a `live` flag so the exact same workflow code can run as a safe
-dry-run simulation or drive real hardware.
+The connection is opened once per worker process (worker.py) and reused.
+The DobotE6 socket is not thread-safe, so nothing polls the arm in the
+background: the status file is only refreshed after an action, or when the
+web app asks for it (dobot_status).
 
-The Dobot connection is opened once per worker process (see worker.py) and
-reused across every film in a run, not reconnected per activity call --
-reconnecting per call would be slow.
+Files written under results_dir:
 
-See mara_system/tsuru/activities.py for the Tsuru gantry/Ocean HDX
-counterpart (characterize_film) and mara_system/activities.py for the
-OT2 synthesize_film stub.
+    _dobot_status.json                 worker/arm state, read by the web app
+    transfers/<run_folder>/run.json    the request + status (running/completed/stopped/failed)
+    transfers/<run_folder>/moves.jsonl one TransferRecord per finished move, appended live
+
+The Dobot and the Tsubame gantry don't coordinate. The Q2D runs confirmed
+(2026-08-17) that no transfer leg comes near the gantry probe, and the
+characterization plate is placed on the gantry by hand. If the layout
+changes, that has to be re-checked before running both at once.
 """
 
 from __future__ import annotations
 
 import asyncio
-import random
+import json
+import os
+import threading
+from dataclasses import asdict
 from datetime import datetime, timezone
+from pathlib import Path
 
 from temporalio import activity
 
-from mara_system.models import StageResult
-from mara_system.dobot.dobot import DobotTransfer
-from mara_system.robot_protocols.tests import dobot_test
-from mara_system.tsuru.activities import TsuruActivities
+from mara_system.dobot.dobot import ROBOT_MODES, DobotTransfer
+from mara_system.jsonio import write_json, write_status
+from mara_system.models import (
+    FILM_WELLS,
+    TRANSFER_MOVES,
+    TransferRecord,
+    TransferRequest,
+    TransferResult,
+    safe_name,
+)
 
-# Formerly: wells where the Dobot's drop-off motion physically collided
-# with the Tsuru probe's resting position (near the A1 side of the plate)
-# unless Tsuru parked out of the way first (transfer_film/
-# transfer_to_external_heater/transfer_from_external_heater called
-# TsuruActivities.park_for_transfer under arm_lock before moving into one
-# of these). Carried over from the Kamome rig's geometry. Confirmed
-# 2026-08-17 that the current rig's geometry no longer puts the Dobot
-# anywhere near the Tsuru probe on any transfer leg, so that guard was
-# removed -- if the physical layout changes again, re-add the
-# park_for_transfer call (see git history) before trusting transfers into
-# these wells live again.
-DANGER_WELLS = {"A1", "A2", "B1", "B2"}
+STATUS_FILE = "_dobot_status.json"
+HEARTBEAT_EVERY_SECONDS = 1.0
 
 
-async def _simulate_stage(well: str, robot: str, min_seconds: float, max_seconds: float, detail: str) -> StageResult:
-    start = datetime.now(timezone.utc)
-    duration = random.uniform(min_seconds, max_seconds)
-    activity.logger.info(f"[{robot}] (simulated) starting {well} (est {duration:.1f}s)")
-    await asyncio.sleep(duration)
-    end = datetime.now(timezone.utc)
-    activity.logger.info(f"[{robot}] (simulated) finished {well} in {duration:.1f}s")
-    return StageResult(
-        well=well,
-        start_time=start.isoformat(),
-        end_time=end.isoformat(),
-        duration_seconds=duration,
-        detail=detail,
-    )
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+
+
+class _StopRequested(Exception):
+    pass
 
 
 class DobotActivities:
-    """Owns one persistent Dobot E6 connection for the whole worker process.
+    def __init__(self, ip: str, results_dir: Path):
+        self.ip = ip
+        self.results_dir = results_dir
+        self._arm = DobotTransfer(ip=ip)
+        self._started_at = _now()
+        self._busy: str | None = None
+        self._last_action: str | None = None
+        self._last_error: str | None = None
+        self._arm_state: dict = {}
+        # max_concurrent_activities=1 already serializes this queue; the lock
+        # is a second guard in case that ever changes.
+        self._lock = asyncio.Lock()
 
-    `tsuru`/`arm_lock` used to also guard every transfer leg, holding the
-    Tsuru probe clear of DANGER_WELLS during a transfer -- removed for those
-    legs once the rig's geometry no longer put the Dobot near the probe on
-    any of them (see DANGER_WELLS's comment in this module). They're wired
-    back in here for transfer_to_characterization specifically: the
-    characterization plate sits on the Tsuru gantry itself, so that leg
-    needs the gantry parked *and held there* (not just clear of one danger
-    well) for the whole Dobot move, not merely during setup."""
-
-    def __init__(self, ip: str, live: bool, tsuru: TsuruActivities, arm_lock: asyncio.Lock):
-        self.live = live
-        self._transfer = DobotTransfer(ip=ip) if live else None
-        self._tsuru = tsuru
-        self._arm_lock = arm_lock
+    # -- lifecycle -----------------------------------------------------------
 
     def connect(self) -> None:
-        if self._transfer is not None:
-            self._transfer.connect()
+        """PowerOn + EnableRobot. Doesn't move the arm."""
+        self._arm.connect()
+        self._refresh_arm_state()
+        self._write_status()
 
     def close(self) -> None:
-        if self._transfer is not None:
-            self._transfer.close()
-
-    async def _do_transfer(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred")
-
-        start = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] starting {well}")
-        await asyncio.to_thread(self._transfer.transfer, well)
-        end = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] finished {well}")
-        return StageResult(
-            well=well,
-            start_time=start.isoformat(),
-            end_time=end.isoformat(),
-            duration_seconds=(end - start).total_seconds(),
-            detail="transferred",
-        )
-
-    @activity.defn(name="transfer_film")
-    async def transfer_film(self, well: str) -> StageResult:
-        return await self._do_transfer(well)
-
-    async def _do_transfer_to_external_heater(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to external heater")
-
-        start = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] starting {well} -> external heater")
-        await asyncio.to_thread(self._transfer.transfer_to_external_heater, well)
-        end = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] finished {well} -> external heater")
-        return StageResult(
-            well=well,
-            start_time=start.isoformat(),
-            end_time=end.isoformat(),
-            duration_seconds=(end - start).total_seconds(),
-            detail="transferred to external heater",
-        )
-
-    async def _do_transfer_from_external_heater(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to internal hotplate")
-
-        start = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] starting {well} external heater -> internal hotplate")
-        await asyncio.to_thread(self._transfer.transfer_from_external_heater, well)
-        end = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] finished {well} external heater -> internal hotplate")
-        return StageResult(
-            well=well,
-            start_time=start.isoformat(),
-            end_time=end.isoformat(),
-            duration_seconds=(end - start).total_seconds(),
-            detail="transferred to internal hotplate",
-        )
-
-    @activity.defn(name="transfer_to_external_heater")
-    async def transfer_to_external_heater(self, well: str) -> StageResult:
-        """TwoStepFilmWorkflow only (see workflows.py): deck (inline) ->
-        external heater, right after dropcast. The external heater is
-        physically the same "{well}_external" position transfer_film already
-        uses -- see DobotTransfer.transfer_to_external_heater's docstring --
-        so this needs no new waypoints, just its own activity name for
-        TwoStepFilmWorkflow's status tracking. No longer takes arm_lock/
-        park_for_transfer here -- see DANGER_WELLS's comment above."""
-        return await self._do_transfer_to_external_heater(well)
-
-    @activity.defn(name="transfer_from_external_heater")
-    async def transfer_from_external_heater(self, well: str) -> StageResult:
-        """No longer TwoStepSynthesisWorkflow's own per-film leg -- see
-        transfer_to_characterization -- kept as a manual escape hatch
-        (dashboard's "Transfer from external heater"/"Test all: external ->
-        internal" actions). External heater -> internal hotplate
-        (deck/inline), the reverse of transfer_film. No longer takes
-        arm_lock/park_for_transfer here -- see DANGER_WELLS's comment
-        above."""
-        return await self._do_transfer_from_external_heater(well)
-
-    async def _do_transfer_to_characterization(self, well: str) -> StageResult:
-        if not self.live:
-            return await _simulate_stage(well, "DOBOT", 2, 5, "transferred to characterization plate")
-
-        start = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] starting {well} external heater -> characterization plate")
-        await asyncio.to_thread(self._transfer.transfer_to_characterization, well)
-        end = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT] finished {well} external heater -> characterization plate")
-        return StageResult(
-            well=well,
-            start_time=start.isoformat(),
-            end_time=end.isoformat(),
-            duration_seconds=(end - start).total_seconds(),
-            detail="transferred to characterization plate",
-        )
-
-    @activity.defn(name="transfer_to_characterization")
-    async def transfer_to_characterization(self, well: str) -> StageResult:
-        """TwoStepFilmWorkflow only (see workflows.py): external heater ->
-        characterization plate, once anneal is done -- the characterization
-        plate sits on the Tsuru gantry, so unlike every other transfer leg
-        in this class this one holds arm_lock across both parking the
-        gantry (TsuruActivities.park_for_transfer, a direct in-process call,
-        not a separate Temporal activity -- doing it that way, under the
-        same lock, is the only way to guarantee nothing on TSURU_QUEUE
-        (e.g. another well's characterize_film_grid) can move the gantry
-        again in the gap between "parked" and "Dobot actually done
-        placing the film") and the Dobot move itself, live only."""
-        if not self.live:
-            return await self._do_transfer_to_characterization(well)
-
-        async with self._arm_lock:
-            await asyncio.to_thread(self._tsuru.park_for_transfer)
-            return await self._do_transfer_to_characterization(well)
-
-    @activity.defn(name="dobot_test_transfer")
-    async def test_transfer(self, cell: str) -> StageResult:
-        """SmokeTestWorkflow only -- runs robot_protocols/tests/dobot_test.py's
-        inline->external pick-and-place directly against the persistent
-        connection, using its inline_A1toD4.json/external_A1toD4.json
-        waypoints. Never called TsuruActivities.park_for_transfer, same as
-        transfer_film/transfer_to_external_heater/transfer_from_external_heater
-        no longer do either now that the rig's geometry doesn't put the
-        Dobot near the Tsuru probe on any leg (see DANGER_WELLS's comment
-        above).
-
-        Since the gripper transition, production's own waypoints.json
-        records "{cell}_inline"/"{cell}_external" points that are
-        byte-identical to this file's coordinates for A1 (verified
-        2026-08-16) -- i.e. this activity moves the real Dobot into the
-        same physical position transfer_film uses for a real well."""
-        if not self.live:
-            return await _simulate_stage(cell, "DOBOT-TEST", 2, 5, "test-transferred (inline->external)")
-
-        start = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT-TEST] starting {cell}")
-        self._transfer._waypoints.update(dobot_test._load_extra_waypoints())
         try:
-            await asyncio.to_thread(dobot_test.transfer_inline_to_external, self._transfer, cell)
-        except SystemExit as exc:
-            raise ValueError(str(exc)) from exc
-        end = datetime.now(timezone.utc)
-        activity.logger.info(f"[DOBOT-TEST] finished {cell}")
-        return StageResult(
-            well=cell,
-            start_time=start.isoformat(),
-            end_time=end.isoformat(),
-            duration_seconds=(end - start).total_seconds(),
-            detail="test-transferred (inline->external)",
+            self._arm.close()
+        finally:
+            self._busy = None
+            self._write_status(online=False)
+
+    def _refresh_arm_state(self) -> None:
+        try:
+            state = self._arm.read_status()
+            state["mode_label"] = ROBOT_MODES.get(state.get("mode") or "", "unknown")
+            state["read_at"] = _now()
+            self._arm_state = state
+        except Exception as exc:
+            self._arm_state = {"error": f"{type(exc).__name__}: {exc}", "read_at": _now()}
+
+    def _write_status(self, online: bool = True) -> None:
+        write_status(
+            self.results_dir / STATUS_FILE,
+            {
+                "online": online,
+                "worker_pid": os.getpid(),
+                "worker_started_at": self._started_at,
+                "updated_at": _now(),
+                "ip": self.ip,
+                "busy": self._busy,
+                "last_action": self._last_action,
+                "last_error": self._last_error,
+                "arm": self._arm_state,
+                "wells": FILM_WELLS,
+            },
         )
+
+    async def _single(self, label: str, fn) -> None:
+        """Run one short arm action in a thread, then refresh the status."""
+        async with self._lock:
+            self._busy = label
+            self._write_status()
+            try:
+                await asyncio.to_thread(fn)
+                self._last_action, self._last_error = f"{label} ({_now()})", None
+            except Exception as exc:
+                self._last_error = f"{label}: {type(exc).__name__}: {exc}"
+                raise
+            finally:
+                self._busy = None
+                await asyncio.to_thread(self._refresh_arm_state)
+                self._write_status()
+
+    # -- manual controls -----------------------------------------------------
+
+    @activity.defn(name="dobot_status")
+    async def status(self) -> dict:
+        async with self._lock:
+            await asyncio.to_thread(self._refresh_arm_state)
+            self._write_status()
+            return self._arm_state
+
+    @activity.defn(name="dobot_home")
+    async def home(self) -> str:
+        await self._single("home", self._arm.home)
+        return "home"
+
+    @activity.defn(name="dobot_clear_alarm")
+    async def clear_alarm(self) -> str:
+        await self._single("clear alarm", self._arm.clear_alarm)
+        return "cleared"
+
+    @activity.defn(name="dobot_gripper")
+    async def gripper(self, open_: bool) -> str:
+        await self._single("open gripper" if open_ else "close gripper", lambda: self._arm.set_gripper(open_))
+        return "open" if open_ else "closed"
+
+    # -- transfers -----------------------------------------------------------
+
+    @activity.defn(name="dobot_transfer")
+    async def transfer(self, req: TransferRequest) -> TransferResult:
+        """Run req.move for each well, in the order given. Cancelling (the web
+        app's Stop button) lets the current film finish its move (the arm
+        can't be interrupted safely mid-transfer, and every move ends at
+        start_pos), then reports cancelled."""
+        folder_name = safe_name(req.run_folder)
+        if not folder_name or folder_name != req.run_folder:
+            raise ValueError(f"invalid run folder {req.run_folder!r}")
+        if req.move not in TRANSFER_MOVES:
+            raise ValueError(f"unknown move {req.move!r}")
+        if not req.wells:
+            raise ValueError("no wells selected")
+        bad = [w for w in req.wells if w not in FILM_WELLS]
+        if bad:
+            raise ValueError(f"unknown well(s): {', '.join(bad)}")
+        if len(set(req.wells)) != len(req.wells):
+            raise ValueError("duplicate wells in request")
+
+        sample_ids = [safe_name(s) for s in (req.sample_ids or [])]
+        sample_ids += [""] * (len(req.wells) - len(sample_ids))
+        folder = self.results_dir / "transfers" / folder_name
+        folder.mkdir(parents=True, exist_ok=True)
+        start = _now()
+        run_info = {
+            "workflow_id": activity.info().workflow_id,
+            "move": req.move,
+            "move_label": TRANSFER_MOVES[req.move],
+            "wells": req.wells,
+            "sample_ids": sample_ids,
+            "total": len(req.wells),
+            "start_time": start,
+            "end_time": None,
+            "status": "running",
+            "current_well": None,
+            "error": None,
+        }
+        write_json(folder / "run.json", run_info)
+
+        records: list[TransferRecord] = []
+        progress = {"done": 0, "total": len(req.wells), "well": None}
+        stop = threading.Event()
+
+        def _do() -> None:
+            for well, sample_id in zip(req.wells, sample_ids):
+                if stop.is_set():
+                    raise _StopRequested()
+                progress["well"] = well
+                run_info["current_well"] = well
+                write_json(folder / "run.json", run_info)
+                t0 = datetime.now(timezone.utc)
+                activity.logger.info(f"[DOBOT] {req.move} {well}: starting")
+                self._arm.run_move(req.move, well)
+                t1 = datetime.now(timezone.utc)
+                rec = TransferRecord(
+                    well=well,
+                    sample_id=sample_id,
+                    move=req.move,
+                    start_time=t0.isoformat(),
+                    end_time=t1.isoformat(),
+                    duration_seconds=(t1 - t0).total_seconds(),
+                )
+                records.append(rec)
+                with open(folder / "moves.jsonl", "a") as f:
+                    f.write(json.dumps(asdict(rec)) + "\n")
+                progress["done"] = len(records)
+                activity.logger.info(f"[DOBOT] {req.move} {well}: done in {rec.duration_seconds:.1f} s")
+
+        def _finish(status: str, error: str | None = None) -> None:
+            run_info.update(status=status, end_time=_now(), error=error, done=len(records), current_well=None)
+            write_json(folder / "run.json", run_info)
+            self._busy = None
+            self._last_action = f"{TRANSFER_MOVES[req.move]}: {len(records)}/{len(req.wells)} ({status})"
+            self._last_error = error
+            self._refresh_arm_state()
+            self._write_status()
+
+        async with self._lock:
+            self._busy = folder_name
+            self._write_status()
+            task = asyncio.ensure_future(asyncio.to_thread(_do))
+            try:
+                while not task.done():
+                    activity.heartbeat(dict(progress))
+                    await asyncio.wait({task}, timeout=HEARTBEAT_EVERY_SECONDS)
+                task.result()
+            except asyncio.CancelledError:
+                stop.set()
+                while not task.done():
+                    try:
+                        await asyncio.wait({task})
+                    except asyncio.CancelledError:
+                        continue
+                exc = task.exception()
+                if exc is not None and not isinstance(exc, _StopRequested):
+                    _finish("failed", f"{type(exc).__name__}: {exc}")
+                    raise exc
+                _finish("stopped")
+                raise
+            except Exception as exc:
+                _finish("failed", f"{type(exc).__name__}: {exc}")
+                raise
+        _finish("completed")
+        return TransferResult(run_folder=folder_name, move=req.move, records=records, start_time=start, end_time=_now())

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mara Manual</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header>
+  <h1>Mara manual</h1>
+  <nav class="tabs" aria-label="Robot">
+    <a href="#pl" data-tab="pl"><span class="dot"></span>PL gantry</a>
+    <a href="#ot2" data-tab="ot2"><span class="dot"></span>Formulation &amp; drop-cast</a>
+    <a href="#transfer" data-tab="transfer"><span class="dot"></span>Transfer</a>
+  </nav>
+  <div class="chips" id="chips"></div>
+  <span class="spacer"></span>
+  <button class="link" id="themeBtn" title="Toggle light/dark">Theme</button>
+</header>
+
+<!-- ======================= PL gantry ======================= -->
+<main class="panel" id="panel-pl" hidden>
+  <div class="col">
+    <section class="card" aria-labelledby="pl-bgTitle">
+      <h2 id="pl-bgTitle"><span class="step" id="pl-bgStep">1</span> Background</h2>
+      <label class="field" for="pl-intMs">Integration time (ms)</label>
+      <input type="number" id="pl-intMs" min="1" max="60000" step="1" value="500">
+      <label class="check"><input type="checkbox" id="pl-capped"> <span>The probe is capped / excitation is blocked</span></label>
+      <div class="row">
+        <button class="primary" id="pl-bgBtn">Capture background</button>
+        <button id="pl-parkBtn" title="Home waypoint, then (0, 0)">Park gantry</button>
+      </div>
+      <p class="note" id="pl-bgNote"></p>
+    </section>
+
+    <section class="card" aria-labelledby="pl-scanTitle">
+      <h2 id="pl-scanTitle"><span class="step">2</span> Collect PL</h2>
+      <div class="seg" role="group" aria-label="Collection mode">
+        <button id="pl-modeSingle" aria-pressed="true">Single point</button>
+        <button id="pl-modeGrid" aria-pressed="false">3×3 grid</button>
+      </div>
+      <div id="pl-gridOpts" hidden>
+        <div class="gridpick">
+          <div class="numpad" aria-hidden="true">
+            <span>1</span><span>2</span><span>3</span><span>4</span><span class="c">5</span><span>6</span><span>7</span><span>8</span><span>9</span>
+          </div>
+          <div style="flex:1">
+            <label class="field" for="pl-stepMm" style="margin-top:0">Grid spacing (mm)</label>
+            <input type="number" id="pl-stepMm" min="0.5" max="15" step="0.5" value="15">
+          </div>
+        </div>
+        <p class="note">9 spectra per well, collected 1→2→3→6→5→4→7→8→9; point 5 is the well center. The gantry parks when the sweep ends.</p>
+      </div>
+      <p class="note" id="pl-singleOpts">One spectrum at each well's calibrated center. The gantry returns home when the sweep ends.</p>
+
+      <div class="row" style="margin-top:12px">
+        <strong style="font-size:13px">Wells</strong><span class="spacer"></span>
+        <button class="link" id="pl-allBtn">Select all</button><button class="link" id="pl-noneBtn">Clear</button>
+      </div>
+      <div class="plate" id="pl-plate"></div>
+
+      <div class="samples" id="pl-samplesBox" hidden>
+        <table><tbody id="pl-samples"></tbody></table>
+      </div>
+      <p class="note" id="pl-samplesNote" hidden>Sample IDs are optional; they go into each file name.</p>
+
+      <label class="field" for="pl-runName">Run name (optional)</label>
+      <input type="text" id="pl-runName" placeholder="e.g. n3_round13" maxlength="60">
+
+      <div class="summary" id="pl-summary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="pl-startBtn">Start collection</button>
+      </div>
+      <p class="note" id="pl-startNote"></p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="pl-detail">
+      <div class="empty">Start a collection or pick a run below to see its spectra.</div>
+    </section>
+    <section class="card">
+      <h2>PL runs</h2>
+      <div class="tablewrap">
+        <table class="runs">
+          <thead><tr><th>Run</th><th>Mode</th><th>Wells</th><th>Progress</th><th>Status</th></tr></thead>
+          <tbody id="pl-runs"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="pl-runsEmpty" hidden>No runs yet.</div>
+    </section>
+  </div>
+</main>
+
+<!-- ======================= OT-2 ======================= -->
+<main class="panel" id="panel-ot2" hidden>
+  <div class="col">
+    <section class="card" aria-labelledby="ot-robotTitle">
+      <h2 id="ot-robotTitle">OT-2 liquid handler</h2>
+      <dl class="kv" id="ot-robot"></dl>
+      <div class="row">
+        <button id="ot-homeBtn" title="Home every axis">Home axes</button>
+        <button id="ot-lightsBtn">Lights on</button>
+        <button class="danger" id="ot-stopCurrentBtn" hidden title="Stop the run the OT-2 is executing right now">Stop current run</button>
+      </div>
+      <p class="note" id="ot-robotNote"></p>
+    </section>
+
+    <section class="card" aria-labelledby="ot-csvTitle">
+      <h2 id="ot-csvTitle"><span class="step" id="ot-csvStep">1</span> Batch CSV</h2>
+      <label class="drop" id="ot-drop">
+        <input type="file" id="ot-file" accept=".csv,text/csv">
+        <span id="ot-dropText">Choose a batch CSV, or drop it here</span>
+      </label>
+      <p class="note">Columns: sample_id, film_num, well, anneal_time, anneal_temperature, hotcast_temperature, PbI2_vol, MAI_vol, BAAc_vol. Both protocols read the same CSV.</p>
+      <div id="ot-csvInfo"></div>
+      <div class="tablewrap samples" id="ot-preview" style="max-height:220px"></div>
+    </section>
+
+    <section class="card" aria-labelledby="ot-runTitle">
+      <h2 id="ot-runTitle"><span class="step">2</span> What to run</h2>
+      <div class="option" id="ot-optForm">
+        <label class="check"><input type="checkbox" id="ot-doForm" checked> <span>Formulate: fill and mix the precursor plate</span></label>
+        <div class="body">
+          <label class="field" for="ot-protocol" style="margin-top:0">Protocol</label>
+          <select id="ot-protocol"></select>
+          <p class="note">Transfers PbI2, MAI and BAAc from the reservoir (slot 7) into each source well of the 96-well plate (slot 8), then mixes. One OT-2 run.</p>
+        </div>
+      </div>
+      <div class="option" id="ot-optCast">
+        <label class="check"><input type="checkbox" id="ot-doCast" checked> <span>Drop-cast: one OT-2 run per film</span></label>
+        <div class="body">
+          <div class="row">
+            <strong style="font-size:13px">Films</strong><span class="spacer"></span>
+            <button class="link" id="ot-allBtn">Select all</button><button class="link" id="ot-noneBtn">Clear</button>
+          </div>
+          <div class="plate" id="ot-films"></div>
+          <p class="note">Only wells in the CSV (film_num 1–16 → A1…D4) can be selected.</p>
+          <label class="field">Order</label>
+          <div class="seg" id="ot-order" role="group" aria-label="Drop-cast order">
+            <button data-o="anneal_desc" aria-pressed="true">Longest anneal first</button>
+            <button data-o="plate" aria-pressed="false">Plate order</button>
+          </div>
+          <label class="field" for="ot-tipOffset">Tip offset</label>
+          <input type="number" id="ot-tipOffset" min="0" max="95" step="1" value="0">
+          <p class="note" id="ot-tipNote"></p>
+          <label class="check"><input type="checkbox" id="ot-pause"> <span>Pause after each film, to move it by hand or from the Transfer tab</span></label>
+          <p class="note warn" id="ot-heatNote"></p>
+        </div>
+      </div>
+
+      <label class="field" for="ot-runName">Run name (optional)</label>
+      <input type="text" id="ot-runName" placeholder="e.g. n3_round13" maxlength="60">
+      <div class="summary" id="ot-summary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="ot-startBtn">Start</button>
+      </div>
+      <p class="note" id="ot-startNote"></p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="ot-detail">
+      <div class="empty">Start a run or pick one below. Each protocol waits for you to approve a deck photo before it plays.</div>
+    </section>
+    <section class="card">
+      <h2>OT-2 runs</h2>
+      <div class="tablewrap">
+        <table class="runs">
+          <thead><tr><th>Run</th><th>Steps</th><th>Status</th></tr></thead>
+          <tbody id="ot-runs"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="ot-runsEmpty" hidden>No runs yet.</div>
+    </section>
+  </div>
+</main>
+
+<!-- ======================= Dobot ======================= -->
+<main class="panel" id="panel-transfer" hidden>
+  <div class="col">
+    <section class="card" aria-labelledby="tr-armTitle">
+      <h2 id="tr-armTitle">Dobot arm</h2>
+      <dl class="kv" id="tr-arm"></dl>
+      <div class="row">
+        <button id="tr-statusBtn">Read status</button>
+        <button id="tr-homeBtn">Go to start position</button>
+        <button id="tr-clearBtn">Clear alarm</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="tr-openBtn">Open gripper</button>
+        <button id="tr-closeBtn">Close gripper</button>
+      </div>
+      <p class="note" id="tr-armNote"></p>
+    </section>
+
+    <section class="card" aria-labelledby="tr-moveTitle">
+      <h2 id="tr-moveTitle">Move films</h2>
+      <div class="seg stack" id="tr-moves" role="group" aria-label="Move"></div>
+      <div class="row" style="margin-top:12px">
+        <strong style="font-size:13px">Wells</strong><span class="spacer"></span>
+        <button class="link" id="tr-allBtn">Select all</button><button class="link" id="tr-noneBtn">Clear</button>
+      </div>
+      <div class="plate" id="tr-plate"></div>
+      <p class="note">The same well label on every plate (deck A1 → hot plate A1 → characterization A1).</p>
+      <label class="field">Order</label>
+      <div class="seg" id="tr-order" role="group" aria-label="Transfer order">
+        <button data-o="plate" aria-pressed="true">Plate order</button>
+        <button data-o="click" aria-pressed="false">Order clicked</button>
+      </div>
+      <div class="samples" id="tr-samplesBox" hidden>
+        <table><tbody id="tr-samples"></tbody></table>
+      </div>
+      <label class="field" for="tr-runName">Run name (optional)</label>
+      <input type="text" id="tr-runName" placeholder="e.g. n3_round13" maxlength="60">
+      <div class="summary" id="tr-summary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="tr-startBtn">Start transfer</button>
+      </div>
+      <p class="note" id="tr-startNote"></p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="tr-detail">
+      <div class="empty">Start a transfer or pick one below.</div>
+    </section>
+    <section class="card">
+      <h2>Transfers</h2>
+      <div class="tablewrap">
+        <table class="runs">
+          <thead><tr><th>Run</th><th>Move</th><th>Progress</th><th>Status</th></tr></thead>
+          <tbody id="tr-runs"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="tr-runsEmpty" hidden>No transfers yet.</div>
+    </section>
+  </div>
+</main>
+
+<div id="toast" aria-live="polite"></div>
+<script src="/static/common.js"></script>
+<script src="/static/pl.js"></script>
+<script src="/static/ot2.js"></script>
+<script src="/static/transfer.js"></script>
+<script>App.start();</script>
+</body>
+</html>

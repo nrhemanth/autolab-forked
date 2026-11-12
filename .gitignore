@@ -4,3 +4,11 @@ __pycache__/
 preflight.jpg
 results/
 uploads/
+.claude/
+
+beholder.log
+state.db
+.env
+config.yaml
+# deck photos from the old dashboard
+preflight*.jpg

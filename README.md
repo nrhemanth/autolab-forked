@@ -1,366 +1,349 @@
-# Mara Temporal orchestration
+# Mara manual
 
-Temporal-orchestrated pipeline for Mara's self-driving thin-film lab: an
-Opentrons OT-2 (synthesis), a Dobot Magician E6 (transfer), and a Tsuru
-gantry + Ocean HDX spectrometer (PL characterization). Lives under
-`mara_system/`.
+Run each Mara robot on its own from one web page. There is one tab per robot:
 
-There are **three independent pipelines** here:
+| Tab | Robot | What it does |
+| --- | --- | --- |
+| **PL gantry** | Tsubame gantry + Ocean HDX | Collect photoluminescence (PL) spectra, single point or 3×3 grid per well |
+| **Formulation & drop-cast** | OT-2 liquid handler | Fill and mix the precursor plate from a batch CSV, then drop-cast films one at a time |
+| **Transfer** | Dobot E6 arm | Move films between the OT-2 deck, the external hot plate and the characterization plate |
 
-- **`MaraBatchWorkflow`** — the real thing. Drives the actual OT-2 over
-  HTTP, waits for each film's `TIMER_START` anneal marker, and transfers +
-  characterizes it as it comes ready. This is the Temporal replacement for
-  the 3-step manual sequence (`preflight_manual.py` → `safe_pickup.py` →
-  `pl_characterize.py`) from the real Mara repo.
-- **`MaraRunWorkflow`** — a fully-simulated demo/dry-run path (all three
-  stages, including a stubbed "synthesis" step) for exercising the
-  Temporal wiring without any robot or OT-2 involved at all.
-- **`ManualRunWorkflow`** — no robot activities at all. A human does
-  synthesis, transfer, PL characterization, and camera characterization
-  entirely by hand, and marks each stage done via signals so status
-  queries still show per-well progress alongside the automated runs.
+Each robot has its own worker, so you only start the ones you need. Nothing
+links the robots together: this branch has no automatic pipeline and doesn't
+control the hotplates. The automated end-to-end runs are on the `Q2D_runs`
+branch.
 
-## Setup
+---
 
-```powershell
-uv sync --extra hardware
-```
+## 1. One-time setup
 
-`--extra hardware` pulls in `dobottcp` and `tsuru`, only needed by
-`mara_system.worker` (via `dobot/activities.py`/`tsuru/activities.py`) -- `workflows.py`/
-`dashboard.py` stay hardware-free by design (see CLAUDE.md's "determinism
-boundary" note), so a plain `uv sync` (no extra) is enough for those, and is
-what `docker/dashboard.Dockerfile` uses so it doesn't need the sibling
-`../Tsuru` checkout at all. `--extra hardware` pulls in two things that
-aren't plain PyPI packages:
+Do this once per computer.
 
-- `tsuru` — installed editable from `../Tsuru` (must exist as a sibling
-  checkout, exposing the `tsuru_sdk` package; see `pyproject.toml`'s
-  `[tool.uv.sources]`).
-- The Ocean HDX driver (`mara_system/tsuru/ocean_hdx.py`) needs the vendor
-  **OceanDirect SDK** installed system-wide (Ocean Optics' own installer,
-  lands in `C:\Program Files\Ocean Optics\OceanDirect SDK\Python`) — `uv
-  sync` won't install this for you. Point this venv at it once with a
-  `.pth` file:
+1. **For the PL gantry only:** clone the Tsubame repo next to this one:
 
-  ```powershell
-  "C:\Program Files\Ocean Optics\OceanDirect SDK\Python" | Out-File -Encoding utf8 .venv\Lib\site-packages\oceandirect_sdk.pth
-  ```
+   ```text
+   GitHub/
+     autolab/    <- this repo
+     Tsubame/    <- gantry SDK
+   ```
 
-  Only needed if you'll actually run `characterize_film` live
-  (`MARA_LIVE_HARDWARE=1`) — the dry-run path never imports it at runtime
-  in a way that requires the device to be present.
+   Then install the Ocean Optics **OceanDirect SDK** with Ocean Optics' own
+   installer. It is not a pip package.
 
-You'll also need a Temporal server running (separate from `uv sync`), either
-the ephemeral in-memory dev server:
+2. **Install the Python dependencies.** From the `autolab` folder:
+
+   ```powershell
+   uv sync --extra hardware
+   "C:\Program Files\Ocean Optics\OceanDirect SDK\Python" | Out-File -Encoding utf8 .venv\Lib\site-packages\oceandirect_sdk.pth
+   ```
+
+   The second line lets Python find the OceanDirect SDK. If you never use
+   the gantry on this computer, `uv sync` is enough.
+
+3. **Install the Temporal CLI** (the `temporal` command). To check, run
+   `temporal --version`.
+
+4. **Settings.** Create a file called `.env` in the `autolab` folder with the
+   addresses of your robots:
+
+   ```ini
+   TSUBAME_PORT=COM6
+   ROBOT_URL=http://192.168.1.102:31950
+   DOBOT_IP=192.168.1.106
+   ```
+
+   The full list is in [Settings](#settings).
+
+---
+
+## 2. Starting a session
+
+Open PowerShell windows in the `autolab` folder: one for Temporal, one for the
+web app, and one for each robot you want to use.
+
+### Temporal (the job scheduler)
 
 ```powershell
 temporal server start-dev
 ```
 
-or a persistent, Postgres-backed one via Docker (`docker/docker-compose.yml`,
-based verbatim on Temporal's own `docker-compose-postgres.yml` -- just with
-the UI's host port remapped to 8233 so it lands on the same URL either way),
-which also brings up a **containerized dashboard** alongside it:
+### A worker for each robot you need
+
+Each of these connects to real hardware. Start only the ones you need.
 
 ```powershell
-docker compose -f docker/docker-compose.yml up -d
+uv run python -m mara_system.worker gantry   # PL gantry tab
+uv run python -m mara_system.worker ot2      # Formulation & drop-cast tab
+uv run python -m mara_system.worker dobot    # Transfer tab
 ```
 
-Run `temporal server start-dev` or this compose stack, never both -- they'd
-both try to bind host port 7233. Nothing else in this repo (`worker.py`,
-`batch_starter.py`, ...) needs to know or care which one is running; they
-just connect to whatever's listening on `localhost:7233`. Unlike the dev
-server, run history persists in the `temporal-postgresql-data` Docker
-volume across restarts -- `docker compose -f docker/docker-compose.yml
-down` stops the stack without losing it; add `-v` to also drop the volume.
+You can also run several in one window, for example
+`uv run python -m mara_system.worker ot2 dobot`. Separate windows are easier
+to restart one robot at a time.
 
-Web UI at http://localhost:8233 either way — useful for watching a run live.
+What each worker does when it starts:
 
-The compose stack's `dashboard` service builds from `docker/
-dashboard.Dockerfile` and needs one thing set correctly in `docker/.env`
-first: `MARA_HOST_UPLOAD_DIR`, the absolute host path of this repo's
-`uploads/` dir (pre-filled for this checkout's own path -- adjust if yours
-differs). `mara_system.worker` deliberately isn't containerized here (see
-that service's comment in `docker-compose.yml`) -- it needs USB/serial
-access to the Tsuru gantry that Docker Desktop on Windows doesn't pass
-through to Linux containers, so it keeps running natively
-(`uv run python -m mara_system.worker`) on whatever machine is wired to the
-lab hardware. `MARA_HOST_UPLOAD_DIR` is what lets that native worker find a
-CSV the containerized dashboard saved -- same file, bind-mounted into the
-container and referenced by its host path in the workflow input.
+- **gantry:** resets the gantry controller and opens the spectrometer.
+  **Before you start it, push the gantry to its hard-stop corner** (probe
+  fully left, plate fully away from the motor). Every later position is
+  measured from where the gantry is at that moment. Check the printed
+  `TSUBAME_PLATE_TYPE` and `PL offset` lines against your plate.
+- **ot2:** doesn't move anything. It checks that the robot answers and keeps
+  checking every 10 seconds.
+- **dobot:** powers on and enables the arm. This doesn't move it.
 
-## Layout
-
-```
-mara_system/
-  models.py       well IDs (A1..D4), FilmState/FilmTimings/StageResult
-  activities.py   synthesize_film (stub) only -- Dobot/Tsuru activities live in their
-                    own per-robot packages below
-  workflows.py    FilmWorkflow/MaraRunWorkflow (demo), PickupWorkflow/MaraBatchWorkflow (real),
-                    ManualFilmWorkflow/ManualRunWorkflow (manual, no activities)
-  worker.py       starts all workers (one task queue per robot)
-  starter.py / status.py                -- demo pipeline entry points
-  batch_starter.py / batch_status.py    -- real pipeline entry points
-  manual_starter.py / manual_status.py  -- manual pipeline entry points
-  dashboard.py    FastAPI browser alternative to batch_starter.py + approve_run signal
-  dobot/
-    activities.py DobotActivities (transfer_film, dobot_test_transfer)
-    dobot.py      real Dobot E6 transfer (DobotTCP + waypoints.json)
-    *.json        waypoints.json (production) + inline/external/characterize_A1toD4.json
-                    (dobot_test.py's separate fixture, see robot_protocols/tests/ below)
-  tsuru/
-    activities.py TsuruActivities (characterize_film, tsuru_test_park)
-    tsuru_gantry.py real Tsuru positioning (tsuru_sdk)
-    ocean_hdx.py    real PL spectrum capture (OceanDirect SDK)
-    connection.py, tsuru.py -- pre-tsuru_sdk local copies, not imported by tsuru_gantry.py/
-      ocean_hdx.py (those go through the external editable `tsuru_sdk` package instead)
-  robot_protocols/  reference-only / not wired into the Temporal pipeline (underscore = internal)
-    protocols/mara_ot2.py  the actual OT-2 protocol file (uploaded to the robot, not imported here)
-    protocols/tsuru_camera_scan.py   standalone camera-scan script (Tsuru gantry + USB webcam via
-      OpenCV) -- not part of the Temporal pipeline, see "Standalone robot scripts" below
-    protocols/tsuru_pl_grid_scan.py  9-point-per-well PL grid scan -- reference copy carried over
-      from the real Mara repo; its `characterize.*`/`hardware.*` imports don't resolve in this repo yet
-    kamome/  leftover from the Kamome rig this replaced
-    tests/  standalone hardware smoke tests, not part of the Temporal pipeline (dobot_test.py,
-      tsuru_test.py, mara_ot2_test.py -- the latter is the old mara_ot2_wiggle.py, renamed here) --
-      dobot_test.py/tsuru_test.py are nonetheless imported by dobot/activities.py and
-      tsuru/activities.py for the SmokeTestWorkflow activities
-    home/  standalone homing scripts + smoke-test fixture (ot2_home.py works as-is;
-           dobot_home.py/kamome_home.py are reference-only, same caveat as above)
-  ot2/
-    runtime.py    CapyClient -- HTTP client for the OT-2's Opentrons API
-    preflight.py  camera-snapshot save (snap_deck_photo) -- no prompt here, see approve_run below
-    timers.py     TIMER_START marker regex, sample CSV reading
-    activities.py upload_and_snap_preflight, start_confirmed_run, get_run_status, list_new_markers
-    shared.py     dataclasses passed between MaraBatchWorkflow and its activities
-```
-
-## Running the demo (simulated) pipeline
-
-No hardware, no OT-2, nothing physical involved -- good for a first sanity
-check that the Temporal wiring works.
+### The web app
 
 ```powershell
-# terminal 1
-uv run python -m mara_system.worker
-
-# terminal 2
-uv run python -m mara_system.starter
+uv run python -m mara_system.web
 ```
 
-`starter.py` runs all 16 wells (A1..D4) through simulated
-synthesize -> transfer -> characterize and prints each film's timing. Grab
-the run ID it prints and check on it any time with:
+Open <http://localhost:8001>. Each tab has a dot that is green when its
+robot's worker is running. The chips at the top show the details for the tab
+you're on.
 
-```powershell
-uv run python -m mara_system.status <run_id>
+---
+
+## 3. PL gantry tab
+
+### Step 1: capture a background
+
+The background is a dark spectrum that is subtracted from every measurement.
+Scans won't start until one has been captured.
+
+1. Enter the **Integration time (ms)**.
+2. Cap the probe or block the excitation.
+3. Tick **"The probe is capped / excitation is blocked"**.
+4. Click **Capture background**. The step 1 badge turns into a green tick.
+5. **Uncap the probe** and turn the excitation back on.
+
+Capture a new one whenever you change the integration time, restart the
+gantry worker, or conditions change (lamp, room light, a long gap).
+
+### Step 2: choose the mode and wells
+
+1. Pick **Single point** or **3×3 grid**. In grid mode you can set the
+   **Grid spacing (mm)**; the default and maximum is 15 mm. Grid points are
+   numbered like a phone keypad, 5 is the center:
+
+   ```text
+   1 2 3
+   4 5 6
+   7 8 9
+   ```
+
+2. Click wells on the plate map to select them.
+3. Optional: type a **sample ID** next to each well (it goes into the file
+   names). To fill several, paste a column of IDs from a spreadsheet into the
+   first box.
+4. Optional: enter a **Run name**, then click **Start collection**.
+
+Wells are measured in plate order (A1, A2, … D4).
+
+### Step 3: watch the run
+
+The spectrum chart shows the newest spectrum. Click points in the plate map
+or the table to overlay up to 8 spectra. The plate heatmap colors each point
+by peak intensity. ★ marks the brightest point in the table.
+
+**Stop** finishes the current point, then returns the gantry home (single
+point) or parks it (grid). Spectra collected before the stop are kept.
+**Park gantry** moves the gantry home and then to the park corner.
+**Download .zip** downloads every file from the run.
+
+---
+
+## 4. Formulation & drop-cast tab (OT-2)
+
+This tab only drives the OT-2. **It doesn't control the hotplates.** Set the
+deck hotplate to the CSV's `hotcast_temperature` by hand before you
+drop-cast. The tab shows the temperature to use.
+
+### Step 1: load the batch CSV
+
+Click **Choose a batch CSV** (or drop the file onto it). Both protocols read
+the same CSV, with these columns:
+
+```text
+sample_id,film_num,film_well,well,anneal_time,anneal_temperature,hotcast_temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
 ```
 
-## Running the real batch pipeline
+- `film_num` (1–16) is the film plate position: 1 = A1, 2 = A2, … 16 = D4.
+- `well` is the source well on the 96-well precursor plate, e.g. `A2`.
+  Samples that share a source well are cast from the same mix.
 
-This drives an actual OT-2 (or the mock robot -- see below), and can drive
-the real Dobot + Tsuru + Ocean HDX too.
+The page checks the CSV the same way the protocols do (volumes 0–290 µL,
+temperatures 0–150 °C, anneal 0–60 min, no duplicate `film_num`, at most 16
+source wells) and lists any problems. Fix them before you continue.
 
-**1. Start the worker.** By default `transfer_film`/`characterize_film` are
-simulated -- nothing physical moves. To drive real hardware:
+### Step 2: choose what to run
 
-```powershell
-$env:MARA_LIVE_HARDWARE = "1"
-$env:DOBOT_IP = "192.168.5.1"              # the arm's real IP
-$env:TSURU_PORT = "COM6"                   # the gantry's serial port
-$env:TSURU_PLATE_TYPE = "Thinfilm_20"
-$env:TSURU_INTEGRATION_US = "500000"       # Ocean HDX integration time
-$env:MARA_RESULTS_DIR = "results"          # where PL spectra + summaries land
+- **Formulate** (`mara_formulate.py`, or `mara_pair_formulate.py`): one OT-2
+  run that transfers PbI2, MAI and BAAc from the reservoir into each source
+  well, then mixes.
+- **Drop-cast** (`mara_drop_cast.py`): one OT-2 run **per film**. Pick the
+  films on the plate map (only films in the CSV can be picked), then:
+  - **Order:** *Longest anneal first* (the default, same as the Q2D runs) or
+    *Plate order*.
+  - **Tip offset:** film *n* picks up tip *n* of the 20 µL rack (A1, B1 …
+    H1, A2 …). If those tips are already used, add an offset, e.g. 16 to
+    start on the third column. The page shows the tip each film will use.
+  - **Pause after each film:** the run waits for you after every film, so
+    you can move it by hand or from the Transfer tab, then click **Drop-cast
+    next film**.
 
-uv run python -m mara_system.worker
+You can tick one or both. Click **Start**.
+
+### Step 3: approve the deck photo
+
+Before each protocol plays, the OT-2 uploads it and takes a photo of the
+deck. The run waits for you:
+
+1. Look at the photo and check the deck against the checklist under it.
+   Formulate: p300 on the left, 300 µL tips in slot 1, reservoir in slot 7,
+   empty 96-well plate in slot 8. Drop-cast: p20 on the right, 20 µL tips in
+   slot 2, mixed plate in slot 8, film plate on the hotplate in slot 6.
+2. Tick **"I checked the deck"** and click **Approve and play**, or click
+   **Reject** to end the run without playing anything.
+
+If you run both steps, there is a second photo before drop-casting.
+
+### Watching and stopping
+
+The run panel shows each step and each film: its tip, its status, when it
+was dropped, and when its run finished. "Dropped" is the moment the film's
+anneal clock starts. If a run fails, the later films are not attempted.
+
+**Stop** stops the OT-2 run in progress immediately (mid-step) and casts no
+further films. **Home axes** and **Lights** are in the OT-2 card. If the
+robot has an active run that this page isn't tracking (started from the
+Opentrons App, for example), a **Stop current run** button appears there.
+
+---
+
+## 5. Transfer tab (Dobot)
+
+1. Pick the move:
+   - **OT-2 deck → external hot plate**
+   - **External hot plate → OT-2 deck**
+   - **External hot plate → characterization plate**
+2. Select the wells. The label is the same on every plate: deck A1 goes to
+   hot plate A1.
+3. Choose **Plate order** or **Order clicked**, add sample IDs if you want
+   them in the log, and click **Start transfer**. **Make sure every
+   destination is empty and the arm's path is clear.**
+
+Every film goes start position → pick up → safe transit point → drop off →
+start position. **Stop** lets the film in the gripper finish its move, then
+stops.
+
+The arm card shows the arm's mode, errors and pose, and has these buttons:
+
+- **Read status**
+- **Go to start position**
+- **Clear alarm**: after a collision trip. Check the arm didn't actually hit
+  anything first.
+- **Open gripper** and **Close gripper**: opening drops anything the gripper
+  is holding.
+
+---
+
+## 6. Where the data goes
+
+Everything is under `results/` (or `MARA_RESULTS_DIR`):
+
+```text
+results/
+  20261112-141207_grid_n3_round13/      PL run
+    PL_A1_FUXIIW_1.csv                  spectrum: wavelength_nm, intensity
+    PL_A1_FUXIIW_1.txt                  same spectrum, OceanView .txt format (readable by DataLab)
+    points.jsonl                        one line per spectrum: well, point, sample, peak, time
+    run.json                            run settings, status, any error
+  ot2/20261112-150000_ot2_round13/      OT-2 run
+    batch.csv                           the CSV you loaded
+    request.json                        what was asked for (steps, films, order, tips)
+    preflight_formulate.jpg             deck photos
+    preflight_drop_cast.jpg
+  transfers/20261112-153000_deck_to_heater/   Dobot transfer
+    run.json, moves.jsonl               the request and one line per finished move
 ```
 
-In live mode, startup blocks once on a real prompt: *"Cap the probe / block
-excitation, then press Enter to capture background..."* for the Ocean HDX
-one-time dark-background calibration. Do that before any well gets
-characterized.
+PL file names are `PL_<well>_<sampleID>_<point>`. The point is `0` for single
+point and `1`–`9` for grid.
 
-Leave `MARA_LIVE_HARDWARE` unset (or `"0"`) to keep Dobot/Tsuru/Ocean HDX
-simulated while still driving a *real* OT-2 -- useful for testing the
-marker-polling logic without touching the arm/gantry.
+---
 
-**2. Start the batch run**, pointed at the real robot (or the real Mara
-repo's mock server, `uv run mara-mock-robot`, for a dry run against the
-same HTTP API without real hardware):
+## 7. Ending a session
 
-```powershell
-$env:ROBOT_URL = "http://192.168.1.102:31950"
-uv run python -m mara_system.batch_starter mara_system/robot_protocols/protocols/mara_ot2.py input\0724_batch_1.csv
-```
+1. Make sure nothing is running.
+2. Press **Ctrl+C** in each worker window. The gantry worker parks the gantry
+   before it disconnects. The background is lost; capture a new one next time.
+3. Press **Ctrl+C** in the web app and Temporal windows.
 
-`samples_csv` needs `sample_id`, `temperature`, `anneal_min` columns
-(`temperature` isn't used here -- this pipeline doesn't drive a heater --
-but the column is required for compatibility with the CSVs
-`preflight_manual.py` already reads). `sample_id` N is assumed to sit at
-film-plate spot N in row-major order (sample 1 -> well A1, sample 6 -> well
-B2, ... sample 16 -> well D4) -- matches `mara_ot2.py`'s
-`set_film_plate_16()` / `BATCH_CSV` layout.
+---
 
-Once the protocol's uploaded, it snaps the same kind of deck photo
-`preflight_manual.py` does (saved to `preflight.jpg`) and then **pauses**,
-waiting for an `approve_run` signal -- check the photo, then approve from
-Temporal's Web UI (Workflow -> Signal) or the CLI:
+## Settings
 
-```powershell
-temporal workflow signal --workflow-id <run_id> --name approve_run --input true
-```
+Put these in `.env` or set them in the environment, then restart the worker.
 
-(`--input false` aborts the run instead.) This replaced an earlier
-terminal-prompt design -- there's no longer a `[y/N]` prompt to watch for in
-the worker's console for this gate.
+| Setting | Default | Used by | What it does |
+| --- | --- | --- | --- |
+| `TSUBAME_PORT` | `COM6` | gantry | Serial port of the gantry |
+| `TSUBAME_PLATE_TYPE` | `Thinfilm_16` | gantry, web | Plate layout and calibration, from `Tsubame/src/tsubame_sdk/config.py` |
+| `TSUBAME_INTEGRATION_US` | `500000` | gantry | Starting integration time in µs |
+| `MARA_SKIP_OCEAN_HDX` | `0` | gantry | `1` = move the gantry without the spectrometer (checking positions, no spectra) |
+| `ROBOT_URL` | `http://192.168.1.102:31950` | ot2 | OT-2 address. Point it at `mara-mock-robot` to dry-run |
+| `DOBOT_IP` | `192.168.1.106` | dobot | Dobot controller address |
+| `MARA_RESULTS_DIR` | `results` | all | Where data is saved. The web app reads from here too |
+| `TEMPORAL_ADDRESS` | `localhost:7233` | all | Temporal server address |
 
-As each sample's `TIMER_START` marker fires and its `anneal_min` elapses,
-a child workflow transfers and characterizes that well automatically --
-no need to run `safe_pickup.py` or `pl_characterize.py` by hand. It waits
-10 minutes after the transfer completes before starting characterization,
-so the film has time to settle on the characterization plate first. Check
-progress any time with:
+Start the workers and the web app from the same folder, so they share
+`results/`. To open the app from another computer, start it with
+`uv run python -m mara_system.web --host 0.0.0.0` and browse to
+`http://<this-computer's-IP>:8001`. Anyone who can reach that address can move
+the robots.
 
-```powershell
-uv run python -m mara_system.batch_status <run_id>
-```
+---
 
-## Running the manual pipeline
+## Troubleshooting
 
-For when you'd rather do synthesis, transfer, PL characterization, and
-camera characterization entirely by hand, but still want per-well progress
-tracked and queryable like the automated pipelines. No robot activities are
-called -- the worker still needs to be running (`ManualFilmWorkflow`/
-`ManualRunWorkflow` are registered on the orchestration queue), but nothing
-physical moves.
+| What you see | What to do |
+| --- | --- |
+| **Temporal: offline** | Start `temporal server start-dev`. |
+| A tab's dot is red / "worker offline" | Start that robot's worker (`uv run python -m mara_system.worker gantry`, `ot2` or `dobot`). Check its window for an error. |
+| A start button is greyed out | Read the note under it. It says what's missing. |
+| Run shows **Queued** | That robot is busy with another action. It starts when that one finishes. |
+| OT-2: "not reachable" | Check `ROBOT_URL`, the network, and that the OT-2 is on. |
+| OT-2: "already has an active run" | Finish or stop that run (**Stop current run** in the OT-2 card, or the Opentrons App). |
+| OT-2 run **failed** | The error from the robot is shown in the run panel. Films after the failed one were not attempted. |
+| Dobot mode **error** | The controller faulted (often a collision trip). Check the arm, then **Clear alarm**. |
+| Gantry positions look shifted | The gantry wasn't in its hard-stop corner when its worker started. Stop the worker, move it to the corner, start it again. |
+| `No Ocean HDX device found over USB` | Check the USB cable and that OceanView isn't holding the device, then restart the gantry worker. |
 
-```powershell
-# terminal 1
-uv run python -m mara_system.worker
-
-# terminal 2
-uv run python -m mara_system.manual_starter
-```
-
-`manual_starter.py` prints the `temporal workflow signal` command for each
-well/stage. Run the matching one as you physically finish that stage:
-
-```powershell
-temporal workflow signal --workflow-id manual-A1-<run_id> --name mark_synthesized
-temporal workflow signal --workflow-id manual-A1-<run_id> --name mark_pl_characterized --input '{"peak_wavelength_nm": 512.3}'
-temporal workflow signal --workflow-id manual-A1-<run_id> --name mark_camera_characterized --input '{"image_path": "C:/photos/A1.jpg"}'
-```
-
-A well is `done` once both its PL and camera signals have fired (order
-doesn't matter). Check progress any time with:
-
-```powershell
-uv run python -m mara_system.manual_status <run_id>
-```
-
-## Web dashboard
-
-`batch_starter.py`/`temporal workflow signal` from the CLI both still work
-unchanged; `mara_system/dashboard.py` is a browser-based alternative to
-them, not a replacement -- upload a CSV, start a run, and approve/reject
-the deck-confirm gate from a page instead of the terminal. Run it either
-natively:
-
-```powershell
-uv run python -m mara_system.dashboard
-```
-
-or containerized, as part of `docker/docker-compose.yml` (see the Setup
-section above for the one thing to set first, `MARA_HOST_UPLOAD_DIR`):
-
-```powershell
-docker compose -f docker/docker-compose.yml up -d dashboard
-```
-
-Either way, open http://localhost:8001 . Requires the worker and a Temporal
-server already running (dev server or the Docker one), same as
-`batch_starter.py`. The protocol path and uploaded CSV are resolved on
-whatever machine the *worker* runs on (same constraint `batch_starter.py`
-already has) -- running natively, the dashboard just saves uploads to
-`uploads/` (gitignored) wherever it itself runs, so it only works out of
-the box when the dashboard and worker share a filesystem; containerized,
-`MARA_UPLOAD_DIR_FOR_WORKER` bridges that gap (see `dashboard.py`'s
-docstring).
+---
 
 ## Safety notes
 
-- `MARA_LIVE_HARDWARE` defaults to off. Nothing physical moves unless you
-  explicitly set it.
-- The deck-confirm gate (`approve_run` signal, blocking `wait_condition` in
-  `MaraBatchWorkflow`) and the Ocean HDX background-calibration prompt
-  (blocking terminal `input()` in `TsuruActivities.connect()`) are both
-  real, deliberate human gates -- by design, not something to automate away.
-  Don't send `approve_run(True)` without actually having checked the photo.
-- Each robot gets its own Temporal task queue with `max_concurrent_activities=1`,
-  matching the physical constraint of one arm / one gantry / one robot --
-  don't raise that without also making the underlying driver thread-safe
-  for concurrent calls.
+- **Starting a worker connects to real hardware.** There is no simulation
+  mode.
+- **Nothing is retried automatically** after an error, so a robot never moves
+  again without someone deciding to.
+- **The robots don't know about each other.** Don't run a Dobot transfer into
+  a space the OT-2 or the gantry is working in.
+- **OT-2:** nothing plays until you approve the deck photo. This tab doesn't
+  heat the hotplate; check it yourself.
+- **Dobot:** check the destinations are empty before every transfer. The
+  joint moves to the start/safe points can swing high; see the comments in
+  `dobot/dobot.py`.
+- **Gantry:** every move goes through the safe home position. The 3×3 grid
+  assumes "+Y" points toward row A; check on the bench that point 2 is above
+  point 5 before trusting a grid run (`GRID_ROW_DIST` in
+  `Tsubame/tsubame_gantry.py`). Several plate types still have rough
+  placeholder offsets in `Tsubame/src/tsubame_sdk/config.py`.
 
-## Standalone robot scripts
+---
 
-Outside the three Temporal pipelines, `robot_protocols/protocols/` and `robot_protocols/tests/`
-hold a few scripts that drive hardware directly -- no worker, no workflow,
-no simulated mode. Useful for one-off characterization runs or bench smoke
-tests. All need `uv sync --extra hardware` first.
+## For developers
 
-Per-well camera/PL-grid capture within the real batch pipeline goes through
-Temporal activities instead now -- `camera_capture` and
-`characterize_film_grid` on `TsuruActivities` (`mara_system/tsuru/activities.py`),
-ported from the camera-scan and PL-grid-scan scripts below. `camera_capture`
-needs `MARA_CAMERA_LIVE=1` (plus optionally `CAMERA_INDEX`/`CAMERA_ZOOM`) in
-addition to `MARA_LIVE_HARDWARE=1` -- see CLAUDE.md's Architecture section.
-
-**Camera scan** (`tsuru_camera_scan.py`) -- sweeps a well-plate range with
-the Tsuru gantry, photographing each well with a USB webcam (OpenCV) and
-saving `{well}_{sample_id}.jpg` into an output dir:
-
-```powershell
-uv run python -m mara_system.robot_protocols.protocols.tsuru_camera_scan Thinfilm_20 A1 D5 results\ samples.csv
-```
-
-`TSURU_PORT`/`CAMERA_INDEX`/`CAMERA_ZOOM` env vars override the gantry port,
-webcam index, and an optional zoom level; the trailing `samples.csv` is
-optional and only used to name files by sample ID instead of well.
-
-**Hardware smoke tests** (`robot_protocols/tests/`) -- `dobot_test.py` (pick/place
-between a cell's inline and external waypoints), `tsuru_test.py` (home then
-park the gantry), and `mara_ot2_test.py` (minimal OT-2 protocol for
-exercising `MaraBatchWorkflow` end-to-end without a full drop-cast run, see
-its docstring for upload instructions).
-
-Activate worker:
-
-```bash
-$env:MARA_LIVE_HARDWARE = "1"
-$env:DOBOT_IP = "192.168.1.106"
-$env:TSURU_PORT = "COM6"
-$env:TSURU_PLATE_TYPE = "Thinfilm_20"
-$env:TSURU_INTEGRATION_US = "500000"
-$env:MARA_RESULTS_DIR = "results"
-$env:MARA_CAMERA_LIVE = "1"
-uv run python -m mara_system.worker
-```
-
-
-How to run TwoStepSynthesisWorkflow
-```
-uv run python -m mara_system.two_step_starter mara_system/robot_protocols/protocols/mara_ot2.py input\<batch>.csv
-uv run python -m mara_system.two_step_status <run_id>
-
-```
-
-## datalab beholder
-
-Will watch the results directory and upload to datalab. Can be restarted with:
-
-```
-.\datalab-beholder-windows-amd64.exe start
-```
-
-provided the exe is in this directory. It will read `config.yaml`.
+The code is under `mara_system/`. Working rules and the layout are in
+[CLAUDE.md](CLAUDE.md).

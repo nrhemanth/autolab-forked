@@ -1,142 +1,175 @@
+"""DTOs shared by the workflows, the robot activities and the web app.
+No hardware imports here."""
+
+from __future__ import annotations
+
+import re
 from dataclasses import dataclass, field
-from datetime import datetime
-from enum import Enum
 
-ROWS = ["A", "B", "C", "D"]
-COLS = [1, 2, 3, 4]
+# -- plates ---------------------------------------------------------------------
+
+# Default Thinfilm_16 layout. The web app/worker use the real plate geometry
+# from tsubame_sdk.config when it's importable (see plate_wells()).
+DEFAULT_ROWS = 4
+DEFAULT_COLS = 4
+
+_SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]+")
 
 
-def all_wells() -> list[str]:
-    return [f"{row}{col}" for row in ROWS for col in COLS]
+def plate_wells(rows: int = DEFAULT_ROWS, cols: int = DEFAULT_COLS) -> list[str]:
+    """Row-major well labels, e.g. A1..D4 for a 4x4 plate."""
+    return [f"{chr(ord('A') + r)}{c}" for r in range(rows) for c in range(1, cols + 1)]
 
 
-class FilmStatus(str, Enum):
-    QUEUED = "queued"
-    SYNTHESIZING = "synthesizing"
-    TRANSFERRING = "transferring"
-    CHARACTERIZING = "characterizing"
-    DONE = "done"
-    FAILED = "failed"
-    # TwoStepFilmWorkflow only (see workflows.py) -- the real film physically
-    # leaves the OT2 deck for an external heater immediately after dropcast,
-    # anneals there, then transfers straight to the characterization plate
-    # (on the Tsuru gantry -- see transfer_to_characterization) once its
-    # anneal is done. TRANSFERRING is reused for both Dobot legs (deck ->
-    # external heater, external heater -> characterization plate) --
-    # ANNEALING_EXTERNAL is the one state that doesn't exist in the
-    # single-hotplate pipelines.
-    ANNEALING_EXTERNAL = "annealing_external"
-    # TwoStepFilmWorkflow only: set for whatever's left of POST_ANNEAL_COOLDOWN
-    # (workflows.py) right after the film lands on the characterization
-    # plate, before PL characterization starts -- gives it time to cool off
-    # the external heater before it's read.
-    COOLING = "cooling"
-    # PickupWorkflow only: set once the Dobot's transferred the film onto the
-    # characterization plate, while it waits for a human to click
-    # "Characterize" (mark_characterize_ready) confirming the film is
-    # actually prepared there -- grid PL characterization starts
-    # CHARACTERIZE_START_DELAY after that click, not immediately. See
-    # PickupWorkflow's own docstring.
-    AWAITING_CHARACTERIZE_CONFIRM = "awaiting_characterize_confirm"
-    # Set once a well's PL read is done but before the batch-level camera
-    # sweep (gated on the lights_on signal) has run for it -- see
-    # MaraBatchWorkflow.run()/TwoStepSynthesisWorkflow.run().
-    AWAITING_CAMERA = "awaiting_camera"
+# The 16-film plate shared by the OT-2 drop-cast protocol (film_num 1-16,
+# row-major) and the Dobot waypoint files (A1..D4).
+FILM_WELLS = plate_wells(4, 4)
+
+
+def film_well(film_id: int) -> str:
+    """film_num 1-16 -> A1..D4, the numbering mara_drop_cast.py's
+    set_film_plate_16() uses."""
+    return FILM_WELLS[film_id - 1]
+
+
+def safe_name(value: str) -> str:
+    """Filesystem-safe token for run folders and sample ids (no path
+    separators, no '..')."""
+    cleaned = _SAFE_NAME.sub("-", value.strip()).strip("-.")
+    return cleaned[:80]
+
+
+# -- PL gantry --------------------------------------------------------------------
+
+SINGLE = "single"
+GRID = "grid"
+SCAN_MODES = (SINGLE, GRID)
 
 
 @dataclass
-class StageResult:
-    """Returned by a robot activity once its physical action completes.
-    peak_wavelength_nm/peak_intensity/spectrum_path are only populated by a
-    real characterize_film call that captured a PL spectrum (Ocean HDX).
-    image_path is only populated by a real camera_capture call."""
+class ScanRequest:
+    """One PL collection run.
+
+    mode: "single" (one spectrum at each well's center) or "grid" (3x3
+    spectra per well, grid_step_mm apart, numbered 1-9 like a numpad).
+    sample_ids is matched positionally to wells; "" means no sample id.
+    run_folder is the subfolder of the worker's results dir that every file
+    from this run goes into."""
+
+    mode: str
+    wells: list[str]
+    run_folder: str
+    sample_ids: list[str] = field(default_factory=list)
+    grid_step_mm: float = 15.0
+
+
+@dataclass
+class PLPoint:
+    """One captured spectrum. point is "0" for a single-point read, "1".."9"
+    for a grid point."""
 
     well: str
-    start_time: str
-    end_time: str
-    duration_seconds: float
-    detail: str = ""
+    point: str
+    sample_id: str
+    stem: str
+    captured_at: str
     peak_wavelength_nm: float | None = None
     peak_intensity: float | None = None
     spectrum_path: str | None = None
-    image_path: str | None = None
 
 
 @dataclass
-class HeaterResult:
-    """Returned by activate_heater (mara_system.hotplate.activities) once its
-    fixed HEATER_WARMUP_SECONDS wait is done -- a real (live) call no longer
-    polls the IKA's own measured temperature to decide readiness (that
-    readback proved unreliable on real hardware, see HEATER_WARMUP_SECONDS's
-    comment), so `reached` is always True and `reached_celsius` always just
-    echoes `target_celsius`; simulated calls report the same after a short
-    sleep, like the other robot activities' _simulate_stage."""
+class ScanResult:
+    run_folder: str
+    mode: str
+    points: list[PLPoint]
+    start_time: str
+    end_time: str
 
-    target_celsius: float
-    reached_celsius: float
+
+# -- OT-2 formulation / drop-cast -------------------------------------------------
+
+# Protocol files live in mara_system/robot_protocols/protocols/synthesis/.
+# The web app picks one of these by name; the worker resolves the path, so
+# the browser never sends a file path. Each formulate protocol lists the
+# custom labware definitions (under synthesis/labware/) it loads.
+FORMULATE_PROTOCOLS: dict[str, list[str]] = {
+    "mara_formulate.py": ["corning_48_reservoir_5000ul.json"],
+    "mara_pair_formulate.py": [],
+}
+DEFAULT_FORMULATE_PROTOCOL = "mara_formulate.py"
+DROP_CAST_PROTOCOL = "mara_drop_cast.py"
+# tiprack_20 in mara_drop_cast.py: 96 tips, picked by tip_index 1-96.
+MAX_TIP_INDEX = 96
+
+
+@dataclass
+class FilmCast:
+    """One drop-cast run: mara_drop_cast.py's target_film_id + tip_index."""
+
+    film_id: int
+    well: str
+    sample_id: str
+    tip_index: int
+
+
+@dataclass
+class OT2BatchRequest:
+    """Formulate and/or drop-cast one batch CSV on the OT-2.
+
+    The batch CSV is saved by the web app as <results>/ot2/<run_folder>/batch.csv.
+    films is the drop-cast order (one OT-2 run per film). With
+    pause_between_films, the workflow waits for a continue_next signal
+    before each film after the first, so a film can be moved by hand or
+    from the Transfer tab in between."""
+
+    run_folder: str
+    formulate: bool
+    drop_cast: bool
+    formulate_protocol: str = DEFAULT_FORMULATE_PROTOCOL
+    films: list[FilmCast] = field(default_factory=list)
+    pause_between_films: bool = False
+
+
+# -- Dobot transfers ----------------------------------------------------------
+
+# Move name -> human label. The waypoint names behind each move are in
+# dobot/dobot.py (DobotTransfer.MOVES).
+DECK_TO_HEATER = "deck_to_heater"
+HEATER_TO_DECK = "heater_to_deck"
+HEATER_TO_CHARACTERIZATION = "heater_to_characterization"
+TRANSFER_MOVES: dict[str, str] = {
+    DECK_TO_HEATER: "OT-2 deck → external hot plate",
+    HEATER_TO_DECK: "External hot plate → OT-2 deck",
+    HEATER_TO_CHARACTERIZATION: "External hot plate → characterization plate",
+}
+
+
+@dataclass
+class TransferRequest:
+    """Move the film in each well, one after another, the same way.
+    sample_ids is matched positionally to wells (only used for the log)."""
+
+    move: str
+    wells: list[str]
+    run_folder: str
+    sample_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class TransferRecord:
+    well: str
+    sample_id: str
+    move: str
     start_time: str
     end_time: str
     duration_seconds: float
-    reached: bool = True
 
 
 @dataclass
-class FilmTimings:
-    synthesize_start: str | None = None
-    synthesize_end: str | None = None
-    transfer_start: str | None = None
-    transfer_end: str | None = None
-    characterize_start: str | None = None
-    characterize_end: str | None = None
-    # Only set by ManualFilmWorkflow: a human marking a stage done is a
-    # single point in time, not a start/end pair, and PL vs. camera can be
-    # marked in either order, so each gets its own timestamp rather than
-    # reusing characterize_start/end (which stay PL-specific to the
-    # automated PickupWorkflow's single characterize_film activity call).
-    pl_characterize_at: str | None = None
-    camera_characterize_at: str | None = None
-    # Only set by TwoStepFilmWorkflow/TwoStepSynthesisWorkflow (see
-    # workflows.py): the deck -> external heater Dobot leg, the anneal dwell
-    # on the external heater itself, the external heater -> characterization
-    # plate Dobot leg (transfer_to_characterization, on the Tsuru gantry),
-    # and the batch-level camera sweep that runs once for every well after
-    # the lights_on signal.
-    ext_heater_transfer_start: str | None = None
-    ext_heater_transfer_end: str | None = None
-    anneal_start: str | None = None
-    anneal_end: str | None = None
-    characterization_transfer_start: str | None = None
-    characterization_transfer_end: str | None = None
-    camera_start: str | None = None
-    camera_end: str | None = None
-    # PickupWorkflow only: when a human clicked "Characterize"
-    # (mark_characterize_ready) confirming the film is prepared on the
-    # characterization plate -- grid PL characterization itself starts
-    # CHARACTERIZE_START_DELAY later, not at this timestamp.
-    characterize_confirmed_at: str | None = None
-
-    def duration(self, start_key: str, end_key: str) -> float | None:
-        start = getattr(self, start_key)
-        end = getattr(self, end_key)
-        if start is None or end is None:
-            return None
-        return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
-
-
-@dataclass
-class FilmState:
-    """status is a plain str (not FilmStatus) because Temporal's default data
-    converter can't reconstruct a str-subclassed Enum from JSON on a
-    dataclass field -- it silently degrades to list("done") instead of
-    FilmStatus.DONE. FilmStatus members are themselves str values, so
-    assigning e.g. `state.status = FilmStatus.DONE` still works fine."""
-
-    well: str
-    status: str = FilmStatus.QUEUED.value
-    timings: FilmTimings = field(default_factory=FilmTimings)
-    peak_wavelength_nm: float | None = None
-    peak_intensity: float | None = None
-    spectrum_path: str | None = None
-    # Only set by ManualFilmWorkflow's mark_camera_characterized signal --
-    # there's no automated camera-characterization activity (see workflows.py).
-    camera_image_path: str | None = None
+class TransferResult:
+    run_folder: str
+    move: str
+    records: list[TransferRecord]
+    start_time: str
+    end_time: str

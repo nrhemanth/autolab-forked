@@ -1,28 +1,24 @@
 [project]
-name = "temporal-project"
+name = "mara-manual"
 version = "0.1.0"
-description = "Add your description here"
+description = "Temporal workers + web app to run the Mara robots one at a time: Tsubame PL gantry, OT-2 formulation/drop-cast, Dobot transfers"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.115.0",
     "httpx>=0.28.1",
-    "python-multipart>=0.0.12",
     "pydantic>=2.13.4",
+    "python-dotenv>=1.2.3",
     "temporalio>=1.30.0",
     "uvicorn>=0.32.0",
 ]
 
 [project.optional-dependencies]
-# Only mara_system.worker (via activities.py -> robots/) ever imports these --
-# workflows.py/dashboard.py stay hardware-free by design (see CLAUDE.md's
-# "determinism boundary" note), so the dashboard's Docker image installs
-# without this extra and doesn't need the sibling ../Tsuru checkout at all.
+# Only `mara_system.worker gantry` imports this. The OT-2 and Dobot workers
+# and the web app run without it (the web app falls back to a 4x4 plate).
 hardware = [
-    "dobottcp>=1.1.6",
-    "opencv-python>=4.10.0",
-    "tsuru",
+    "tsubame",
 ]
 
 [tool.uv.sources]
-tsuru = { path = "../Tsuru", editable = true }
+tsubame = { path = "../Tsubame", editable = true }

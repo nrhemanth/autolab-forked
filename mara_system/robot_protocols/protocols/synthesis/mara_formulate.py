@@ -8,7 +8,7 @@ from io import StringIO
 
 from opentrons.protocol_api import RuntimeParameterRequiredError
 from opentrons import protocol_api
-from opentrons.protocol_api import SINGLE, PARTIAL_COLUMN, ALL
+from opentrons.protocol_api import SINGLE, ALL
 
 
 # ---------------------------------------------------------------------------
@@ -17,33 +17,30 @@ from opentrons.protocol_api import SINGLE, PARTIAL_COLUMN, ALL
 # not buried in the run() function.
 # ---------------------------------------------------------------------------
 
-# Number of mix strokes applied to each column during Step 2 mixing.
+# Number of mix strokes applied to each well during Step 2 mixing.
 MIX_CYCLES = 20
 
-# transfer_precursor_batch's tip-engagement count, fixed -- NOT the same
-# thing as how many unique wells are in a batch/column-chunk. Consecutive
-# wells_in_order entries come in same-formulation repeat pairs (e.g.
-# theoretical_stoichometry.csv: A2/B2 both get formulation #1's PbI2/MAI/BAAc
-# ratios, C2/D2 formulation #2, E2/F2 formulation #3, G2/H2 formulation #4 --
-# 4 formulations x 2 repeats = 8 unique wells). Passing this fixed pair size
-# instead of the chunk's full length means the 2 engaged tips get reused
-# across every pair in the chunk, aspirating each pair's own volume fresh
-# from the shared reservoir well -- as opposed to engaging every tip in the
-# chunk at once (a single ALL-style "whole row" pickup for an 8-well chunk),
-# which only actually dispenses once, into the chunk's *last* well, using
-# the *first* well's volume -- silently wrong (and empty) for every other
-# well in the chunk. Only matters once a batch needs more than one pair
-# (n_wells > PRECURSOR_PAIR_SIZE) -- smaller test batches that happened to
-# have exactly PRECURSOR_PAIR_SIZE unique wells never exposed this.
-PRECURSOR_PAIR_SIZE = 2
+# 8 unique formulations, each repeated across 2 drop-cast wells (see
+# theoretical_stoichometry.csv-style batch CSVs: A2/B2 both get formulation
+# #1's PbI2/MAI/BAAc ratios, C2/D2 formulation #2, ... -- 8 formulations x 2
+# repeats = 16 unique plate_96 wells, the max validate_well_labels allows).
+# transfer_precursor always runs single-H1-channel, one tip picked up once
+# per precursor and reused serially across every formulation/repeat in the
+# whole batch -- not one tip per plate_96 column the way this used to
+# chunk. There's no batched/gang dispense for transfers anymore, so
+# there's no separate "pair size" to track: every dest well always gets
+# its own aspirate straight from the shared reservoir well. Mixing is
+# different -- mix_wells_column engages all 8 channels at once per
+# physical column, since mixing (unlike aspirating precursor) is safe and
+# much faster to do for a whole column simultaneously.
 
 # Pre-set which steps to run. Edit these before uploading to the robot: on a
 # real run through the Opentrons App there's no terminal for input() to read
 # from, so these booleans are the only way to skip a step there.
-RUN_TRANSFER_PBI2 = False
-RUN_TRANSFER_MAI = False
-RUN_TRANSFER_BAAC = False
-RUN_MIXING = False
+RUN_TRANSFER_PBI2 = True
+RUN_TRANSFER_MAI = True
+RUN_TRANSFER_BAAC = True
+RUN_MIXING = True
 
 # Destination wells are addressed *literally* from the CSV's own "well"
 # column (e.g. "A2") -- plate_96[well] directly, no repositioning. This
@@ -76,15 +73,21 @@ RUN_MIXING = False
 # never used for an actual run.
 FALLBACK_BATCH_CSV = """sample_id,film_num,film_well,well,anneal_time,anneal_temperature,hotcast_temperature,PbI2_vol,MAI_vol,BAAc_vol,PbI2_ratio,MAI_ratio,BAAc_ratio
 FALLBACK1,1,A1,A9,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
-FALLBACK2,2,A2,A10,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
+FALLBACK2,2,A2,B9,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
 """
 
 # change well index to change the well in the precusor reservoir.
-# default is 0,1,2
+# Reservoir is now a 48-well Corning plate (corning_48_wellplate_1.6ml_flat,
+# 0-indexed 0-47 via reservoir.wells()) instead of the old nest_12_reservoir_22ml
+# -- last 3 wells of the plate, same "last few wells" convention the old
+# 12-well reservoir used (indices 11/10/9 out of 0-11).
+# A1 = 0, F7 = 47
+
+# Current locations: A8, A7, A6 = 42, 36, 30 
 PRECURSORS = json.loads("""{
-    "PbI2": {"name": "PbI2", "well_index": 5, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "MAI":  {"name": "MAI",  "well_index": 4, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "BAAc": {"name": "BAAc", "well_index": 3, "volume": 9500, "concentration": 1.0, "solvent": "DMF:DMSO"}
+    "PbI2": {"name": "PbI2", "well_index": 42, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "MAI":  {"name": "MAI",  "well_index": 36, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "BAAc": {"name": "BAAc", "well_index": 30, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"}
 }
 """)
 
@@ -214,9 +217,7 @@ def validate_well_labels(wells_in_order: List[str]) -> Tuple[bool, str]:
     plate_96[well] addresses now (see the module comment near where
     START_INDEX used to live), so a malformed label needs to fail loudly
     here rather than raising an opaque Opentrons KeyError deep inside a
-    run. Column-grouping/row-order (needed for the 8-channel batch
-    transfer/mix calls) is checked separately in run(), since that
-    constraint doesn't apply to every caller of this function."""
+    run."""
     if not wells_in_order:
         return False, "No unique destination wells found"
     if len(wells_in_order) > 16:
@@ -237,67 +238,61 @@ class Quasi2DProtocol:
     def __init__(self, protocol, pip300):
         self.protocol = protocol
         self.pip300 = pip300
-        self.n_wells = 8
 
-    def _get_wells(self, plate, index: int = 0) -> list:
-        """Return the target wells (one plate column) at the given index."""
-        return plate.columns()[index]
+    def _use_single_channel(self, tiprack) -> None:
+        """Fix the pipette to its single H1 physical channel -- the only one
+        geometrically clear on this rig (same nozzle every other protocol
+        file in this pipeline uses for single-tip work)."""
+        self.pip300.configure_nozzle_layout(style=SINGLE, start="H1", tip_racks=[tiprack])
 
-    def _get_tips_config(self, n, tiprack):
-        """Return tip pickup configuration based on number of tips.
-        start nozzle: H1
-        Possible end nozzles are: G1, F1, E1, D1, C1, B1 | 2, 3, 4, 5, 6, 7
-
-        """
-        if n == 1:
-            return {"style": SINGLE, "start": "H1", "tip_racks": [tiprack]}
-        elif n == 2:
-             return {"style": PARTIAL_COLUMN, "start": "H1", "end": "G1", "tip_racks": [tiprack]}
-        elif n == 3:
-             return {"style": PARTIAL_COLUMN, "start": "H1", "end": "F1", "tip_racks": [tiprack]}
-        elif n == 4:
-            return {"style": PARTIAL_COLUMN, "start": "H1", "end": "E1", "tip_racks": [tiprack]}
-        elif n == 5:
-            return {"style": PARTIAL_COLUMN, "start": "H1", "end": "D1", "tip_racks": [tiprack]}
-        elif n == 6:
-            return {"style": PARTIAL_COLUMN, "start": "H1", "end": "C1", "tip_racks": [tiprack]}
-        elif n == 7:
-            return {"style": PARTIAL_COLUMN, "start": "H1", "end": "B1", "tip_racks": [tiprack]}
-        elif n == 8:
-            return {"style": ALL, "tip_racks": [tiprack]}
-        else:
-            raise ValueError(f"Unsupported batch size for tip configuration: {n}")
-
-    def transfer_precursor_batch(self,
+    def transfer_precursor(self,
         dest_wells: list,
         volumes: List[float],
         source_reservoir,
         tiprack,
         source_well_index: int = 0,
-        n: int = 2,
         air_gap_vol: float = 5,
     ) -> None:
-        """Transfer to the last well of each n-well group across dest_wells,
-        picking up tips once and reusing them for the whole batch -- pass the
-        full flat list of wells (e.g. spanning multiple plate columns) to fill
-        them all in one pass instead of re-picking tips per column."""
+        """Transfer one precursor's volume into every dest well in turn, one
+        H1-channel tip picked up once and reused serially across the whole
+        batch -- every formulation/repeat gets its own fresh aspirate from
+        the shared reservoir well, but only a single tip is ever engaged for
+        this precursor across all of them."""
         if len(volumes) != len(dest_wells):
             raise ValueError(f"volumes must match dest_wells length ({len(dest_wells)}), got {len(volumes)}")
 
-        self.pip300.configure_nozzle_layout(**self._get_tips_config(n, tiprack))
+        self._use_single_channel(tiprack)
 
-        source = source_reservoir.wells()[source_well_index].bottom(z=-4) # aspirate from 4mm below the bottom of the reservoir well to avoid air aspiration
+        # z=1: 1mm above the labware definition's own modeled bottom. The
+        # old z=-4 here was compensating for corning_48_wellplate_1.6ml_flat
+        # being the wrong (much shallower) labware for these real vials --
+        # now that the reservoir is corning_48_reservoir_5000ul (a custom
+        # definition built from this rack's real measurements), .bottom()
+        # should already be close to the true physical floor, so this only
+        # needs a small positive clearance to avoid the tip opening
+        # crashing into/sealing against the actual bottom -- not a large
+        # negative offset compensating for a mismatched model. Unverified
+        # against the real rack -- jog to this position (or run
+        # Labware Position Check) and watch the tip's actual clearance
+        # above the true bottom before trusting this live; adjust if it's
+        # sitting too high (drawing air on low volumes) or too low
+        # (touching bottom).
+        source = source_reservoir.wells()[source_well_index].bottom(z=1)
 
         self.pip300.pick_up_tip()
-        for i in range(0, len(volumes), n):
-            vol = volumes[i]
+        for dest, vol in zip(dest_wells, volumes):
             if vol > 0:
                 self.pip300.aspirate(vol, source)
                 self.pip300.air_gap(air_gap_vol) # traps a pocket of air below the tip opening so residual liquid can't drip out between wells
                 self.protocol.delay(seconds = 1) # to prevent dripping
-                self.pip300.dispense(vol + air_gap_vol, dest_wells[i + n - 1].top(z=-3))
-                self.pip300.blow_out(dest_wells[i + n - 1].top(z=-5)) # to prevent dripping
+                self.pip300.dispense(vol + air_gap_vol, dest.top(z=-3))
+                self.pip300.blow_out(dest.top(z=-5)) # to prevent dripping
         self.pip300.drop_tip()
+
+    def _get_wells(self, plate, index: int = 0) -> list:
+        """Return the target wells -- one physical plate column (A-H) -- at
+        the given 0-based column index."""
+        return plate.columns()[index]
 
     def mix_wells_column(
         self,
@@ -306,22 +301,15 @@ class Quasi2DProtocol:
         tiprack,
         mix_volume: float = 150,
         dest_index: int = 0,
-        n: int = 8,
     ) -> None:
-        """Pick up tips for `n` wells (default: a full 8-well column) and mix
-        them simultaneously, `cycles` times. For n < 8 this configures a
-        partial column the same way transfer_precursor_batch does, anchored
-        at the group's last well (see _get_tips_config)."""
+        """Pick up all 8 tips and mix a whole physical column (A-H) at
+        once, `cycles` times, in a single pip300.mix() call -- every row
+        engaged simultaneously, not one well at a time."""
         col_wells = self._get_wells(dest_plate, dest_index)
-        if n == 8:
-            self.pip300.configure_nozzle_layout(style=ALL, tip_racks=[tiprack])
-            anchor = col_wells[0]
-        else:
-            self.pip300.configure_nozzle_layout(**self._get_tips_config(n, tiprack))
-            anchor = col_wells[n - 1]
+        self.pip300.configure_nozzle_layout(style=ALL, tip_racks=[tiprack])
 
         self.pip300.pick_up_tip()
-        self.pip300.mix(cycles, mix_volume, anchor)
+        self.pip300.mix(cycles, mix_volume, col_wells[0])
         self.pip300.drop_tip()
 
 
@@ -330,7 +318,7 @@ def run(protocol):
     # see mara_drop_cast.py for the hot-cast step's own layout)
     '''
     [ 10 empty   ]  [ 11 empty   ]  [ trash  ]
-    [  7 precursor_reservoir  ]  [  8 plate_96  ]  [  9 empty  ]
+    [  7 precursor_reservoir (corning_48_wellplate)  ]  [  8 plate_96  ]  [  9 empty  ]
     [  4 empty    ]  [  5 empty   ]  [  6 empty ]
     [  1 empty    ]  [  2 empty   ]  [  3 tiprack_300 ] ]
 
@@ -354,8 +342,22 @@ def run(protocol):
     plate_96.set_offset(x=0, y=0, z=5)
 
     #reservoir = protocol.load_labware("opentrons_tough_4_reservoir_72ml", "8")
-    reservoir = protocol.load_labware("nest_12_reservoir_22ml", "7")
-    reservoir.set_offset(x=0, y=0, z=5)
+    # Custom labware, matching the real physical tube rack (taller/deeper
+    # vials than a standard flat 48-well plate -- see transfer_precursor's
+    # own aspirate-depth comment). Uploaded to the Opentrons App's custom
+    # labware library as "corning_48_reservoir_5000ul". No set_offset here
+    # -- unlike the old carried-over flat-plate offset (removed), this
+    # definition's own dimensions should already be accurate since it was
+    # built from real measurements of this rack; use the Opentrons App's
+    # Labware Position Check to dial in any small residual slot-registration
+    # offset on the actual robot instead of hardcoding a guess here.
+    # namespace="custom_beta": the default Opentrons assigns to labware
+    # uploaded through the App's custom labware library -- load_labware()
+    # without it only searches the built-in "opentrons" namespace, which is
+    # exactly what raised FileNotFoundError here. If this JSON's own
+    # "namespace" field was manually edited to something else, match that
+    # instead.
+    reservoir = protocol.load_labware("corning_48_reservoir_5000ul", "7", namespace="custom_beta")
 
     # -----------------------
     # MAIN
@@ -389,10 +391,13 @@ def run(protocol):
     mai = get_precursor("MAI")
     baac = get_precursor("BAAc")
 
-    n_wells = len(wells_in_order)
     # Literal plate_96 address per label now (see the module comment above
     # FALLBACK_BATCH_CSV) -- plate_96[well], not a position computed from
-    # START_INDEX.
+    # START_INDEX. No more column-chunking: transfer_precursor/mix_wells
+    # each run single-H1-channel now, so they don't need dest_wells grouped
+    # by physical plate_96 column/row-order the way the old 8-channel gang
+    # calls did -- the full flat list (all 16 wells across both formulation
+    # repeats) is handled in one pass, one tip, per precursor/mix step.
     dest_wells = [plate_96[w] for w in wells_in_order]
 
     def _volumes_by_well(attr: str) -> List[float]:
@@ -405,97 +410,41 @@ def run(protocol):
     vol_mai_list = _volumes_by_well("vol_MAI")
     vol_baac_list = _volumes_by_well("vol_BAAc")
 
-    # transfer_precursor_batch/mix_wells_column each move one physical
-    # plate_96 column (<=8 rows) at a time via the 8-channel multi pipette --
-    # chunk every list into per-column groups so a batch needing a second
-    # column (>8 unique destination wells) still works, one call per column.
-    column_chunks = [(i, min(8, n_wells - i)) for i in range(0, n_wells, 8)]
-
-    # Every chunk must land in a single physical plate_96 column, in row
-    # order starting from A -- transfer_precursor_batch/mix_wells_column
-    # both assume that shape (mix_wells_column in particular pulls the
-    # *whole* physical column via _get_wells and anchors on col_wells[n-1],
-    # which only means what it's supposed to if the chunk really is a
-    # A..-prefix of that column). Literal addressing means this is no
-    # longer guaranteed by construction the way it was when dest_wells came
-    # from _get_wells_multi -- it now depends on the CSV listing each
-    # column's wells together in row order, so check it explicitly instead
-    # of silently mixing/transferring into the wrong wells.
-    for start, length in column_chunks:
-        chunk = wells_in_order[start:start + length]
-        cols = {w[1:] for w in chunk}
-        if len(cols) != 1:
-            raise ValueError(
-                f"Wells {chunk} don't share a single physical plate_96 column "
-                f"(got columns {sorted(cols)}) -- the batch CSV's well column "
-                "must group each physical column's samples together so the "
-                "8-channel pipette can batch-process one column at a time"
-            )
-        expected_rows = "ABCDEFGH"[:length]
-        actual_rows = "".join(w[0] for w in chunk)
-        if actual_rows != expected_rows:
-            raise ValueError(
-                f"Wells {chunk} aren't in row order starting from A -- got rows "
-                f"{actual_rows}, expected {expected_rows}. transfer_precursor_batch/"
-                "mix_wells_column both assume each column's wells appear in the "
-                "CSV in A, B, C, ... row order."
-            )
-
-    # Every chunk must be a whole number of repeat pairs -- see
-    # PRECURSOR_PAIR_SIZE's own comment for why transfer_precursor_batch is
-    # always called with that fixed size, not the chunk's own length.
-    for _, length in column_chunks:
-        if length % PRECURSOR_PAIR_SIZE != 0:
-            raise ValueError(
-                f"Column chunk of {length} unique well(s) isn't a whole number of "
-                f"PRECURSOR_PAIR_SIZE ({PRECURSOR_PAIR_SIZE})-well repeat pairs -- "
-                "every formulation is expected to repeat in pairs (see "
-                "theoretical_stoichometry.csv). Adjust the batch CSV's well "
-                "grouping, or PRECURSOR_PAIR_SIZE if the repeat count has changed."
-            )
-
     protocol.comment("=== Starting Formulation Protocol ===")
     if RUN_TRANSFER_PBI2:
-        for start, length in column_chunks:
-            film.transfer_precursor_batch(
-                dest_wells[start:start + length], vol_pbi2_list[start:start + length],
-                reservoir, tiprack_300, source_well_index=pbi2.well_index, n=PRECURSOR_PAIR_SIZE,
-            )
+        film.transfer_precursor(
+            dest_wells, vol_pbi2_list, reservoir, tiprack_300, source_well_index=pbi2.well_index,
+        )
         protocol.comment(f"Transfer {pbi2.name} completed!")
     else:
         protocol.comment(f"Skipped {pbi2.name} transfer")
 
     if RUN_TRANSFER_MAI:
-        for start, length in column_chunks:
-            film.transfer_precursor_batch(
-                dest_wells[start:start + length], vol_mai_list[start:start + length],
-                reservoir, tiprack_300, source_well_index=mai.well_index, n=PRECURSOR_PAIR_SIZE,
-            )
+        film.transfer_precursor(
+            dest_wells, vol_mai_list, reservoir, tiprack_300, source_well_index=mai.well_index,
+        )
         protocol.comment(f"Transfer {mai.name} completed!")
     else:
         protocol.comment(f"Skipped {mai.name} transfer")
 
     if RUN_TRANSFER_BAAC:
-        for start, length in column_chunks:
-            film.transfer_precursor_batch(
-                dest_wells[start:start + length], vol_baac_list[start:start + length],
-                reservoir, tiprack_300, source_well_index=baac.well_index, n=PRECURSOR_PAIR_SIZE,
-            )
+        film.transfer_precursor(
+            dest_wells, vol_baac_list, reservoir, tiprack_300, source_well_index=baac.well_index,
+        )
         protocol.comment(f"Transfer {baac.name} completed!")
     else:
         protocol.comment(f"Skipped {baac.name} transfer")
 
     if RUN_MIXING:
-        for start, length in column_chunks:
-            # 0-indexed plate_96 column, read directly off the chunk's own
-            # literal well labels (already validated above to share one
-            # column) -- e.g. "A2" -> column index 1. Replaces the old
-            # START_INDEX + column_offset arithmetic.
-            dest_index = int(wells_in_order[start][1:]) - 1
-            film.mix_wells_column(
-                plate_96, MIX_CYCLES, tiprack_300, mix_volume=150,
-                dest_index=dest_index, n=length,
-            )
+        # Mix each physical plate_96 column (A-H) that has destination
+        # wells in it, all 8 rows at once in a single mix() call per
+        # column -- not well-by-well, unlike transfer_precursor's
+        # single-H1-channel approach above. wells_in_order is normally
+        # exactly 1-2 full columns (see the module comment near
+        # FALLBACK_BATCH_CSV), so this is usually 1-2 mix() calls total.
+        columns_to_mix = sorted({int(w[1:]) - 1 for w in wells_in_order})
+        for col_index in columns_to_mix:
+            film.mix_wells_column(plate_96, MIX_CYCLES, tiprack_300, mix_volume=150, dest_index=col_index)
         protocol.comment("Mixing completed!")
     else:
         protocol.comment("Skipped mixing")
