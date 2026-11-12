@@ -1,0 +1,23 @@
+[project]
+name = "mara-pl-gantry"
+version = "0.1.0"
+description = "Temporal worker + web app for PL collection on the Tsubame gantry (Ocean HDX)"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "python-dotenv>=1.2.3",
+    "temporalio>=1.30.0",
+    "uvicorn>=0.32.0",
+]
+
+[project.optional-dependencies]
+# Only mara_system.worker imports these. The web app (mara_system.web) stays
+# hardware-free; it uses tsubame_sdk's plate geometry if installed, but
+# falls back to a 4x4 plate without it.
+hardware = [
+    "tsubame",
+]
+
+[tool.uv.sources]
+tsubame = { path = "../Tsubame", editable = true }

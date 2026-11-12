@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PL Gantry</title>
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --border: #dde1e7;
+  --text: #16191d; --muted: #5d6673; --accent: #2f6fdb; --accent-text: #ffffff;
+  --ok: #1f8a4c; --warn: #b26a00; --bad: #c4352b; --heat: #e0631a;
+  --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 8px rgba(0,0,0,.04);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111418; --surface: #191d23; --surface-2: #222830; --border: #2e353f;
+    --text: #e8ebef; --muted: #9aa4b1; --accent: #5b93f0; --accent-text: #0b1220;
+    --ok: #45c07a; --warn: #e0a23a; --bad: #f06b60; --heat: #ff8a3d;
+    --shadow: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111418; --surface: #191d23; --surface-2: #222830; --border: #2e353f;
+  --text: #e8ebef; --muted: #9aa4b1; --accent: #5b93f0; --accent-text: #0b1220;
+  --ok: #45c07a; --warn: #e0a23a; --bad: #f06b60; --heat: #ff8a3d;
+  --shadow: none; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; letter-spacing: .01em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.chip b { color: var(--text); font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+main { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 16px; padding: 16px 20px 40px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 32px; } header { padding: 10px 16px; } }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; min-width: 0; }
+.card h2 { font-size: 14px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+.step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+.step.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+label.field { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+input[type=text], input[type=number] { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > * { min-width: 0; }
+button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; }
+button:hover:not(:disabled) { filter: brightness(.97); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
+button.link { background: none; border: none; padding: 2px 4px; color: var(--accent); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; font-size: 13px; }
+.check input { margin-top: 3px; }
+.note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+.note.warn { color: var(--warn); } .note.bad { color: var(--bad); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; width: 100%; }
+.seg button { flex: 1; border: none; border-radius: 0; background: var(--surface); padding: 8px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.plate { display: grid; gap: 8px; margin: 8px auto 0; max-width: 300px; }
+.well { aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; display: grid; place-items: center; cursor: pointer; padding: 0; user-select: none; }
+.well[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.samples { margin-top: 10px; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.samples table { width: 100%; border-collapse: collapse; }
+.samples td { padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.samples tr:last-child td { border-bottom: none; }
+.samples td:first-child { width: 48px; font-weight: 600; }
+.samples input { padding: 4px 7px; }
+.gridpick { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+.numpad { display: grid; grid-template-columns: repeat(3, 18px); gap: 3px; flex: none; }
+.numpad span { width: 18px; height: 18px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); font-size: 10px; display: grid; place-items: center; color: var(--muted); }
+.numpad span.c { border-color: var(--accent); color: var(--accent); }
+.summary { margin-top: 12px; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; font-size: 13px; }
+.runs { width: 100%; border-collapse: collapse; }
+.runs th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.runs td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.runs tr { cursor: pointer; }
+.runs tr:hover td { background: var(--surface-2); }
+.runs tr.sel td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.tablewrap { overflow-x: auto; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid currentColor; text-transform: capitalize; }
+.badge.running, .badge.queued { color: var(--accent); } .badge.completed { color: var(--ok); }
+.badge.stopped, .badge.canceled { color: var(--warn); } .badge.failed, .badge.terminated, .badge.timed_out { color: var(--bad); }
+.bar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; min-width: 60px; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.mono { font-variant-numeric: tabular-nums; }
+.detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.detail-head h2 { margin: 0; word-break: break-all; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.meta b { color: var(--text); font-weight: 600; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-size: 12px; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .axis { stroke: var(--muted); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; margin-top: 6px; }
+.legend span { display: inline-flex; gap: 5px; align-items: center; }
+.legend i { width: 14px; height: 3px; border-radius: 2px; }
+.empty { color: var(--muted); font-size: 13px; padding: 24px 0; text-align: center; }
+.heat { display: grid; gap: 8px; margin-top: 4px; }
+.hwell { border: 1px solid var(--border); border-radius: 8px; padding: 6px; background: var(--surface); min-width: 0; }
+.hwell.off { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); }
+.hwell .lbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; gap: 4px; }
+.hwell .lbl b { color: var(--text); }
+.hcells { display: grid; gap: 2px; }
+.hcell { aspect-ratio: 1; border-radius: 3px; border: 1px solid transparent; cursor: pointer; padding: 0; min-width: 0; font-size: 10px; color: var(--text); background: var(--surface-2); }
+.hcell.on { outline: 2px solid var(--text); outline-offset: -1px; }
+.hcell.none { cursor: default; }
+.pts { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+.pts th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pts td { padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pts tr { cursor: pointer; } .pts tr.on td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+.split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 1200px) { .split { grid-template-columns: minmax(0, 1fr); } }
+#toast { position: fixed; right: 16px; bottom: 16px; max-width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; z-index: 10; }
+#toast div { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.15); font-size: 13px; }
+#toast div.bad { border-left-color: var(--bad); } #toast div.ok { border-left-color: var(--ok); }
+.spacer { flex: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PL Gantry</h1>
+  <div class="chips" id="chips"></div>
+  <span class="spacer"></span>
+  <button class="link" id="themeBtn" title="Toggle light/dark">Theme</button>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card" aria-labelledby="bgTitle">
+      <h2 id="bgTitle"><span class="step" id="bgStep">1</span> Background</h2>
+      <label class="field" for="intMs">Integration time (ms)</label>
+      <input type="number" id="intMs" min="1" max="60000" step="1" value="500">
+      <label class="check"><input type="checkbox" id="capped"> <span>The probe is capped / excitation is blocked</span></label>
+      <div class="row">
+        <button class="primary" id="bgBtn">Capture background</button>
+        <button id="parkBtn" title="Home waypoint, then (0, 0)">Park gantry</button>
+      </div>
+      <p class="note" id="bgNote"></p>
+    </section>
+
+    <section class="card" aria-labelledby="scanTitle">
+      <h2 id="scanTitle"><span class="step">2</span> Collect PL</h2>
+      <div class="seg" role="group" aria-label="Collection mode">
+        <button id="modeSingle" aria-pressed="true">Single point</button>
+        <button id="modeGrid" aria-pressed="false">3×3 grid</button>
+      </div>
+      <div id="gridOpts" hidden>
+        <div class="gridpick">
+          <div class="numpad" aria-hidden="true">
+            <span>1</span><span>2</span><span>3</span><span>4</span><span class="c">5</span><span>6</span><span>7</span><span>8</span><span>9</span>
+          </div>
+          <div style="flex:1">
+            <label class="field" for="stepMm" style="margin-top:0">Grid spacing (mm)</label>
+            <input type="number" id="stepMm" min="0.5" max="15" step="0.5" value="15">
+          </div>
+        </div>
+        <p class="note">9 spectra per well, collected 1→2→3→6→5→4→7→8→9; point 5 is the well center. The gantry parks when the sweep ends.</p>
+      </div>
+      <p class="note" id="singleOpts">One spectrum at each well's calibrated center. The gantry returns home when the sweep ends.</p>
+
+      <div class="row" style="margin-top:12px">
+        <strong style="font-size:13px">Wells</strong><span class="spacer"></span>
+        <button class="link" id="allBtn">Select all</button><button class="link" id="noneBtn">Clear</button>
+      </div>
+      <div class="plate" id="plate"></div>
+
+      <div class="samples" id="samplesBox" hidden>
+        <table><tbody id="samples"></tbody></table>
+      </div>
+      <p class="note" id="samplesNote" hidden>Sample IDs are optional; they go into each file name.</p>
+
+      <label class="field" for="runName">Run name (optional)</label>
+      <input type="text" id="runName" placeholder="e.g. n3_round13" maxlength="60">
+
+      <div class="summary" id="summary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="startBtn">Start collection</button>
+      </div>
+      <p class="note" id="startNote"></p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="detail">
+      <div class="empty">Start a collection or pick a run below to see its spectra.</div>
+    </section>
+    <section class="card">
+      <h2>Runs</h2>
+      <div class="tablewrap">
+        <table class="runs">
+          <thead><tr><th>Run</th><th>Mode</th><th>Wells</th><th>Progress</th><th>Status</th></tr></thead>
+          <tbody id="runs"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="runsEmpty" hidden>No runs yet.</div>
+    </section>
+  </div>
+</main>
+<div id="toast" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const PALETTE = ["#2f6fdb", "#e0631a", "#1f8a4c", "#b8379d", "#8a6d00", "#0f8b8d", "#c4352b", "#6b4fd3"];
+const GRID_ORDER = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+const state = {
+  status: null, wells: [], selected: new Set(), mode: "single", sampleIds: {},
+  current: null, detail: null, overlay: [], spectra: new Map(), runs: [], busyAction: null,
+};
+
+// ---------- theme ----------
+try { const t = localStorage.getItem("plg-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+$("themeBtn").onclick = () => {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const cur = document.documentElement.dataset.theme || (dark ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("plg-theme", next); } catch (e) {}
+  if (state.detail) renderDetail();
+};
+
+// ---------- api ----------
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  let body = null;
+  try { body = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error((body && (body.detail?.[0]?.msg || body.detail)) || res.statusText);
+  return body;
+}
+function toast(msg, kind = "") {
+  const d = document.createElement("div");
+  d.className = kind; d.textContent = msg;
+  $("toast").appendChild(d);
+  setTimeout(() => d.remove(), kind === "bad" ? 9000 : 5000);
+}
+async function waitWorkflow(id) {
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const s = await api(`/api/workflows/${encodeURIComponent(id)}`);
+    if (s.status !== "RUNNING") return s;
+  }
+}
+
+// ---------- status ----------
+function fmtTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + (new Date().toDateString() === d.toDateString() ? "" : " " + d.toLocaleDateString());
+}
+function chip(label, value, level) {
+  return `<span class="chip"><span class="dot ${level}"></span>${esc(label)}${value ? ` <b>${esc(value)}</b>` : ""}</span>`;
+}
+async function refreshStatus() {
+  try { state.status = await api("/api/status"); }
+  catch (e) { state.status = { temporal: false, worker_online: false, gantry: null, wells: state.wells }; }
+  const s = state.status, g = s.gantry && !s.gantry.stale && s.worker_online ? s.gantry : null;
+  if (s.wells && s.wells.join() !== state.wells.join()) { state.wells = s.wells; renderPlate(); }
+  const chips = [
+    chip("Temporal", s.temporal ? "" : "offline", s.temporal ? "ok" : "bad"),
+    chip("Worker", s.worker_online ? "online" : "offline", s.worker_online ? "ok" : "bad"),
+  ];
+  if (g) {
+    chips.push(chip("Plate", g.plate_type, ""));
+    if (!g.spectrometer_attached) chips.push(chip("Spectrometer", "skipped", "warn"));
+    else chips.push(chip("Background", g.background_captured ? `${g.integration_time_us / 1000} ms` : "not captured", g.background_captured ? "ok" : "warn"));
+    chips.push(chip("Gantry", g.busy ? "scanning" : (g.last_position || "unknown"), g.busy ? "warn" : ""));
+  }
+  $("chips").innerHTML = chips.join("");
+  const bgDone = g && g.spectrometer_attached && g.background_captured;
+  $("bgStep").classList.toggle("done", !!bgDone);
+  $("bgStep").textContent = bgDone ? "✓" : "1";
+  let note = "";
+  if (!s.worker_online) note = "Worker is offline. Start it with: uv run python -m mara_system.worker";
+  else if (g && !g.spectrometer_attached) note = "Worker was started with MARA_SKIP_OCEAN_HDX=1: scans move the gantry but record no spectra.";
+  else if (bgDone) note = `Captured ${fmtTime(g.background_captured_at)} at ${g.integration_time_us / 1000} ms. Changing the integration time needs a new background.`;
+  else note = "Required before collecting. The background is lost if the worker restarts.";
+  $("bgNote").textContent = note;
+  if (g && document.activeElement !== $("intMs") && !$("intMs").dataset.touched) $("intMs").value = g.integration_time_us / 1000;
+  if (g && g.max_grid_step_mm) $("stepMm").max = g.max_grid_step_mm;
+  updateControls();
+}
+
+// ---------- background / park ----------
+$("intMs").addEventListener("input", () => { $("intMs").dataset.touched = "1"; });
+$("capped").addEventListener("change", updateControls);
+$("bgBtn").onclick = async () => {
+  const ms = parseFloat($("intMs").value);
+  if (!(ms > 0)) return toast("Enter an integration time in ms.", "bad");
+  state.busyAction = "background"; updateControls();
+  try {
+    const { workflow_id } = await api("/api/background", { method: "POST", body: JSON.stringify({ integration_time_ms: ms, probe_capped: $("capped").checked }) });
+    toast("Capturing background…");
+    const r = await waitWorkflow(workflow_id);
+    if (r.status === "COMPLETED") { toast(`Background captured at ${r.result.integration_time_us / 1000} ms. Uncap the probe before collecting.`, "ok"); $("capped").checked = false; delete $("intMs").dataset.touched; }
+    else toast(`Background capture ${r.status.toLowerCase()}: ${r.error || ""}`, "bad");
+  } catch (e) { toast(`Background capture failed: ${e.message}`, "bad"); }
+  state.busyAction = null; refreshStatus();
+};
+$("parkBtn").onclick = async () => {
+  state.busyAction = "park"; updateControls();
+  try {
+    const { workflow_id } = await api("/api/park", { method: "POST" });
+    toast(state.status?.gantry?.busy ? "Park queued: it runs after the current scan." : "Parking gantry…");
+    const r = await waitWorkflow(workflow_id);
+    if (r.status === "COMPLETED") toast("Gantry parked.", "ok");
+    else toast(`Park ${r.status.toLowerCase()}: ${r.error || ""}`, "bad");
+  } catch (e) { toast(`Park failed: ${e.message}`, "bad"); }
+  state.busyAction = null; refreshStatus();
+};
+
+// ---------- mode / plate / samples ----------
+function setMode(m) {
+  state.mode = m;
+  $("modeSingle").setAttribute("aria-pressed", m === "single");
+  $("modeGrid").setAttribute("aria-pressed", m === "grid");
+  $("gridOpts").hidden = m !== "grid";
+  $("singleOpts").hidden = m !== "single";
+  updateControls();
+}
+$("modeSingle").onclick = () => setMode("single");
+$("modeGrid").onclick = () => setMode("grid");
+
+function plateShape(wells) {
+  const rows = [...new Set(wells.map((w) => w[0]))];
+  const cols = Math.max(1, ...wells.map((w) => parseInt(w.slice(1), 10)));
+  return { rows, cols };
+}
+function renderPlate() {
+  const { cols } = plateShape(state.wells);
+  $("plate").style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  $("plate").innerHTML = state.wells.map((w) => `<button class="well" data-w="${w}" aria-pressed="${state.selected.has(w)}">${w}</button>`).join("");
+  for (const s of [...state.selected]) if (!state.wells.includes(s)) state.selected.delete(s);
+  renderSamples();
+}
+$("plate").addEventListener("click", (e) => {
+  const b = e.target.closest(".well"); if (!b) return;
+  const w = b.dataset.w;
+  state.selected.has(w) ? state.selected.delete(w) : state.selected.add(w);
+  b.setAttribute("aria-pressed", state.selected.has(w));
+  renderSamples();
+});
+$("allBtn").onclick = () => { state.wells.forEach((w) => state.selected.add(w)); renderPlate(); };
+$("noneBtn").onclick = () => { state.selected.clear(); renderPlate(); };
+function orderedSelection() { return state.wells.filter((w) => state.selected.has(w)); }
+function renderSamples() {
+  const sel = orderedSelection();
+  $("samplesBox").hidden = $("samplesNote").hidden = sel.length === 0;
+  $("samples").innerHTML = sel.map((w) => `<tr><td>${w}</td><td><input type="text" data-w="${w}" placeholder="sample id" value="${esc(state.sampleIds[w] || "")}" aria-label="Sample id for ${w}"></td></tr>`).join("");
+  updateControls();
+}
+$("samples").addEventListener("input", (e) => { if (e.target.dataset.w) state.sampleIds[e.target.dataset.w] = e.target.value; });
+$("samples").addEventListener("paste", (e) => {
+  // Paste a column of ids (e.g. from a spreadsheet) to fill from this well down.
+  const text = e.clipboardData.getData("text");
+  if (!text.includes("\n")) return;
+  e.preventDefault();
+  const ids = text.split(/\r?\n/).map((s) => s.trim()).filter((s, i, a) => s || i < a.length - 1);
+  const sel = orderedSelection();
+  let i = sel.indexOf(e.target.dataset.w);
+  for (const id of ids) { if (i >= sel.length) break; state.sampleIds[sel[i++]] = id; }
+  renderSamples();
+});
+
+function updateControls() {
+  const s = state.status || {}, g = s.gantry && s.worker_online && !s.gantry.stale ? s.gantry : null;
+  const busy = !!state.busyAction;
+  $("bgBtn").disabled = busy || !s.worker_online || !$("capped").checked || (g && !g.spectrometer_attached);
+  $("parkBtn").disabled = busy || !s.worker_online;
+  const sel = orderedSelection();
+  const per = state.mode === "grid" ? 9 : 1;
+  const step = parseFloat($("stepMm").value);
+  $("summary").innerHTML = sel.length
+    ? `<b>${sel.length}</b> well${sel.length > 1 ? "s" : ""} × ${per} point${per > 1 ? "s" : ""} = <b>${sel.length * per}</b> spectra` + (g ? ` at ${g.integration_time_us / 1000} ms` : "")
+    : "Select wells on the plate.";
+  let why = "";
+  if (!s.temporal) why = "Temporal server is not reachable.";
+  else if (!s.worker_online) why = "Worker is offline.";
+  else if (!sel.length) why = "Select at least one well.";
+  else if (g && g.spectrometer_attached && !g.background_captured) why = "Capture a background first.";
+  else if (state.mode === "grid" && !(step > 0 && step <= parseFloat($("stepMm").max))) why = `Grid spacing must be between 0 and ${$("stepMm").max} mm.`;
+  else if (g && g.busy) why = "A scan is running; this one will queue behind it.";
+  $("startBtn").disabled = !!why && !why.startsWith("A scan is running");
+  $("startNote").textContent = why;
+  $("startNote").className = "note" + (why && !why.startsWith("A scan") ? " warn" : "");
+}
+$("stepMm").addEventListener("input", updateControls);
+
+$("startBtn").onclick = async () => {
+  const wells = orderedSelection();
+  const sample_ids = {};
+  wells.forEach((w) => { if (state.sampleIds[w]) sample_ids[w] = state.sampleIds[w]; });
+  $("startBtn").disabled = true;
+  try {
+    const r = await api("/api/scans", { method: "POST", body: JSON.stringify({
+      mode: state.mode, wells, sample_ids, grid_step_mm: parseFloat($("stepMm").value) || 15, name: $("runName").value,
+    }) });
+    toast(`Started ${r.folder}`, "ok");
+    selectRun(r.folder);
+    refreshRuns();
+  } catch (e) { toast(`Could not start: ${e.message}`, "bad"); }
+  updateControls();
+};
+
+// ---------- runs list ----------
+const LIVE = new Set(["running", "queued"]);
+async function refreshRuns() {
+  try { state.runs = await api("/api/scans"); } catch (e) { return; }
+  $("runsEmpty").hidden = state.runs.length > 0;
+  const cur = state.runs.find((r) => r.folder === state.current);
+  if (cur && state.detail && cur.status !== state.detail.status) refreshDetail();
+  $("runs").innerHTML = state.runs.map((r) => {
+    const pct = r.total_points ? Math.round((100 * r.captured_points) / r.total_points) : 0;
+    return `<tr data-f="${esc(r.folder)}" class="${r.folder === state.current ? "sel" : ""}">
+      <td class="mono">${esc(r.folder)}</td>
+      <td>${r.mode === "grid" ? "3×3 grid" : "Single"}</td>
+      <td>${r.wells.length}</td>
+      <td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="flex:1"><i style="width:${pct}%"></i></div><span class="mono" style="font-size:12px">${r.captured_points}/${r.total_points ?? "?"}</span></div></td>
+      <td><span class="badge ${esc(r.status)}">${esc((r.status || "").replace("_", " "))}</span></td></tr>`;
+  }).join("");
+}
+$("runs").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-f]"); if (tr) selectRun(tr.dataset.f); });
+
+// ---------- run detail ----------
+function selectRun(folder) {
+  if (state.current !== folder) { state.current = folder; state.overlay = []; state.detail = null; state.autoFollow = true; }
+  document.querySelectorAll("#runs tr").forEach((tr) => tr.classList.toggle("sel", tr.dataset.f === folder));
+  if (location.hash !== "#run=" + encodeURIComponent(folder)) history.replaceState(null, "", "#run=" + encodeURIComponent(folder));
+  refreshDetail();
+}
+async function refreshDetail() {
+  if (!state.current) return;
+  const folder = state.current;
+  let d;
+  try { d = await api(`/api/scans/${encodeURIComponent(folder)}`); } catch (e) { return; }
+  if (folder !== state.current) return;
+  state.detail = d;
+  const withSpectra = d.points.filter((p) => p.spectrum_path);
+  // While a run is live, follow the newest point until the user picks their own.
+  if (state.autoFollow && withSpectra.length) state.overlay = [withSpectra[withSpectra.length - 1].stem];
+  if (!state.overlay.length && withSpectra.length) state.overlay = [bestPoint(withSpectra).stem];
+  await loadSpectra(folder, state.overlay);
+  renderDetail();
+}
+function bestPoint(pts) { return pts.reduce((a, b) => ((b.peak_intensity ?? -Infinity) > (a.peak_intensity ?? -Infinity) ? b : a)); }
+async function loadSpectra(folder, stems) {
+  await Promise.all(stems.map(async (stem) => {
+    const key = folder + "/" + stem;
+    if (state.spectra.has(key)) return;
+    try { state.spectra.set(key, await api(`/api/scans/${encodeURIComponent(folder)}/spectrum/${encodeURIComponent(stem)}`)); } catch (e) {}
+  }));
+}
+function toggleOverlay(stem) {
+  state.autoFollow = false;
+  const i = state.overlay.indexOf(stem);
+  if (i >= 0) { if (state.overlay.length > 1) state.overlay.splice(i, 1); }
+  else { state.overlay.push(stem); if (state.overlay.length > PALETTE.length) state.overlay.shift(); }
+  loadSpectra(state.current, state.overlay).then(renderDetail);
+}
+function colorOf(stem) { const i = state.overlay.indexOf(stem); return i >= 0 ? PALETTE[i % PALETTE.length] : null; }
+const fmt = (v, dp = 1) => (v == null ? "–" : Number(v).toFixed(dp));
+const ptLabel = (p) => (p.point === "0" ? p.well : `${p.well}·${p.point}`);
+
+function renderDetail() {
+  const d = state.detail; if (!d) return;
+  const live = LIVE.has(d.status);
+  const pct = d.total_points ? Math.round((100 * d.captured_points) / d.total_points) : 0;
+  const series = state.overlay.map((stem) => {
+    const sp = state.spectra.get(d.folder + "/" + stem);
+    const p = d.points.find((q) => q.stem === stem);
+    if (!sp || !p) return null;
+    const x = [], y = [];
+    sp.wavelength_nm.forEach((w, i) => { if (w >= PLOT_MIN_NM && w <= PLOT_MAX_NM) { x.push(w); y.push(sp.intensity[i]); } });
+    return x.length ? { name: ptLabel(p) + (p.sample_id ? ` (${p.sample_id})` : ""), color: colorOf(stem), x, y } : null;
+  }).filter(Boolean);
+
+  $("detail").innerHTML = `
+    <div class="detail-head">
+      <div><h2 class="mono">${esc(d.folder)}</h2></div>
+      <div class="row">
+        <span class="badge ${esc(d.status)}">${esc((d.status || "").replace("_", " "))}</span>
+        ${live ? `<button class="danger" id="stopBtn">Stop</button>` : ""}
+        <a href="/api/scans/${encodeURIComponent(d.folder)}/download"><button>Download .zip</button></a>
+      </div>
+    </div>
+    <div class="meta">
+      <span>Mode <b>${d.mode === "grid" ? `3×3 grid, ${d.grid_step_mm} mm` : "single point"}</b></span>
+      ${d.integration_time_us ? `<span>Integration <b>${d.integration_time_us / 1000} ms</b></span>` : ""}
+      ${d.plate_type ? `<span>Plate <b>${esc(d.plate_type)}</b></span>` : ""}
+      <span>Spectra <b class="mono">${d.captured_points}/${d.total_points ?? "?"}</b></span>
+      ${d.start_time ? `<span>Started <b>${fmtTime(d.start_time)}</b></span>` : ""}
+    </div>
+    ${live ? `<div class="bar" style="margin-bottom:10px"><i style="width:${pct}%"></i></div>` : ""}
+    ${d.status === "queued" ? `<p class="note">Waiting for the gantry worker to pick this up…</p>` : ""}
+    ${d.error ? `<p class="note bad">${esc(d.error)}</p>` : ""}
+    ${d.spectrometer_attached === false ? `<p class="note warn">No spectrometer attached for this run: positions only, no spectra.</p>` : ""}
+    <div class="split">
+      <div>
+        ${series.length ? chartSVG(series) : `<div class="empty">${live ? "Waiting for the first spectrum…" : "No spectra in this run."}</div>`}
+        <div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>
+        <p class="note">Click points in the plate map or table to overlay up to ${PALETTE.length} spectra.</p>
+      </div>
+      <div>${heatmap(d)}</div>
+    </div>
+    <div class="tablewrap">${pointsTable(d)}</div>`;
+  const stop = $("stopBtn");
+  if (stop) stop.onclick = async () => {
+    if (!confirm("Stop this scan? It finishes the current point, then returns the gantry home" + (d.mode === "grid" ? " and parks." : "."))) return;
+    stop.disabled = true;
+    try { await api(`/api/scans/${encodeURIComponent(d.folder)}/stop`, { method: "POST" }); toast("Stopping after the current point…"); }
+    catch (e) { toast(`Could not stop: ${e.message}`, "bad"); stop.disabled = false; }
+  };
+  $("detail").querySelectorAll("[data-stem]").forEach((el) => el.addEventListener("click", () => toggleOverlay(el.dataset.stem)));
+}
+
+function heatmap(d) {
+  const byWell = {};
+  d.points.forEach((p) => { (byWell[p.well] ||= {})[p.point] = p; });
+  const vals = d.points.map((p) => p.peak_intensity).filter((v) => v != null);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const shade = (v) => {
+    if (v == null || !vals.length) return "var(--surface-2)";
+    const t = hi > lo ? (v - lo) / (hi - lo) : 1;
+    return `color-mix(in srgb, var(--heat) ${Math.round(12 + 88 * t)}%, var(--surface))`;
+  };
+  const wells = state.wells.length ? state.wells : d.wells;
+  const { cols } = plateShape(wells);
+  const cell = (p, label) => p
+    ? `<button class="hcell ${colorOf(p.stem) ? "on" : ""} ${p.spectrum_path ? "" : "none"}" ${p.spectrum_path ? `data-stem="${esc(p.stem)}"` : ""} style="background:${shade(p.peak_intensity)}" title="${esc(ptLabel(p))}: ${fmt(p.peak_wavelength_nm)} nm, ${fmt(p.peak_intensity, 0)}">${label}</button>`
+    : `<span class="hcell none"></span>`;
+  const html = wells.map((w) => {
+    const pts = byWell[w];
+    if (!d.wells.includes(w)) return `<div class="hwell off"><div class="lbl"><b>${w}</b></div></div>`;
+    let inner, best = pts ? bestPoint(Object.values(pts)) : null;
+    if (d.mode === "grid") inner = `<div class="hcells" style="grid-template-columns:repeat(3,1fr)">${GRID_ORDER.map((k) => cell(pts?.[k], "")).join("")}</div>`;
+    else inner = `<div class="hcells">${cell(pts?.["0"], "")}</div>`;
+    return `<div class="hwell"><div class="lbl"><b>${w}</b><span class="mono">${best && best.peak_wavelength_nm != null ? fmt(best.peak_wavelength_nm, 0) + " nm" : ""}</span></div>${inner}</div>`;
+  }).join("");
+  const scale = vals.length ? `<div class="row" style="font-size:11px;color:var(--muted);margin-top:8px;flex-wrap:nowrap">
+      <span class="mono">${fmt(lo, 0)}</span><div style="flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,color-mix(in srgb,var(--heat) 12%,var(--surface)),var(--heat))"></div><span class="mono">${fmt(hi, 0)}</span></div>
+      <p class="note" style="margin-top:2px">Peak intensity (counts). Label: peak wavelength of the brightest point.</p>` : "";
+  return `<div class="heat" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${html}</div>${scale}`;
+}
+
+function pointsTable(d) {
+  if (!d.points.length) return "";
+  const best = bestPoint(d.points);
+  return `<table class="pts"><thead><tr><th>Well</th><th>Point</th><th>Sample</th><th>Peak λ (nm)</th><th>Peak intensity</th><th>Time</th><th>File</th></tr></thead><tbody>
+    ${d.points.map((p) => `<tr class="${colorOf(p.stem) ? "on" : ""}" ${p.spectrum_path ? `data-stem="${esc(p.stem)}"` : ""}>
+      <td>${colorOf(p.stem) ? `<span class="swatch" style="background:${colorOf(p.stem)}"></span>` : ""}<b>${esc(p.well)}</b></td>
+      <td>${p.point === "0" ? "center" : esc(p.point)}</td><td>${esc(p.sample_id || "")}</td>
+      <td class="mono">${fmt(p.peak_wavelength_nm)}</td>
+      <td class="mono">${fmt(p.peak_intensity, 0)}${p === best && d.points.length > 1 && p.peak_intensity != null ? " ★" : ""}</td>
+      <td class="mono">${new Date(p.captured_at).toLocaleTimeString()}</td>
+      <td class="mono" style="color:var(--muted)">${esc(p.stem)}</td></tr>`).join("")}
+  </tbody></table>`;
+}
+
+// ---------- chart ----------
+// Plot window: excludes the excitation line so it doesn't dominate the y-scale.
+const PLOT_MIN_NM = 450, PLOT_MAX_NM = 800;
+function niceTicks(lo, hi, n = 6) {
+  if (!(hi > lo)) { hi = lo + 1; }
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function fmtTick(v) { return Math.abs(v) >= 1e4 ? +(v / 1000).toFixed(1) + "k" : String(+v.toFixed(2)); }
+function chartSVG(series) {
+  const W = 560, H = 300, m = { l: 50, r: 10, t: 10, b: 38 };
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  series.forEach((s) => s.x.forEach((x, i) => { const y = s.y[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }));
+  const pad = (y1 - y0) * 0.05 || 1; y0 = Math.min(0, y0); y1 += pad;
+  const X = (x) => m.l + ((x - x0) / (x1 - x0 || 1)) * (W - m.l - m.r);
+  const Y = (y) => H - m.b - ((y - y0) / (y1 - y0 || 1)) * (H - m.t - m.b);
+  const xt = niceTicks(x0, x1, 8), yt = niceTicks(y0, y1, 5);
+  const grid = yt.map((v) => `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${fmtTick(v)}</text>`).join("")
+    + xt.map((v) => `<text x="${X(v)}" y="${H - m.b + 16}" text-anchor="middle">${fmtTick(v)}</text>`).join("");
+  const paths = series.map((s) => {
+    let dpath = "";
+    for (let i = 0; i < s.x.length; i++) dpath += (i ? "L" : "M") + X(s.x[i]).toFixed(1) + "," + Y(s.y[i]).toFixed(1);
+    return `<path d="${dpath}" fill="none" stroke="${s.color}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  }).join("");
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="PL spectra">
+    ${grid}<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>
+    <g>${paths}</g>
+    <text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">Wavelength (nm)</text>
+    <text transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">Intensity (counts)</text>
+  </svg>`;
+}
+
+// ---------- loop ----------
+renderPlate();
+setMode("single");
+refreshStatus(); refreshRuns();
+{ const m = location.hash.match(/^#run=(.+)$/); if (m) selectRun(decodeURIComponent(m[1])); }
+setInterval(refreshStatus, 3000);
+setInterval(refreshRuns, 3000);
+setInterval(() => { if (state.detail && LIVE.has(state.detail.status)) refreshDetail(); }, 2000);
+</script>
+</body>
+</html>
