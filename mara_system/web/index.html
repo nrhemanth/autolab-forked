@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mara Demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6672; --line: #dfe3e8;
+    --accent: #2457d6; --accent-text: #ffffff; --ok: #1f8a4c; --ok-bg: #e5f4eb;
+    --warn: #9a6200; --warn-bg: #fdf1dc; --bad: #c0352b; --bad-bg: #fbe6e4; --idle-bg: #eef0f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121418; --panel: #1b1e24; --text: #e7eaee; --muted: #9aa3ae; --line: #2d323a;
+      --accent: #6d95ff; --accent-text: #0d1220; --ok: #5cc98a; --ok-bg: #1a3325;
+      --warn: #f0b34a; --warn-bg: #3a2c12; --bad: #ff7b70; --bad-bg: #3d1c1a; --idle-bg: #252930;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+          background: var(--idle-bg); color: var(--muted); white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.active { background: var(--accent); color: var(--accent-text); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  label { font-weight: 600; }
+  input[type=number] { width: 80px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px;
+                       background: var(--bg); color: var(--text); font: inherit; }
+  button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .banner { padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; }
+  .banner.bad { background: var(--bad-bg); color: var(--bad); }
+  .banner.warn { background: var(--warn-bg); color: var(--warn); }
+  .photo { width: 100%; max-height: 520px; object-fit: contain; background: var(--idle-bg);
+           border-radius: 8px; border: 1px solid var(--line); display: block; margin-bottom: 14px; }
+  .stages { display: flex; flex-wrap: wrap; gap: 6px; }
+  .overflow { overflow-x: auto; }
+  code { font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Mara demo</h1>
+    <span id="run-pill" class="pill">Loading…</span>
+  </header>
+
+  <div id="error" class="banner bad" hidden></div>
+
+  <section id="approval" class="panel" hidden>
+    <h2>Check the deck before anything moves</h2>
+    <img id="photo" class="photo" alt="Deck photo taken by the OT-2">
+    <p class="small muted">Check the tiprack in slot 2, the source plate in slot 8, the substrates on the film plate in
+      slot 6, that the Dobot's drop-off positions are clear, and that nobody is in reach of a robot.</p>
+    <div class="row">
+      <label><input type="checkbox" id="checked"> I've checked the deck in person and in this photo</label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="approve" class="primary" disabled>Approve and start the robots</button>
+      <button id="reject" class="danger">Reject</button>
+    </div>
+  </section>
+
+  <section id="run" class="panel" hidden>
+    <div class="row" style="justify-content:space-between; margin-bottom:12px">
+      <h2 style="margin:0">Run <code id="run-id"></code></h2>
+      <span id="run-progress" class="muted small"></span>
+    </div>
+    <div class="overflow">
+      <table>
+        <thead><tr><th>#</th><th>Film</th><th>Sample</th><th>Progress</th><th>Time</th></tr></thead>
+        <tbody id="run-films"></tbody>
+      </table>
+    </div>
+    <p id="ot2-note" class="banner warn small" style="margin:12px 0 0" hidden></p>
+  </section>
+
+  <section id="start" class="panel">
+    <h2>Start a run</h2>
+    <p class="small muted">Films from <code id="csv-path"></code>, in this order.</p>
+    <div class="overflow">
+      <table>
+        <thead><tr><th>#</th><th>Film</th><th>Sample</th></tr></thead>
+        <tbody id="csv-films"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <label for="first-tip">First tip</label>
+      <input type="number" id="first-tip" min="1" max="96" value="1">
+      <span id="tip-range" class="small muted"></span>
+      <button id="start-btn" class="primary">Upload protocol and take deck photo</button>
+    </div>
+    <p class="small muted" style="margin-bottom:0">Starting only uploads the protocol and takes the deck photo.
+      The robots stay still until the photo is approved.</p>
+  </section>
+
+  <p class="small muted">This page can't stop the robots, and closing it doesn't stop a run. Use the robots' own stops.
+    The worker (<code>python -m mara_system.worker</code>) must be running.</p>
+</main>
+
+<script>
+const STAGES = [
+  ["drop_casting", "OT-2"],
+  ["transferring", "Dobot"],
+  ["gantry_scan", "Tsubame"],
+];
+const RUN_PILL = {
+  uploading: ["Uploading and taking photo", "active"],
+  awaiting_approval: ["Waiting for approval", "warn"],
+  drop_casting: ["Running", "active"],
+  transferring: ["Running", "active"],
+  gantry_scan: ["Running", "active"],
+  done: ["Done", "ok"],
+  rejected: ["Rejected, nothing moved", "bad"],
+};
+
+const $ = (id) => document.getElementById(id);
+let state = null;
+let shownPhotoFor = null;
+let busy = false;
+
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+
+function pill(text, kind = "") {
+  return `<span class="pill ${kind}">${esc(text)}</span>`;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function showError(message) {
+  $("error").textContent = message || "";
+  $("error").hidden = !message;
+}
+
+// Which robot stage each film is at: done, running, failed or waiting.
+function filmStages(index, run) {
+  const s = run.status;
+  const failed = run.workflow_status === "FAILED" || run.workflow_status === "TERMINATED" ||
+                 run.workflow_status === "CANCELED" || run.workflow_status === "TIMED_OUT";
+  if (!s) return STAGES.map(() => "unknown");
+  if (s.stage === "done" || index < s.completed) return STAGES.map(() => "done");
+  const current = STAGES.findIndex(([key]) => key === s.stage);
+  if (index > s.completed || current < 0) return STAGES.map(() => "waiting");
+  return STAGES.map((_, i) => i < current ? "done" : i > current ? "waiting" : failed ? "failed" : "running");
+}
+
+const STAGE_KIND = {done: "ok", running: "active", failed: "bad", waiting: "", unknown: ""};
+
+function renderRun(run) {
+  $("run").hidden = !run;
+  if (!run) return;
+  $("run-id").textContent = run.id;
+  const s = run.status;
+  if (s) $("run-progress").textContent = `${s.completed} of ${s.total} films done · tips from ${run.first_tip}`;
+
+  const durations = {};
+  for (const r of run.results || []) durations[r.well] = (durations[r.well] || 0) + r.duration_seconds;
+
+  $("run-films").innerHTML = run.films.map((f, i) => {
+    const stages = filmStages(i, run).map((st, j) => pill(STAGES[j][1], STAGE_KIND[st])).join("");
+    const time = durations[f.well] !== undefined ? `${Math.round(durations[f.well])} s` : "";
+    return `<tr><td>${i + 1}</td><td><strong>${esc(f.well)}</strong></td><td>${esc(f.sample_id)}</td>
+            <td><div class="stages">${stages}</div></td><td class="muted">${time}</td></tr>`;
+  }).join("");
+
+  const ot2 = s && s.stage === "drop_casting" && s.run_status && s.run_status !== "running" &&
+              s.run_status !== "succeeded" ? s.run_status : null;
+  $("ot2-note").hidden = !ot2;
+  if (ot2) $("ot2-note").textContent = `OT-2 run status: ${ot2}. The Dobot waits until the OT-2 run succeeds.`;
+}
+
+function renderApproval(run) {
+  const waiting = run && run.status && run.status.stage === "awaiting_approval" &&
+                  run.workflow_status === "RUNNING";
+  $("approval").hidden = !waiting;
+  if (!waiting) { shownPhotoFor = null; return; }
+  if (shownPhotoFor !== run.id) {
+    // A new photo: the person has to tick the box again after it loads.
+    shownPhotoFor = run.id;
+    $("checked").checked = false;
+    $("photo").dataset.loaded = "";
+    $("photo").src = `/api/photo?run_id=${encodeURIComponent(run.id)}&t=${Date.now()}`;
+  }
+  $("approve").disabled = busy || !$("checked").checked || !$("photo").dataset.loaded;
+  $("reject").disabled = busy;
+}
+
+function renderPill(run) {
+  let text = "Idle", kind = "";
+  if (run) {
+    if (run.error) [text, kind] = ["Stopped", "bad"];
+    else if (!run.status) [text, kind] = ["Worker not responding", "warn"];
+    else [text, kind] = RUN_PILL[run.status.stage] || [run.status.stage, ""];
+  }
+  $("run-pill").className = `pill ${kind}`;
+  $("run-pill").textContent = text;
+}
+
+function renderStart() {
+  $("csv-path").textContent = state.csv_path;
+  $("csv-films").innerHTML = state.films.map((f, i) =>
+    `<tr><td>${i + 1}</td><td><strong>${esc(f.well)}</strong></td><td>${esc(f.sample_id)}</td></tr>`).join("");
+  const first = parseInt($("first-tip").value, 10);
+  const n = state.films.length;
+  $("tip-range").textContent = n && first >= 1 ? `uses tips ${first}–${first + n - 1}` : "";
+  const active = state.run && state.run.workflow_status === "RUNNING";
+  $("start").hidden = active;
+  $("start-btn").disabled = busy || !!state.csv_error || !n;
+}
+
+function render() {
+  if (!state) return;
+  const run = state.run;
+  renderPill(run);
+  renderRun(run);
+  renderApproval(run);
+  renderStart();
+  if (state.csv_error) showError(`Can't use the films CSV: ${state.csv_error}`);
+  else if (run && run.error) showError(`Demo stopped: ${run.error}`);
+  else if (run && run.workflow_status === "RUNNING" && !run.status)
+    showError("The worker isn't answering. Is python -m mara_system.worker running?");
+  else showError("");
+}
+
+async function refresh() {
+  try {
+    state = await api("/api/state");
+    render();
+  } catch (e) {
+    showError(`Can't reach the demo server: ${e.message}`);
+  } finally {
+    setTimeout(refresh, 1000);
+  }
+}
+
+async function act(fn) {
+  busy = true; render();
+  try { await fn(); state = await api("/api/state"); }
+  catch (e) { alert(e.message); }
+  finally { busy = false; render(); }
+}
+
+$("photo").addEventListener("load", () => { $("photo").dataset.loaded = "1"; render(); });
+$("photo").addEventListener("error", () => { $("photo").dataset.loaded = ""; render(); });
+$("checked").addEventListener("change", render);
+$("first-tip").addEventListener("input", render);
+
+$("start-btn").addEventListener("click", () => act(async () => {
+  const first = Number($("first-tip").value);
+  if (!Number.isInteger(first)) throw new Error("First tip must be a whole number.");
+  await api("/api/start", {first_tip: first});
+}));
+
+$("approve").addEventListener("click", () => act(() =>
+  api("/api/approve", {run_id: state.run.id, approved: true})));
+
+$("reject").addEventListener("click", () => {
+  if (confirm("Reject this run? Nothing will move.")) {
+    act(() => api("/api/approve", {run_id: state.run.id, approved: false}));
+  }
+});
+
+refresh();
+</script>
+</body>
+</html>

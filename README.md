@@ -53,6 +53,23 @@ port. Then set up the bench:
 - [ ] The off-deck drop-off positions are clear.
 - [ ] Nobody is inside the reach of any robot.
 
+## Simulating it first
+
+```powershell
+uv run python -m mara_system.simulate                       # demo_films.csv, tips from 1
+uv run python -m mara_system.simulate my_films.csv --first-tip 5
+```
+
+This writes `mara_simulate.html` and opens it: a playable timeline of every
+command all three robots will receive, in order, with the OT-2 deck, the Dobot's
+waypoints and the gantry's travel drawn live. It needs no Temporal and no robots,
+and it opens no ports. It runs the real `DobotTransfer.transfer`,
+`TsubameGantry.scan_grid` and `mara_drop_cast.py` code against recorders, so
+the commands, waypoints, gantry targets and sleeps are exact. Move durations are
+estimates. If that code would raise for your CSV (a missing waypoint, a bad tip
+index), the simulation stops at that point and exits non-zero. Add `#t=130` to
+the page's URL to open it at that second.
+
 ## Running it
 
 Terminal 1:
@@ -72,6 +89,26 @@ The starter uploads the protocol, saves a deck photo to `preflight.jpg`, and ask
 you to approve it. **Nothing moves until you type `y`.** After that it prints each
 step live. The Temporal web UI at http://localhost:8233 also makes a good screen
 to show during the run.
+
+### Or from the browser
+
+Instead of the starter in Terminal 2, run the web UI:
+
+```powershell
+$env:ROBOT_URL = "http://192.168.1.102:31950"
+uv run python -m mara_system.web.server
+```
+
+Then open http://localhost:8000. It does the same job as the starter. It shows
+the films, lets you set the first tip, displays the deck photo with Approve and
+Reject buttons, and shows each film's progress through the OT-2, the Dobot and
+the Tsubame. Approve only unlocks once the photo has loaded and you've ticked
+that you checked the deck. The server only listens on localhost, so nobody else
+on the network can approve a run. It also refuses to start a second demo while
+one is running.
+
+The page can't stop the robots. Closing it, or stopping the server, leaves the
+run going.
 
 `demo_films.csv` chooses the films and their order. `film_num` is the film
 position (1-16, row by row, so 1 = A1 and 16 = D4), and `well` is the source well

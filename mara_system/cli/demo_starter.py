@@ -59,6 +59,22 @@ def read_films(csv_path: Path) -> list[SampleRow]:
     return samples
 
 
+def build_demo_input(csv_path: Path, first_tip: int) -> DemoInput:
+    """Everything that's checked before a run starts, shared with the web UI."""
+    samples = read_films(csv_path)
+    last_tip = first_tip + len(samples) - 1
+    if first_tip < 1 or last_tip > TIPS_IN_RACK:
+        raise ValueError(f"tips {first_tip}-{last_tip} don't fit in a {TIPS_IN_RACK}-tip rack")
+    return DemoInput(
+        robot_url=os.environ.get("ROBOT_URL", "http://192.168.1.102:31950"),
+        protocol_path=str(PROTOCOL_PATH),
+        samples_csv_path=str(csv_path.resolve()),
+        samples=samples,
+        preflight_image_path=str(Path("preflight.jpg").resolve()),
+        first_tip=first_tip,
+    )
+
+
 async def wait_for_stage_past_upload(handle) -> dict:
     while True:
         status = await handle.query(DemoWorkflow.status)
@@ -85,28 +101,19 @@ async def print_progress(handle) -> None:
 
 
 async def main(csv_path: Path, first_tip: int) -> int:
-    samples = read_films(csv_path)
+    demo_input = build_demo_input(csv_path, first_tip)
+    samples = demo_input.samples
     last_tip = first_tip + len(samples) - 1
-    if first_tip < 1 or last_tip > TIPS_IN_RACK:
-        raise ValueError(f"tips {first_tip}-{last_tip} don't fit in a {TIPS_IN_RACK}-tip rack")
 
-    robot_url = os.environ.get("ROBOT_URL", "http://192.168.1.102:31950")
     client = await Client.connect("localhost:7233")
     run_id = f"mara-demo-{uuid.uuid4().hex[:8]}"
     wells = ", ".join(all_wells()[s.film_id - 1] for s in samples)
-    print(f"Starting {run_id}: films {wells}, tips {first_tip}-{last_tip}, OT-2 at {robot_url}")
+    print(f"Starting {run_id}: films {wells}, tips {first_tip}-{last_tip}, OT-2 at {demo_input.robot_url}")
     print("Uploading protocol and taking the deck photo...")
 
     handle = await client.start_workflow(
         DemoWorkflow.run,
-        DemoInput(
-            robot_url=robot_url,
-            protocol_path=str(PROTOCOL_PATH),
-            samples_csv_path=str(csv_path.resolve()),
-            samples=samples,
-            preflight_image_path=str(Path("preflight.jpg").resolve()),
-            first_tip=first_tip,
-        ),
+        demo_input,
         id=run_id,
         task_queue=ORCHESTRATION_QUEUE,
     )
