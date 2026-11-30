@@ -24,7 +24,7 @@ run once that robot's own worker is up.
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
@@ -39,6 +39,8 @@ with workflow.unsafe.imports_passed_through():
         OT2BatchRequest,
         ScanRequest,
         ScanResult,
+        SynthesisRequest,
+        TRANSFER_MOVES,
         TransferRequest,
         TransferResult,
     )
@@ -151,6 +153,12 @@ class OT2BatchWorkflow:
     req.pause_between_films the workflow waits for continue_next() before
     every film after the first.
 
+    With req.batch_temperatures, films are cast batch by batch. Before the
+    first film of each batch (after the deck photo is approved) the workflow
+    stops at stage "set_temperature" until temperature_ready(): the deck
+    hotplate is set by hand to that batch's temperature. That gate replaces
+    the pause_between_films pause at a batch boundary.
+
     approve(False) ends the workflow as failed before anything plays.
     Cancelling (the web app's Stop button) sends "stop" to the OT-2 run in
     progress, if any, then ends as cancelled. A run that ends anything other
@@ -167,12 +175,20 @@ class OT2BatchWorkflow:
         self._run_status: str | None = None
         self._formulate: dict = {"status": "skipped"}
         self._films: list[dict] = []
+        self._batches: list[dict] = []
+        self._target_temperature: float | None = None
+        self._temperature_ready = False
         self._error: str | None = None
 
     @workflow.signal
     def approve(self, approved: bool) -> None:
         if self._stage == "awaiting_approval":
             self._approval = approved
+
+    @workflow.signal
+    def temperature_ready(self) -> None:
+        if self._stage == "set_temperature":
+            self._temperature_ready = True
 
     @workflow.signal
     def continue_next(self) -> None:
@@ -189,6 +205,8 @@ class OT2BatchWorkflow:
             "run_status": self._run_status,
             "formulate": self._formulate,
             "films": self._films,
+            "batches": self._batches,
+            "target_temperature": self._target_temperature,
             "error": self._error,
         }
 
@@ -256,10 +274,22 @@ class OT2BatchWorkflow:
             raise ApplicationError(f"unknown formulate protocol {req.formulate_protocol!r}", non_retryable=True)
         if req.formulate:
             self._formulate = {"status": "pending", "protocol": req.formulate_protocol, "run_id": None, "started_at": None, "ended_at": None}
+        temps = list(req.batch_temperatures or []) if req.drop_cast else []
+        films = req.films if req.drop_cast else []
+        if temps:
+            seq = [f.batch for f in films]
+            if any(not 0 <= b < len(temps) for b in seq) or seq != sorted(seq):
+                raise ApplicationError("drop-cast films must be grouped by batch, in batch order", non_retryable=True)
         self._films = [
             {"well": f.well, "film_id": f.film_id, "sample_id": f.sample_id, "tip_index": f.tip_index,
+             "batch": f.batch if temps else None, "temperature_c": temps[f.batch] if temps else None,
              "status": "pending", "run_id": None, "started_at": None, "dropped_at": None, "ended_at": None, "error": None}
-            for f in (req.films if req.drop_cast else [])
+            for f in films
+        ]
+        self._batches = [
+            {"index": i, "temperature_c": t, "wells": [f.well for f in films if f.batch == i],
+             "status": "pending", "confirmed_at": None}
+            for i, t in enumerate(temps)
         ]
         try:
             if req.formulate:
@@ -283,6 +313,9 @@ class OT2BatchWorkflow:
             for film in self._films:
                 if film["status"] in ("pending", "casting"):
                     film["status"] = "stopped" if film["status"] == "casting" else "not run"
+            for batch in self._batches:
+                if batch["status"] in ("pending", "casting"):
+                    batch["status"] = "stopped" if batch["status"] == "casting" else "not run"
             if self._formulate.get("status") in ("pending", "running"):
                 self._formulate["status"] = "stopped"
             self._stage = "stopped"
@@ -296,6 +329,9 @@ class OT2BatchWorkflow:
                     film["status"] = "not run"
                 elif film["status"] == "casting":
                     film["status"] = "failed"
+            for batch in self._batches:
+                if batch["status"] in ("pending", "casting"):
+                    batch["status"] = "failed" if batch["status"] == "casting" else "not run"
             if self._formulate.get("status") in ("pending", "running"):
                 self._formulate["status"] = "failed"
             raise
@@ -321,8 +357,18 @@ class OT2BatchWorkflow:
         if not self._films:
             return
         handle = await self._prepare_and_approve(req, "drop_cast", DROP_CAST_PROTOCOL, [])
+        current_batch: int | None = None
         for i, film in enumerate(self._films):
-            if i > 0 and req.pause_between_films:
+            if self._batches and film["batch"] != current_batch:
+                # Human gate: the hotplate is set by hand, then confirmed here.
+                if current_batch is not None:
+                    self._batches[current_batch]["status"] = "done"
+                current_batch = film["batch"]
+                self._target_temperature = self._batches[current_batch]["temperature_c"]
+                self._stage, self._temperature_ready = "set_temperature", False
+                await workflow.wait_condition(lambda: self._temperature_ready)
+                self._batches[current_batch].update(status="casting", confirmed_at=self._now())
+            elif i > 0 and req.pause_between_films:
                 self._stage, self._continue = "paused", False
                 await workflow.wait_condition(lambda: self._continue)
             self._stage = "drop_casting"
@@ -361,6 +407,8 @@ class OT2BatchWorkflow:
                 film["error"] = "; ".join(state.errors) or None
                 detail = f": {film['error']}" if film["error"] else ""
                 raise ApplicationError(f"Drop-cast run for {film['well']} ended {state.status}{detail}", non_retryable=True)
+        if current_batch is not None:
+            self._batches[current_batch]["status"] = "done"
 
 
 @workflow.defn
@@ -390,6 +438,270 @@ class OT2ActionWorkflow:
         raise ApplicationError(f"unknown OT-2 action {action!r}", non_retryable=True)
 
 
+# -- Film synthesis (OT-2 + Dobot, never moving at the same time) ------------------
+
+# Guess for how long one drop-cast run takes, until this workflow has timed one.
+FIRST_CAST_ESTIMATE_SECONDS = 120
+
+
+@workflow.defn
+class FilmSynthesisWorkflow:
+    """Drop-cast films on the OT-2, anneal each in place on the deck hotplate,
+    and have the Dobot move each one off the deck once its anneal ends.
+
+    The OT-2 and the Dobot would collide if both moved, so only one ever
+    moves at a time, and the other is always parked first:
+      - at the start: home the OT-2, then send the Dobot to start_pos;
+      - before every Dobot move: home the OT-2 (ot2_home refuses while an
+        OT-2 run is active, so this also proves the OT-2 has stopped);
+      - before every OT-2 cast: the Dobot is at start_pos (every Dobot
+        transfer starts and ends there).
+    Everything is awaited in sequence; nothing runs in the background.
+
+    Per batch (one deck-hotplate temperature, set by hand and confirmed with
+    temperature_ready): films are cast one OT-2 run each (longest anneal
+    first, as ordered by the web app). A film's anneal clock starts when its
+    TIMER_START marker is seen (the drop), or when its run ends if no marker
+    shows up. Whenever a film's anneal has ended, it is moved off next. A
+    new cast only starts if no annealing film comes due during it (judged by
+    the longest cast so far), so films aren't over-annealed waiting for the
+    OT-2. The next batch starts only once every film of this batch is off
+    the hotplate, since its temperature is about to change.
+
+    The deck photo must be approved (approve) once, before the first cast.
+    Cancelling stops an OT-2 run in progress (mid-step, like
+    OT2BatchWorkflow); a Dobot move in progress finishes its film first.
+    Films still annealing are left on the hotplate either way."""
+
+    # Shared with OT2BatchWorkflow, unchanged: they only use the attributes
+    # set in __init__ (_stage, _step, _photo, _approval, _run_id, _run_status).
+    _prepare_and_approve = OT2BatchWorkflow._prepare_and_approve
+    _play = OT2BatchWorkflow._play
+    _now = OT2BatchWorkflow._now
+
+    def __init__(self) -> None:
+        self._stage = "starting"
+        self._step: str | None = None
+        self._photo: str | None = None
+        self._approval: bool | None = None
+        self._run_id: str | None = None
+        self._run_status: str | None = None
+        self._films: list[dict] = []
+        self._batches: list[dict] = []
+        self._ends: dict[str, object] = {}  # well -> anneal end (datetime)
+        self._target_temperature: float | None = None
+        self._temperature_ready = False
+        self._moving: str | None = None  # "ot2" / "dobot" / None: the one robot allowed to move
+        self._ot2_homed = False
+        self._cast_seconds: list[float] = []
+        self._next_due: str | None = None
+        self._error: str | None = None
+
+    @workflow.signal
+    def approve(self, approved: bool) -> None:
+        if self._stage == "awaiting_approval":
+            self._approval = approved
+
+    @workflow.signal
+    def temperature_ready(self) -> None:
+        if self._stage == "set_temperature":
+            self._temperature_ready = True
+
+    @workflow.query
+    def status(self) -> dict:
+        return {
+            "stage": self._stage,
+            "step": self._step,
+            "photo": self._photo,
+            "run_id": self._run_id,
+            "run_status": self._run_status,
+            "moving": self._moving,
+            "films": self._films,
+            "batches": self._batches,
+            "target_temperature": self._target_temperature,
+            "next_due": self._next_due,
+            "cast_estimate_s": max(self._cast_seconds, default=None),
+            "error": self._error,
+        }
+
+    async def _ot2_home(self) -> None:
+        self._moving, self._stage = "ot2", "homing_ot2"
+        await workflow.execute_activity(
+            "ot2_home", task_queue=OT2_QUEUE, result_type=str,
+            start_to_close_timeout=timedelta(minutes=3), retry_policy=NO_RETRY,
+        )
+        self._ot2_homed, self._moving = True, None
+
+    async def _dobot_home(self) -> None:
+        self._moving, self._stage = "dobot", "homing_dobot"
+        await workflow.execute_activity(
+            "dobot_home", task_queue=DOBOT_QUEUE, result_type=str,
+            start_to_close_timeout=timedelta(minutes=2), retry_policy=NO_RETRY,
+        )
+        self._moving = None
+
+    async def _cast(self, handle: PreflightHandle, film: dict) -> None:
+        self._moving, self._stage, self._ot2_homed = "ot2", "drop_casting", False
+        film.update(status="casting", started_at=self._now())
+        t0 = workflow.now()
+        cursor = 0
+
+        async def pick_marker(run_id: str) -> None:
+            nonlocal cursor
+            if film["anneal_from"]:
+                return
+            page: MarkerPage = await workflow.execute_activity(
+                "ot2_list_markers",
+                ListMarkersInput(run_id=run_id, cursor=cursor),
+                task_queue=OT2_QUEUE,
+                result_type=MarkerPage,
+                start_to_close_timeout=POLL_TIMEOUT,
+                retry_policy=POLL_RETRY,
+            )
+            cursor = page.next_cursor
+            for marker in page.markers:
+                if marker.sample_id == film["sample_id"]:
+                    # The robot's own timestamp is kept for the record; the
+                    # anneal clock uses this workflow's clock (seen within one poll).
+                    film["dropped_at"] = marker.fired_at
+                    film["anneal_from"] = self._now()
+
+        state = await self._play(
+            StartRunInput(
+                protocol_id=handle.protocol_id,
+                batch_csv_file_id=handle.batch_csv_file_id,
+                run_time_parameters={"target_film_id": film["film_id"], "tip_index": film["tip_index"]},
+            ),
+            DROP_CAST_POLL_SECONDS,
+            on_poll=pick_marker,
+        )
+        self._run_id, self._moving = None, None
+        film.update(run_id=state.run_id, ended_at=self._now())
+        if state.status != "succeeded":
+            film.update(status="failed", error="; ".join(state.errors) or None)
+            detail = f": {film['error']}" if film["error"] else ""
+            raise ApplicationError(f"Drop-cast run for {film['well']} ended {state.status}{detail}", non_retryable=True)
+        self._cast_seconds.append((workflow.now() - t0).total_seconds())
+        start = film["anneal_from"] or film["ended_at"]
+        end = datetime.fromisoformat(start) + timedelta(seconds=film["anneal_s"])
+        self._ends[film["well"]] = end
+        film.update(status="annealing", anneal_from=start, anneal_ends_at=end.isoformat())
+
+    async def _move_off(self, req: SynthesisRequest, film: dict) -> None:
+        if not self._ot2_homed:
+            await self._ot2_home()  # the OT-2 must be parked before the arm moves
+        self._moving, self._stage = "dobot", "moving_film"
+        late = (workflow.now() - self._ends[film["well"]]).total_seconds()
+        film.update(status="moving", move_started_at=self._now(), late_s=max(0.0, late))
+        await workflow.execute_activity(
+            "dobot_transfer",
+            TransferRequest(move=req.move, wells=[film["well"]], run_folder=f"{req.run_folder}_{film['well']}", sample_ids=[film["sample_id"]]),
+            task_queue=DOBOT_QUEUE,
+            result_type=TransferResult,
+            start_to_close_timeout=PER_TRANSFER_TIMEOUT,
+            heartbeat_timeout=HEARTBEAT_TIMEOUT,
+            retry_policy=NO_RETRY,
+            cancellation_type=ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+        )
+        film.update(status="moved", moved_at=self._now())
+        self._moving = None
+
+    @workflow.run
+    async def run(self, req: SynthesisRequest) -> dict:
+        temps = list(req.batch_temperatures)
+        seq = [f.batch for f in req.films]
+        if not req.films or not temps or any(not 0 <= b < len(temps) for b in seq) or seq != sorted(seq):
+            raise ApplicationError("films must be grouped by batch, in batch order", non_retryable=True)
+        if len(req.anneal_seconds) != len(req.films):
+            raise ApplicationError("anneal_seconds must have one entry per film", non_retryable=True)
+        if req.move not in TRANSFER_MOVES:
+            raise ApplicationError(f"unknown Dobot move {req.move!r}", non_retryable=True)
+        self._films = [
+            {"well": f.well, "film_id": f.film_id, "sample_id": f.sample_id, "tip_index": f.tip_index,
+             "batch": f.batch, "temperature_c": temps[f.batch], "anneal_s": float(a), "status": "pending",
+             "run_id": None, "started_at": None, "dropped_at": None, "anneal_from": None, "ended_at": None,
+             "anneal_ends_at": None, "move_started_at": None, "moved_at": None, "late_s": None, "error": None}
+            for f, a in zip(req.films, req.anneal_seconds)
+        ]
+        self._batches = [
+            {"index": i, "temperature_c": t, "wells": [f.well for f in req.films if f.batch == i], "status": "pending", "confirmed_at": None}
+            for i, t in enumerate(temps)
+        ]
+        try:
+            # Park both robots before anything else: OT-2 first, then the arm.
+            await self._ot2_home()
+            await self._dobot_home()
+            handle = await self._prepare_and_approve(req, "drop_cast", DROP_CAST_PROTOCOL, [])
+            for batch in self._batches:
+                films = [f for f in self._films if f["batch"] == batch["index"]]
+                self._target_temperature = batch["temperature_c"]
+                self._stage, self._temperature_ready = "set_temperature", False
+                await workflow.wait_condition(lambda: self._temperature_ready)
+                batch.update(status="casting", confirmed_at=self._now())
+                queue = list(films)
+                while True:
+                    annealing = [f for f in films if f["status"] == "annealing"]
+                    if not queue and not annealing:
+                        break
+                    now = workflow.now()
+                    due = sorted((f for f in annealing if self._ends[f["well"]] <= now), key=lambda f: self._ends[f["well"]])
+                    if due:
+                        await self._move_off(req, due[0])
+                        continue
+                    next_end = min((self._ends[f["well"]] for f in annealing), default=None)
+                    est = timedelta(seconds=max(self._cast_seconds, default=FIRST_CAST_ESTIMATE_SECONDS))
+                    if queue and (next_end is None or now + est <= next_end):
+                        self._next_due = None
+                        await self._cast(handle, queue.pop(0))
+                        continue
+                    # Nothing to do until the next film finishes annealing.
+                    self._stage, self._next_due = "annealing", next_end.isoformat()
+                    await asyncio.sleep(max(0.0, (next_end - workflow.now()).total_seconds()))
+                batch["status"] = "done"
+            self._next_due = None
+        except asyncio.CancelledError:
+            self._stage = "stopping"
+            if self._run_status == "starting" or (self._run_id and self._run_status not in TERMINAL_RUN_STATUSES):
+                await workflow.execute_activity(
+                    "ot2_stop_run",
+                    "" if self._run_status == "starting" else self._run_id,
+                    task_queue=OT2_QUEUE,
+                    result_type=str,
+                    start_to_close_timeout=POLL_TIMEOUT,
+                    retry_policy=POLL_RETRY,
+                )
+                self._run_status = "stop-requested"
+            self._settle("stopped")
+            self._stage = "stopped"
+            raise
+        except Exception as exc:
+            self._error = str(exc)
+            if self._stage != "rejected":
+                self._stage = "failed"
+            self._settle("failed")
+            raise
+        self._stage, self._moving = "done", None
+        return self.status()
+
+    def _settle(self, how: str) -> None:
+        """Final film/batch statuses after a stop or failure."""
+        self._moving = None
+        for f in self._films:
+            if f["status"] == "pending":
+                f["status"] = "not run"
+            elif f["status"] == "casting":
+                f["status"] = how
+            elif f["status"] == "annealing":
+                f["status"] = "left on hotplate"
+            elif f["status"] == "moving":
+                # On Stop the arm finishes the film it is carrying; on a
+                # failure we don't know where the film ended up.
+                f["status"] = "moved" if how == "stopped" else "check by hand"
+        for b in self._batches:
+            if b["status"] in ("pending", "casting"):
+                b["status"] = "not run" if b["status"] == "pending" else how
+
+
 # -- Dobot -----------------------------------------------------------------------
 
 
@@ -406,7 +718,9 @@ class TransferWorkflow:
             req,
             task_queue=DOBOT_QUEUE,
             result_type=TransferResult,
-            start_to_close_timeout=PER_TRANSFER_TIMEOUT * max(len(req.wells), 1),
+            # Timed runs also wait for the last film to come due.
+            start_to_close_timeout=PER_TRANSFER_TIMEOUT * max(len(req.wells), 1)
+            + timedelta(seconds=max(req.due_seconds or [0])),
             heartbeat_timeout=HEARTBEAT_TIMEOUT,
             retry_policy=NO_RETRY,
             cancellation_type=ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
@@ -450,6 +764,7 @@ ALL_WORKFLOWS = [
     ParkGantryWorkflow,
     OT2BatchWorkflow,
     OT2ActionWorkflow,
+    FilmSynthesisWorkflow,
     TransferWorkflow,
     DobotActionWorkflow,
 ]

@@ -24,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from temporalio.service import RPCError
 
 from mara_system.models import FILM_WELLS
-from mara_system.web import ot2, pl, transfer
+from mara_system.web import ot2, pl, synthesis, transfer
 from mara_system.web.common import RESULTS_DIR, TEMPORAL_ADDRESS, queue_online, reset_client, workflow_state
 from mara_system.workflows import DOBOT_QUEUE, OT2_QUEUE, TSUBAME_QUEUE
 
@@ -36,6 +36,7 @@ app = FastAPI(title="Mara manual")
 app.include_router(pl.router)
 app.include_router(ot2.router)
 app.include_router(transfer.router)
+app.include_router(synthesis.router)
 app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
 

@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from temporalio.service import RPCError
 
-from mara_system.models import FILM_WELLS, TRANSFER_MOVES, TransferRequest, safe_name
+from mara_system.models import FILM_WELLS, MAX_TRANSFER_DELAY_SECONDS, TRANSFER_MOVES, TransferRequest, safe_name
 from mara_system.web.common import (
     MAX_RUNS_LISTED,
     RESULTS_DIR,
@@ -23,6 +23,7 @@ from mara_system.web.common import (
     unique_folder,
     workflow_state,
 )
+from mara_system.web.ot2 import refuse_during_synthesis
 from mara_system.workflows import DOBOT_ACTIONS, ORCHESTRATION_QUEUE, DobotActionWorkflow, TransferWorkflow
 
 TRANSFER_DIR = RESULTS_DIR / "transfers"
@@ -48,10 +49,15 @@ class TransferBody(BaseModel):
     name: str = ""
     # The browser's pick order; plate order if false.
     keep_order: bool = False
+    # Timed run: pickup time per well, in minutes after Start. Every selected
+    # well needs one; films then go in time order (ties keep the order above).
+    timed: bool = False
+    pickup_min: dict[str, float] = {}
 
 
 @router.post("/runs")
 async def start(body: TransferBody) -> dict:
+    await refuse_during_synthesis("moving films with the Dobot")
     if body.move not in TRANSFER_MOVES:
         raise HTTPException(400, f"move must be one of {list(TRANSFER_MOVES)}")
     unknown = sorted(set(body.wells) - set(FILM_WELLS))
@@ -60,9 +66,20 @@ async def start(body: TransferBody) -> dict:
     wells = list(dict.fromkeys(body.wells)) if body.keep_order else [w for w in FILM_WELLS if w in set(body.wells)]
     if not wells:
         raise HTTPException(400, "select at least one well")
+    due_seconds: list[float] = []
+    if body.timed:
+        missing = [w for w in wells if body.pickup_min.get(w) is None]
+        if missing:
+            raise HTTPException(400, f"set a pickup time for {', '.join(missing)}")
+        max_min = MAX_TRANSFER_DELAY_SECONDS / 60
+        bad = [w for w in wells if not (0 <= body.pickup_min[w] <= max_min)]
+        if bad:
+            raise HTTPException(400, f"pickup times must be 0 to {max_min:g} min ({', '.join(bad)})")
+        wells = sorted(wells, key=lambda w: body.pickup_min[w])  # stable: ties keep their order
+        due_seconds = [round(body.pickup_min[w] * 60, 1) for w in wells]
     folder = unique_folder(TRANSFER_DIR, body.move, body.name)
     sample_ids = [safe_name(body.sample_ids.get(w, "")) for w in wells]
-    req = TransferRequest(move=body.move, wells=wells, run_folder=folder, sample_ids=sample_ids)
+    req = TransferRequest(move=body.move, wells=wells, run_folder=folder, sample_ids=sample_ids, due_seconds=due_seconds)
     c = await client()
     wf_id = f"dobot-transfer-{folder}"
     await c.start_workflow(TransferWorkflow.run, req, id=wf_id, task_queue=ORCHESTRATION_QUEUE)
@@ -72,6 +89,7 @@ async def start(body: TransferBody) -> dict:
         "move_label": TRANSFER_MOVES[body.move],
         "wells": wells,
         "sample_ids": sample_ids,
+        "due_seconds": due_seconds or None,
         "total": len(wells),
         "start_time": None,
         "status": "queued",
@@ -99,6 +117,9 @@ def _summary(folder: str, info: dict, moves: list[dict]) -> dict:
         "total": info.get("total"),
         "done": len(moves),
         "current_well": info.get("current_well"),
+        "phase": info.get("phase"),
+        "due_seconds": info.get("due_seconds"),
+        "due_times": info.get("due_times"),
         "status": info.get("status"),
         "start_time": info.get("start_time"),
         "end_time": info.get("end_time"),
@@ -158,6 +179,8 @@ class ActionBody(BaseModel):
 async def action(body: ActionBody) -> dict:
     if body.action not in DOBOT_ACTIONS:
         raise HTTPException(400, "unknown action")
+    if body.action in ("home", "gripper_open", "gripper_close"):  # status and clear_alarm don't move it
+        await refuse_during_synthesis("moving the Dobot")
     c = await client()
     wf_id = f"dobot-{body.action.replace('_', '-')}-{uuid.uuid4().hex[:8]}"
     await c.start_workflow(DobotActionWorkflow.run, body.action, id=wf_id, task_queue=ORCHESTRATION_QUEUE)

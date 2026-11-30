@@ -8,9 +8,10 @@ const MOVES = [
   { id: "heater_to_deck", from: "External hot plate", to: "OT-2 deck" },
   { id: "heater_to_characterization", from: "External hot plate", to: "characterization plate" },
 ];
+const MAX_DELAY_MIN = 24 * 60; // models.MAX_TRANSFER_DELAY_SECONDS
 const WELLS = ["A1","A2","A3","A4","B1","B2","B3","B4","C1","C2","C3","C4","D1","D2","D3","D4"];
 
-const st = { s: null, move: "deck_to_heater", selected: new Set(), picks: [], sampleIds: {}, keepOrder: false, current: null, detail: null, runs: [] };
+const st = { s: null, move: "deck_to_heater", selected: new Set(), picks: [], sampleIds: {}, keepOrder: false, timed: false, pickup: {}, current: null, detail: null, runs: [] };
 const online = () => !!(st.s && st.s.workers && st.s.workers.dobot);
 const dobot = () => (st.s && online() && st.s.dobot && !st.s.dobot.stale ? st.s.dobot : null);
 const moveOf = (id) => MOVES.find((m) => m.id === id) || { from: id, to: "" };
@@ -69,14 +70,45 @@ function renderPlate() {
   });
   renderSamples();
 }
-function orderedWells() {
+// Pickup time in minutes for well w, or null if unset/invalid.
+function pickupMin(w) {
+  const v = st.pickup[w];
+  if (v === undefined || v === null || String(v).trim() === "") return null;
+  const n = Number(v);
+  return isFinite(n) && n >= 0 && n <= MAX_DELAY_MIN ? n : null;
+}
+function baseOrder() {
   return st.keepOrder ? st.picks.filter((w) => st.selected.has(w)) : WELLS.filter((w) => st.selected.has(w));
 }
+function orderedWells() {
+  const base = baseOrder();
+  if (!st.timed) return base;
+  // Same order the server uses: by time (stable), unset times last.
+  const key = (w) => { const m = pickupMin(w); return m === null ? Infinity : m; };
+  return base.slice().sort((a, b) => key(a) - key(b));
+}
+const fmtMin = (m) => (m === null ? "?" : `${+m.toFixed(2)} min`);
 function renderSamples() {
   const sel = orderedWells();
+  const numbered = st.keepOrder || st.timed;
   T("samplesBox").hidden = sel.length === 0;
-  T("samples").innerHTML = sel.map((w, i) => `<tr><td>${st.keepOrder ? `${i + 1}. ` : ""}${w}</td><td><input type="text" data-w="${w}" placeholder="sample id (optional)" value="${esc(st.sampleIds[w] || "")}" aria-label="Sample id for ${w}"></td></tr>`).join("");
+  T("samples").innerHTML = sel.map((w, i) => `<tr><td>${numbered ? `${i + 1}. ` : ""}${w}</td>` +
+    (st.timed ? `<td style="width:9em;white-space:nowrap"><input type="number" min="0" max="${MAX_DELAY_MIN}" step="0.5" data-t="${w}" value="${esc(st.pickup[w] ?? "")}" placeholder="min" style="width:5.5em" aria-label="Pickup time for ${w}, minutes after start"> min</td>` : "") +
+    `<td><input type="text" data-w="${w}" placeholder="sample id (optional)" value="${esc(st.sampleIds[w] || "")}" aria-label="Sample id for ${w}"></td></tr>`).join("");
   updateControls();
+}
+function setTiming(timed) {
+  st.timed = timed;
+  T("timing").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.t === "timed") === timed));
+  T("fillBox").hidden = !timed;
+  renderSamples();
+}
+function fillTimes() {
+  const first = Number(T("fillFirst").value), step = Number(T("fillStep").value);
+  if (!isFinite(first) || first < 0 || !isFinite(step) || step < 0) { toast("Enter minutes of 0 or more.", "bad"); return; }
+  // Fill in plate/click order, ignoring existing times (sorting by them would reshuffle the order).
+  baseOrder().forEach((w, i) => { st.pickup[w] = String(+(first + i * step).toFixed(2)); });
+  renderSamples();
 }
 function setOrder(keep) {
   st.keepOrder = keep;
@@ -90,13 +122,18 @@ function updateControls() {
   ["statusBtn", "homeBtn", "clearBtn", "openBtn", "closeBtn"].forEach((id) => { T(id).disabled = !online() || busy; });
   const sel = orderedWells();
   const m = moveOf(st.move);
-  T("summary").innerHTML = sel.length
-    ? `Move <b>${sel.length}</b> film${sel.length > 1 ? "s" : ""} from the ${esc(m.from.toLowerCase())} to the ${esc(m.to)}: ${sel.join(" → ")}.`
-    : "Select the wells to move on the plate.";
+  const missing = st.timed ? sel.filter((w) => pickupMin(w) === null) : [];
+  const films = `<b>${sel.length}</b> film${sel.length > 1 ? "s" : ""} from the ${esc(m.from.toLowerCase())} to the ${esc(m.to)}`;
+  T("summary").innerHTML = !sel.length
+    ? "Select the wells to move on the plate."
+    : st.timed
+    ? `Move ${films}, minutes after Start: ${sel.map((w) => `${w} at ${fmtMin(pickupMin(w))}`).join(" → ")}.`
+    : `Move ${films}: ${sel.join(" → ")}.`;
   let why = "";
   if (!s.temporal) why = "Temporal server is not reachable.";
   else if (!online()) why = "Dobot worker is offline.";
   else if (!sel.length) why = "Select at least one well.";
+  else if (missing.length) why = `Set a pickup time (0 to ${MAX_DELAY_MIN} min) for ${missing.join(", ")}.`;
   else if (g && g.arm && g.arm.mode === "9") why = "The arm is in an error state. Check it, then Clear alarm.";
   else if (busy) why = "The arm is busy; this will queue behind it.";
   T("startBtn").disabled = !!why && !why.startsWith("The arm is busy");
@@ -109,10 +146,21 @@ async function start() {
   const sample_ids = {};
   wells.forEach((w) => { if (st.sampleIds[w]) sample_ids[w] = st.sampleIds[w]; });
   const m = moveOf(st.move);
-  if (!confirm(`Move ${wells.length} film(s) from the ${m.from.toLowerCase()} to the ${m.to}?\n\n${wells.join(", ")}\n\nCheck the arm's path and every destination are clear.`)) return;
+  if (!wells.length) { toast("Select at least one well first.", "bad"); return; }
+  const pickup_min = {};
+  if (st.timed) {
+    const missing = wells.filter((w) => pickupMin(w) === null);
+    if (missing.length) { toast(`Set a pickup time for ${missing.join(", ")}.`, "bad"); return; }
+    wells.forEach((w) => { pickup_min[w] = pickupMin(w); });
+  }
+  const plan = st.timed ? wells.map((w) => `${w} at ${fmtMin(pickup_min[w])}`).join("\n") : wells.join(", ");
+  if (!(await ask(`Move ${wells.length} film(s) from the ${m.from.toLowerCase()} to the ${m.to}?${st.timed ? " Times are minutes after you click Start." : ""}\n\n${plan}\n\nCheck the arm's path and every destination are clear.`, "Start transfer"))) {
+    toast("Transfer cancelled.");
+    return;
+  }
   T("startBtn").disabled = true;
   try {
-    const r = await post("/api/transfer/runs", { move: st.move, wells, sample_ids, name: T("runName").value, keep_order: st.keepOrder });
+    const r = await post("/api/transfer/runs", { move: st.move, wells, sample_ids, name: T("runName").value, keep_order: st.keepOrder, timed: st.timed, pickup_min });
     toast(`Started ${r.folder}`, "ok");
     selectRun(r.folder);
     refreshRuns();
@@ -154,10 +202,23 @@ function renderDetail() {
   const live = LIVE.has(d.status);
   const done = Object.fromEntries(d.moves.map((m) => [m.well, m]));
   const pct = d.total ? Math.round((100 * d.done) / d.total) : 0;
+  const timed = !!(d.due_seconds && d.due_seconds.length);
+  const now = Date.now();
   const rows = d.wells.map((w, i) => {
     const m = done[w];
-    const status = m ? "done" : w === d.current_well && live ? "moving" : live || d.status === "queued" ? "pending" : "not run";
-    return `<tr><td class="mono">${i + 1}</td><td><b>${esc(w)}</b></td><td>${esc(d.sample_ids[i] || "")}</td><td>${badge(status)}</td>
+    const cur = w === d.current_well && live;
+    const status = m ? "done" : cur ? (d.phase === "waiting" ? "waiting" : "moving") : live || d.status === "queued" ? "pending" : "not run";
+    let dueCell = "";
+    if (timed) {
+      const dueIso = d.due_times && d.due_times[i];
+      if (m && (m.due_time || dueIso)) {
+        dueCell = fmtTime(m.due_time || dueIso, true) + (m.late_seconds > 30 ? ` <span style="color:var(--bad)">(${fmtDur(m.late_seconds)} late)</span>` : "");
+      } else if (dueIso && live) {
+        const left = (new Date(dueIso).getTime() - now) / 1000;
+        dueCell = `${fmtTime(dueIso, true)} <span style="color:var(--muted)">${left > 0 ? `in ${fmtDur(left)}` : "due now"}</span>`;
+      } else dueCell = `+${fmtMin(d.due_seconds[i] / 60)}`;
+    }
+    return `<tr><td class="mono">${i + 1}</td><td><b>${esc(w)}</b></td><td>${esc(d.sample_ids[i] || "")}</td>${timed ? `<td class="mono">${dueCell}</td>` : ""}<td>${badge(status)}</td>
       <td class="mono">${m ? fmtTime(m.end_time, true) : ""}</td><td class="mono">${m ? fmtDur(m.duration_seconds) : ""}</td></tr>`;
   }).join("");
   T("detail").innerHTML = `
@@ -173,18 +234,21 @@ function renderDetail() {
     ${live ? `<div class="bar" style="margin-bottom:10px"><i style="width:${pct}%"></i></div>` : ""}
     ${d.status === "queued" ? `<p class="note">Waiting for the Dobot worker to pick this up…</p>` : ""}
     ${d.error ? `<p class="note bad">${esc(d.error)}</p>` : ""}
-    <div class="tablewrap"><table class="pts"><thead><tr><th>#</th><th>Well</th><th>Sample</th><th>Status</th><th>Done at</th><th>Took</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <div class="tablewrap"><table class="pts"><thead><tr><th>#</th><th>Well</th><th>Sample</th>${timed ? "<th>Pick up at</th>" : ""}<th>Status</th><th>Done at</th><th>Took</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   const stop = T("stopBtn");
   if (stop) stop.onclick = async () => {
-    if (!confirm("Stop after the current film? The film in the gripper finishes its move and the arm returns to its start position.")) return;
+    const msg = d.phase === "waiting"
+      ? "Stop this run? The arm is waiting for the next film, so it stops now. Films not yet moved stay where they are."
+      : "Stop after the current film? The film in the gripper finishes its move and the arm returns to its start position.";
+    if (!(await ask(msg, "Stop"))) return;
     stop.disabled = true;
     try { await post(`/api/transfer/runs/${encodeURIComponent(d.folder)}/stop`); toast("Stopping after the current film…"); }
     catch (e) { toast(`Could not stop: ${e.message}`, "bad"); stop.disabled = false; }
   };
 }
 
-function action(btn, name, label, ok, confirmMsg) {
-  if (confirmMsg && !confirm(confirmMsg)) return;
+async function action(btn, name, label, ok, confirmMsg) {
+  if (confirmMsg && !(await ask(confirmMsg))) return;
   runAction(btn, label, () => post("/api/transfer/action", { action: name }), ok);
 }
 
@@ -196,8 +260,15 @@ App.register("transfer", {
     T("order").querySelectorAll("button").forEach((b) => (b.onclick = () => setOrder(b.dataset.o === "click")));
     T("allBtn").onclick = () => { WELLS.forEach((w) => { if (!st.selected.has(w)) { st.selected.add(w); st.picks.push(w); } }); renderPlate(); };
     T("noneBtn").onclick = () => { st.selected.clear(); st.picks = []; renderPlate(); };
-    T("samples").addEventListener("input", (e) => { if (e.target.dataset.w) st.sampleIds[e.target.dataset.w] = e.target.value; });
-    T("startBtn").onclick = start;
+    T("samples").addEventListener("input", (e) => {
+      if (e.target.dataset.w) st.sampleIds[e.target.dataset.w] = e.target.value;
+      if (e.target.dataset.t) { st.pickup[e.target.dataset.t] = e.target.value; updateControls(); }
+    });
+    // Re-sort the rows by time once a time field is left, not while typing.
+    T("samples").addEventListener("change", (e) => { if (e.target.dataset.t) renderSamples(); });
+    T("timing").querySelectorAll("button").forEach((b) => (b.onclick = () => setTiming(b.dataset.t === "timed")));
+    T("fillBtn").onclick = fillTimes;
+    T("startBtn").onclick = () => start().catch((e) => toast(`Could not start: ${e.message}`, "bad"));
     T("statusBtn").onclick = () => action(T("statusBtn"), "status", "Reading arm status", "Arm status updated.");
     T("homeBtn").onclick = () => action(T("homeBtn"), "home", "Moving arm to start position", "Arm at start position.",
       "Move the arm to its start position (joint move)? Check its path is clear.");
@@ -207,7 +278,7 @@ App.register("transfer", {
       "Open the gripper? If it is holding a film, the film will drop.");
     T("closeBtn").onclick = () => action(T("closeBtn"), "gripper_close", "Closing gripper", "Gripper closed.");
     T("runs").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-f]"); if (tr) selectRun(tr.dataset.f); });
-    setMove("deck_to_heater"); setOrder(false); renderPlate(); refreshRuns();
+    setMove("deck_to_heater"); setOrder(false); setTiming(false); renderPlate(); refreshRuns();
   },
   onStatus, chips,
   openRun: selectRun,

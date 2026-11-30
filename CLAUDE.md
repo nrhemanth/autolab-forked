@@ -10,6 +10,7 @@ camera, two-step synthesis) live on `Q2D_runs`, not here.
 | PL gantry | Tsubame gantry + Ocean HDX | `mara_system.worker gantry` | `mara-tsubame` |
 | Formulation & drop-cast | OT-2 | `mara_system.worker ot2` | `mara-ot2` |
 | Transfer | Dobot E6 | `mara_system.worker dobot` | `mara-dobot` |
+| Film synthesis | OT-2 + Dobot | both of the above | `FilmSynthesisWorkflow` on the orchestration queue |
 
 ## Layout
 
@@ -37,7 +38,7 @@ mara_system/
                          OT-2 protocol files uploaded to the robot (not imported here) + labware/
   web/
     server.py            app, /api/status, /api/workflows/{id}; includes the three routers
-    pl.py, ot2.py, transfer.py   one router per tab (/api/pl, /api/ot2, /api/transfer)
+    pl.py, ot2.py, transfer.py, synthesis.py   one router per tab (/api/pl, /api/ot2, /api/transfer, /api/synthesis)
     index.html, static/  vanilla JS, no build step: common.js + one script per tab
 ```
 
@@ -75,9 +76,19 @@ mara_system/
 - **The web app never imports hardware code.** It learns robot state from
   `results/_gantry_status.json`, `_ot2_status.json`, `_dobot_status.json`
   and checks worker liveness through the pollers on each robot's queue.
-- **The robots don't coordinate with each other.** There is no lock between
-  workers. The Q2D runs confirmed (2026-08-17) that no Dobot leg comes near
-  the gantry probe; re-check that if the layout changes.
+- **The robots don't coordinate with each other**, except in the Film
+  synthesis tab. There is no lock between workers. The Q2D runs confirmed
+  (2026-08-17) that no Dobot leg comes near the gantry probe; re-check that
+  if the layout changes.
+- **The OT-2 and the Dobot collide if both move.** `FilmSynthesisWorkflow`
+  only ever moves one: it homes the OT-2 before every Dobot move (`ot2_home`
+  refuses during an active run) and only casts when the Dobot is at
+  `start_pos` (every transfer ends there). Everything is awaited in
+  sequence; never add background/concurrent robot steps to it. While a
+  synthesis run is active, `web/ot2.py` and `web/transfer.py` refuse
+  anything that moves either robot (`refuse_during_synthesis`); keep that
+  for any new robot-moving endpoint. Synthesis runs live in
+  `results/ot2/<folder>/` with `request.json` `"kind": "synthesis"`.
 - OT-2 protocol files are chosen by name from `models.FORMULATE_PROTOCOLS` /
   `DROP_CAST_PROTOCOL`; the browser never sends a file path. If a protocol's
   CSV schema or limits change, update `ot2/batch_csv.py` to match.

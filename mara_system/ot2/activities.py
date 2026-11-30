@@ -25,6 +25,7 @@ from temporalio import activity
 
 from mara_system.jsonio import write_status
 from mara_system.models import DROP_CAST_PROTOCOL, FORMULATE_PROTOCOLS, safe_name
+from mara_system.ot2.progress import RunTracker
 from mara_system.ot2.runtime import TERMINAL_STATUSES, MaraClient
 from mara_system.ot2.shared import (
     CommandMarker,
@@ -49,6 +50,10 @@ BATCH_CSV_PARAMETER_NAME = "batch_csv"
 # client's 30 s default (a real httpx.ReadTimeout on create_run, Q2D runs).
 SLOW_HTTP_TIMEOUT_SECONDS = 180.0
 STATUS_POLL_SECONDS = 10.0
+# While a run is playing, poll faster so the web app's live deck view keeps up.
+ACTIVE_STATUS_POLL_SECONDS = 2.0
+COMMAND_PAGE_LENGTH = 200
+MAX_COMMAND_PAGES_PER_POLL = 10
 
 
 def _now() -> str:
@@ -68,6 +73,9 @@ class OT2Activities:
         self._started_at = _now()
         self._status_lock = threading.Lock()
         self._busy: str | None = None
+        # Live deck view: one tracker for the robot's current run.
+        self._tracker_lock = threading.Lock()
+        self._tracker: RunTracker | None = None
 
     def _client(self, slow: bool = False) -> MaraClient:
         return MaraClient(self.robot_url, timeout=SLOW_HTTP_TIMEOUT_SECONDS if slow else 30.0)
@@ -106,16 +114,41 @@ class OT2Activities:
                     run = c.get_current_run()
                     if run is not None:
                         info["current_run"] = {"id": run.id, "status": run.status}
+                        # Best effort: the live deck view must never break the status file.
+                        try:
+                            info["run_progress"] = self._track(c, run.id)
+                        except Exception as exc:
+                            info["run_progress_error"] = f"{type(exc).__name__}: {exc}"
             except Exception as exc:
                 info["error"] = f"{type(exc).__name__}: {exc}"
         with self._status_lock:
             write_status(self.results_dir / STATUS_FILE, info)
         return info
 
+    def _track(self, c: MaraClient, run_id: str) -> dict:
+        """Fold the run's new commands into its RunTracker (read-only:
+        GET /runs/{id}/commands) and return the live-view snapshot."""
+        with self._tracker_lock:
+            if self._tracker is None or self._tracker.run_id != run_id:
+                self._tracker = RunTracker(run_id)
+            t = self._tracker
+            for _ in range(MAX_COMMAND_PAGES_PER_POLL):
+                start = t.cursor
+                page = c.list_commands(run_id, cursor=start, page_length=COMMAND_PAGE_LENGTH)
+                t.feed([cmd.model_dump() for cmd in page.data], start)
+                total = int(page.meta.get("totalLength") or 0)
+                if t.cursor == start or t.cursor >= total:
+                    break
+            snap = t.snapshot()
+            snap["commands_total"] = total
+            return snap
+
     async def poll_status_forever(self) -> None:
         while True:
-            await asyncio.to_thread(self.write_status)
-            await asyncio.sleep(STATUS_POLL_SECONDS)
+            info = await asyncio.to_thread(self.write_status)
+            run = info.get("current_run") or {}
+            active = run and run.get("status") not in TERMINAL_STATUSES and run.get("status") != "idle"
+            await asyncio.sleep(ACTIVE_STATUS_POLL_SECONDS if active else STATUS_POLL_SECONDS)
 
     def _require_idle(self, c: MaraClient) -> None:
         run = c.get_current_run()

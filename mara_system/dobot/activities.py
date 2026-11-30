@@ -25,7 +25,7 @@ import json
 import os
 import threading
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from temporalio import activity
@@ -34,6 +34,7 @@ from mara_system.dobot.dobot import ROBOT_MODES, DobotTransfer
 from mara_system.jsonio import write_json, write_status
 from mara_system.models import (
     FILM_WELLS,
+    MAX_TRANSFER_DELAY_SECONDS,
     TRANSFER_MOVES,
     TransferRecord,
     TransferRequest,
@@ -170,12 +171,22 @@ class DobotActivities:
             raise ValueError(f"unknown well(s): {', '.join(bad)}")
         if len(set(req.wells)) != len(req.wells):
             raise ValueError("duplicate wells in request")
+        due = [float(s) for s in (req.due_seconds or [])]
+        if due:
+            if len(due) != len(req.wells):
+                raise ValueError("due_seconds must have one entry per well")
+            if any(not (0 <= s <= MAX_TRANSFER_DELAY_SECONDS) for s in due):
+                raise ValueError(f"pickup times must be between 0 and {MAX_TRANSFER_DELAY_SECONDS} s")
+            if any(b < a for a, b in zip(due, due[1:])):
+                raise ValueError("wells must be in pickup-time order")
 
         sample_ids = [safe_name(s) for s in (req.sample_ids or [])]
         sample_ids += [""] * (len(req.wells) - len(sample_ids))
         folder = self.results_dir / "transfers" / folder_name
         folder.mkdir(parents=True, exist_ok=True)
-        start = _now()
+        t_start = datetime.now(timezone.utc)
+        start = t_start.isoformat()
+        due_at = [t_start + timedelta(seconds=s) for s in due] if due else [None] * len(req.wells)
         run_info = {
             "workflow_id": activity.info().workflow_id,
             "move": req.move,
@@ -187,21 +198,37 @@ class DobotActivities:
             "end_time": None,
             "status": "running",
             "current_well": None,
+            # Timed runs: per-well due times, and "waiting"/"moving" for current_well.
+            "due_seconds": due or None,
+            "due_times": [d.isoformat() for d in due_at] if due else None,
+            "phase": None,
             "error": None,
         }
         write_json(folder / "run.json", run_info)
 
         records: list[TransferRecord] = []
-        progress = {"done": 0, "total": len(req.wells), "well": None}
+        progress = {"done": 0, "total": len(req.wells), "well": None, "phase": None}
         stop = threading.Event()
 
+        def _set_phase(well: str, phase: str, busy: str) -> None:
+            progress.update(well=well, phase=phase)
+            run_info.update(current_well=well, phase=phase)
+            write_json(folder / "run.json", run_info)
+            self._busy = busy
+            self._write_status()
+
         def _do() -> None:
-            for well, sample_id in zip(req.wells, sample_ids):
+            for well, sample_id, due_time in zip(req.wells, sample_ids, due_at):
                 if stop.is_set():
                     raise _StopRequested()
-                progress["well"] = well
-                run_info["current_well"] = well
-                write_json(folder / "run.json", run_info)
+                if due_time is not None and datetime.now(timezone.utc) < due_time:
+                    # No film in the gripper while waiting, so Stop ends the run at once.
+                    _set_phase(well, "waiting", f"{folder_name}: waiting for {well} (due {due_time.isoformat()})")
+                    activity.logger.info(f"[DOBOT] {req.move} {well}: waiting until {due_time.isoformat()}")
+                    while (left := (due_time - datetime.now(timezone.utc)).total_seconds()) > 0:
+                        if stop.wait(min(left, 1.0)):
+                            raise _StopRequested()
+                _set_phase(well, "moving", folder_name)
                 t0 = datetime.now(timezone.utc)
                 activity.logger.info(f"[DOBOT] {req.move} {well}: starting")
                 self._arm.run_move(req.move, well)
@@ -213,6 +240,8 @@ class DobotActivities:
                     start_time=t0.isoformat(),
                     end_time=t1.isoformat(),
                     duration_seconds=(t1 - t0).total_seconds(),
+                    due_time=due_time.isoformat() if due_time else None,
+                    late_seconds=max(0.0, (t0 - due_time).total_seconds()) if due_time else None,
                 )
                 records.append(rec)
                 with open(folder / "moves.jsonl", "a") as f:
@@ -221,7 +250,7 @@ class DobotActivities:
                 activity.logger.info(f"[DOBOT] {req.move} {well}: done in {rec.duration_seconds:.1f} s")
 
         def _finish(status: str, error: str | None = None) -> None:
-            run_info.update(status=status, end_time=_now(), error=error, done=len(records), current_well=None)
+            run_info.update(status=status, end_time=_now(), error=error, done=len(records), current_well=None, phase=None)
             write_json(folder / "run.json", run_info)
             self._busy = None
             self._last_action = f"{TRANSFER_MOVES[req.move]}: {len(records)}/{len(req.wells)} ({status})"

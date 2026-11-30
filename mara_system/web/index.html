@@ -13,6 +13,7 @@
     <a href="#pl" data-tab="pl"><span class="dot"></span>PL gantry</a>
     <a href="#ot2" data-tab="ot2"><span class="dot"></span>Formulation &amp; drop-cast</a>
     <a href="#transfer" data-tab="transfer"><span class="dot"></span>Transfer</a>
+    <a href="#synth" data-tab="synth"><span class="dot"></span>Film synthesis</a>
   </nav>
   <div class="chips" id="chips"></div>
   <span class="spacer"></span>
@@ -107,60 +108,78 @@
       <p class="note" id="ot-robotNote"></p>
     </section>
 
-    <section class="card" aria-labelledby="ot-csvTitle">
-      <h2 id="ot-csvTitle"><span class="step" id="ot-csvStep">1</span> Batch CSV</h2>
+    <section class="card" aria-labelledby="ot-formTitle">
+      <h2 id="ot-formTitle"><span class="step" id="ot-csvStep">1</span> Formulate</h2>
       <label class="drop" id="ot-drop">
         <input type="file" id="ot-file" accept=".csv,text/csv">
         <span id="ot-dropText">Choose a batch CSV, or drop it here</span>
       </label>
-      <p class="note">Columns: sample_id, film_num, well, anneal_time, anneal_temperature, hotcast_temperature, PbI2_vol, MAI_vol, BAAc_vol. Both protocols read the same CSV.</p>
+      <p class="note">Columns: sample_id, film_num, well, anneal_time, anneal_temperature, hotcast_temperature, PbI2_vol, MAI_vol, BAAc_vol.</p>
       <div id="ot-csvInfo"></div>
       <div class="tablewrap samples" id="ot-preview" style="max-height:220px"></div>
+      <label class="field" for="ot-protocol">Protocol</label>
+      <select id="ot-protocol"></select>
+      <p class="note">Transfers PbI2, MAI and BAAc from the reservoir (slot 7) into each source well of the 96-well plate (slot 8), then mixes. One OT-2 run; nothing is drop-cast.</p>
+      <label class="field" for="ot-formName">Run name (optional)</label>
+      <input type="text" id="ot-formName" placeholder="e.g. n3_round13" maxlength="60">
+      <div class="summary" id="ot-formSummary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="ot-formStartBtn">Start formulation</button>
+      </div>
+      <p class="note" id="ot-formNote"></p>
     </section>
 
-    <section class="card" aria-labelledby="ot-runTitle">
-      <h2 id="ot-runTitle"><span class="step">2</span> What to run</h2>
-      <div class="option" id="ot-optForm">
-        <label class="check"><input type="checkbox" id="ot-doForm" checked> <span>Formulate: fill and mix the precursor plate</span></label>
-        <div class="body">
-          <label class="field" for="ot-protocol" style="margin-top:0">Protocol</label>
-          <select id="ot-protocol"></select>
-          <p class="note">Transfers PbI2, MAI and BAAc from the reservoir (slot 7) into each source well of the 96-well plate (slot 8), then mixes. One OT-2 run.</p>
-        </div>
-      </div>
-      <div class="option" id="ot-optCast">
-        <label class="check"><input type="checkbox" id="ot-doCast" checked> <span>Drop-cast: one OT-2 run per film</span></label>
-        <div class="body">
-          <div class="row">
-            <strong style="font-size:13px">Films</strong><span class="spacer"></span>
-            <button class="link" id="ot-allBtn">Select all</button><button class="link" id="ot-noneBtn">Clear</button>
-          </div>
-          <div class="plate" id="ot-films"></div>
-          <p class="note">Only wells in the CSV (film_num 1–16 → A1…D4) can be selected.</p>
-          <label class="field">Order</label>
-          <div class="seg" id="ot-order" role="group" aria-label="Drop-cast order">
-            <button data-o="anneal_desc" aria-pressed="true">Longest anneal first</button>
-            <button data-o="plate" aria-pressed="false">Plate order</button>
-          </div>
-          <label class="field" for="ot-tipOffset">Tip offset</label>
-          <input type="number" id="ot-tipOffset" min="0" max="95" step="1" value="0">
-          <p class="note" id="ot-tipNote"></p>
-          <label class="check"><input type="checkbox" id="ot-pause"> <span>Pause after each film, to move it by hand or from the Transfer tab</span></label>
-          <p class="note warn" id="ot-heatNote"></p>
-        </div>
-      </div>
+    <section class="card" aria-labelledby="ot-castTitle">
+      <h2 id="ot-castTitle"><span class="step" id="ot-castStep">2</span> Drop-cast</h2>
+      <label class="field" for="ot-castSource" style="margin-top:0">Precursor plate (batch CSV)</label>
+      <select id="ot-castSource"></select>
+      <p class="note" id="ot-castInfo">Pick the formulation run that made the plate in slot 8. Its CSV says which source well each film is cast from.</p>
 
-      <label class="field" for="ot-runName">Run name (optional)</label>
-      <input type="text" id="ot-runName" placeholder="e.g. n3_round13" maxlength="60">
-      <div class="summary" id="ot-summary"></div>
       <div class="row" style="margin-top:12px">
-        <button class="primary" id="ot-startBtn">Start</button>
+        <strong style="font-size:13px">Batches</strong><span class="spacer"></span>
+        <button class="link" id="ot-addBatchBtn">+ Add batch</button>
       </div>
-      <p class="note" id="ot-startNote"></p>
+      <div id="ot-batches"></div>
+      <p class="note">Click wells on the plate to add them to the highlighted batch. Before each batch the run stops and asks you to set the deck hotplate to that temperature by hand.</p>
+      <label class="field" for="ot-brush">Source well for films you add</label>
+      <select id="ot-brush"></select>
+      <div class="plate" id="ot-films"></div>
+      <div class="tablewrap samples" id="ot-filmTableBox" hidden style="max-height:260px">
+        <table class="pts"><thead><tr><th>Film</th><th>Batch</th><th>Source well</th><th>Sample</th></tr></thead><tbody id="ot-filmTable"></tbody></table>
+      </div>
+      <p class="note">Each film is cast from its source well on the formulated plate (slot 8). Several films can share one source. A film cast from a different source than in the CSV gets that source's composition and a new sample id.</p>
+
+      <label class="field">Order within a batch</label>
+      <div class="seg" id="ot-order" role="group" aria-label="Drop-cast order">
+        <button data-o="anneal_desc" aria-pressed="true">Longest anneal first</button>
+        <button data-o="plate" aria-pressed="false">Plate order</button>
+      </div>
+      <label class="field" for="ot-tipOffset">Tip offset</label>
+      <input type="number" id="ot-tipOffset" min="0" max="95" step="1" value="0">
+      <p class="note" id="ot-tipNote"></p>
+      <label class="check"><input type="checkbox" id="ot-pause"> <span>Also pause after each film, to move it by hand or from the Transfer tab</span></label>
+
+      <label class="field" for="ot-castName">Run name (optional)</label>
+      <input type="text" id="ot-castName" placeholder="e.g. n3_round13_cast" maxlength="60">
+      <div class="summary" id="ot-castSummary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="ot-castStartBtn">Start drop-cast</button>
+      </div>
+      <p class="note" id="ot-castNote"></p>
     </section>
   </div>
 
   <div class="col">
+    <section class="card" aria-labelledby="ot-deckTitle">
+      <div class="detail-head">
+        <h2 id="ot-deckTitle">Deck</h2>
+        <div class="seg" id="ot-deckMode" role="group" aria-label="Deck view" style="width:auto">
+          <button data-m="setup" aria-pressed="true">Setup check</button>
+          <button data-m="live" aria-pressed="false">Robot live</button>
+        </div>
+      </div>
+      <div id="ot-deck"></div>
+    </section>
     <section class="card" id="ot-detail">
       <div class="empty">Start a run or pick one below. Each protocol waits for you to approve a deck photo before it plays.</div>
     </section>
@@ -209,6 +228,21 @@
         <button data-o="plate" aria-pressed="true">Plate order</button>
         <button data-o="click" aria-pressed="false">Order clicked</button>
       </div>
+      <label class="field">Pickup timing</label>
+      <div class="seg" id="tr-timing" role="group" aria-label="Pickup timing">
+        <button data-t="now" aria-pressed="true">Back to back</button>
+        <button data-t="timed" aria-pressed="false">At set times</button>
+      </div>
+      <div id="tr-fillBox" hidden>
+        <p class="note">Each film is picked up the set number of minutes after you click Start, in time order. The arm waits in between; Stop works while it waits.</p>
+        <div class="row">
+          <span style="font-size:13px">First at</span>
+          <input type="number" id="tr-fillFirst" min="0" step="0.5" value="0" style="width:5.5em" aria-label="First pickup, minutes after start"> min,
+          <span style="font-size:13px">then every</span>
+          <input type="number" id="tr-fillStep" min="0" step="0.5" value="5" style="width:5.5em" aria-label="Minutes between pickups"> min
+          <button id="tr-fillBtn">Fill times</button>
+        </div>
+      </div>
       <div class="samples" id="tr-samplesBox" hidden>
         <table><tbody id="tr-samples"></tbody></table>
       </div>
@@ -240,10 +274,78 @@
 </main>
 
 <div id="toast" aria-live="polite"></div>
+<!-- ======================= Film synthesis (OT-2 + Dobot) ======================= -->
+<main class="panel" id="panel-synth" hidden>
+  <div class="col">
+    <section class="card" aria-labelledby="sy-robotTitle">
+      <h2 id="sy-robotTitle">Robots</h2>
+      <dl class="kv" id="sy-robots"></dl>
+      <p class="note">The OT-2 and the Dobot would collide, so this run only ever moves one at a time: the OT-2 is homed before every Dobot move, and the Dobot is back at its start position before every OT-2 cast. While a synthesis run is active, the OT-2 and Transfer tabs can't move either robot.</p>
+    </section>
+
+    <section class="card" aria-labelledby="sy-planTitle">
+      <h2 id="sy-planTitle">Plan</h2>
+      <label class="field" for="sy-source" style="margin-top:0">Precursor plate (formulation run)</label>
+      <select id="sy-source"></select>
+      <p class="note" id="sy-sourceInfo">Pick the formulation run that made the plate in slot 8.</p>
+
+      <div class="row" style="margin-top:12px">
+        <strong style="font-size:13px">Batches (deck hotplate temperature)</strong><span class="spacer"></span>
+        <button class="link" id="sy-addBatchBtn">+ Add batch</button>
+      </div>
+      <div id="sy-batches"></div>
+      <label class="field" for="sy-brush">Source well for films you add</label>
+      <select id="sy-brush"></select>
+      <div class="plate" id="sy-films"></div>
+      <p class="note">Click film positions to add them to the highlighted batch. Films anneal on the deck hotplate; each is moved off as soon as its anneal time is up.</p>
+      <div class="tablewrap samples" id="sy-tableBox" hidden style="max-height:320px">
+        <table class="pts"><thead><tr><th>Film</th><th>Batch</th><th>Source</th><th>Anneal (min)</th><th>Sample</th></tr></thead><tbody id="sy-table"></tbody></table>
+      </div>
+
+      <label class="field" for="sy-move">After annealing, move films</label>
+      <select id="sy-move"></select>
+      <label class="field" for="sy-tipOffset">Tip offset</label>
+      <input type="number" id="sy-tipOffset" min="0" max="95" step="1" value="0">
+      <p class="note" id="sy-tipNote"></p>
+
+      <label class="field">Schedule preview</label>
+      <div class="row">
+        <span style="font-size:13px">One cast takes ~</span><input type="number" id="sy-castMin" min="0.5" step="0.5" value="2" style="width:5em"> <span style="font-size:13px">min, one move ~</span><input type="number" id="sy-moveMin" min="0.2" step="0.1" value="1" style="width:5em"> <span style="font-size:13px">min</span>
+      </div>
+      <div id="sy-preview"></div>
+
+      <label class="field" for="sy-runName">Run name (optional)</label>
+      <input type="text" id="sy-runName" placeholder="e.g. n3_round13_synth" maxlength="60">
+      <div class="summary" id="sy-summary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="sy-startBtn">Start film synthesis</button>
+      </div>
+      <p class="note" id="sy-startNote"></p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="sy-detail">
+      <div class="empty">Start a film synthesis run or pick one below.</div>
+    </section>
+    <section class="card">
+      <h2>Synthesis runs</h2>
+      <div class="tablewrap">
+        <table class="runs">
+          <thead><tr><th>Run</th><th>Films</th><th>Status</th></tr></thead>
+          <tbody id="sy-runs"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="sy-runsEmpty" hidden>No synthesis runs yet.</div>
+    </section>
+  </div>
+</main>
+
 <script src="/static/common.js"></script>
 <script src="/static/pl.js"></script>
 <script src="/static/ot2.js"></script>
 <script src="/static/transfer.js"></script>
+<script src="/static/synthesis.js"></script>
 <script>App.start();</script>
 </body>
 </html>

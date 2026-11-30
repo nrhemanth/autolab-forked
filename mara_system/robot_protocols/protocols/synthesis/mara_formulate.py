@@ -84,10 +84,11 @@ FALLBACK2,2,A2,B9,5,150,100,60.0,120.0,120.0,1.0,2.0,2.0
 # A1 = 0, F7 = 47
 
 # Current locations: A8, A7, A6 = 42, 36, 30 
+# New locations: A8, B8, C8 = 42, 43, 44 
 PRECURSORS = json.loads("""{
     "PbI2": {"name": "PbI2", "well_index": 42, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "MAI":  {"name": "MAI",  "well_index": 36, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
-    "BAAc": {"name": "BAAc", "well_index": 30, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"}
+    "MAI":  {"name": "MAI",  "well_index": 43, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"},
+    "BAAc": {"name": "BAAc", "well_index": 44, "volume": 1500, "concentration": 1.0, "solvent": "DMF:DMSO"}
 }
 """)
 

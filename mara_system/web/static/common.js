@@ -14,6 +14,25 @@ async function api(path, opts = {}) {
 }
 const post = (path, body) => api(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
+// In-page replacement for window.confirm(), which some browsers (e.g. VS Code's
+// Simple Browser) block outright, making it return false without asking.
+// Resolves true on OK, false on Cancel/Escape.
+function ask(msg, okLabel = "OK") {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "ask";
+    d.innerHTML = `<p></p><div class="row"><span class="spacer"></span><button data-v="0">Cancel</button><button class="primary" data-v="1"></button></div>`;
+    d.querySelector("p").textContent = msg;
+    d.querySelector("[data-v='1']").textContent = okLabel;
+    let result = false;
+    d.addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (b) { result = b.dataset.v === "1"; d.close(); } });
+    d.addEventListener("close", () => { d.remove(); resolve(result); });
+    document.body.appendChild(d);
+    d.showModal();
+    d.querySelector("[data-v='0']").focus();
+  });
+}
+
 function toast(msg, kind = "") {
   const d = document.createElement("div");
   d.className = kind; d.textContent = msg;
@@ -121,7 +140,8 @@ const App = {
     const s = this.status;
     for (const t of this.order) {
       const dot = document.querySelector(`.tabs a[data-tab="${t}"] .dot`);
-      const online = !!(s.workers || {})[this.tabs[t].worker];
+      // A tab can need several workers (Film synthesis needs the OT-2 and the Dobot).
+      const online = [].concat(this.tabs[t].worker).every((w) => !!(s.workers || {})[w]);
       dot.className = "dot " + (online ? "ok" : "bad");
       dot.title = online ? "worker online" : "worker offline";
     }

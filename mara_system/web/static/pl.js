@@ -256,7 +256,7 @@ function renderDetail() {
     <div class="tablewrap">${pointsTable(d)}</div>`;
   const stop = P("stopBtn");
   if (stop) stop.onclick = async () => {
-    if (!confirm("Stop this scan? It finishes the current point, then returns the gantry home" + (d.mode === "grid" ? " and parks." : "."))) return;
+    if (!(await ask("Stop this scan? It finishes the current point, then returns the gantry home" + (d.mode === "grid" ? " and parks." : "."), "Stop"))) return;
     stop.disabled = true;
     try { await post(`/api/pl/scans/${encodeURIComponent(d.folder)}/stop`); toast("Stopping after the current point…"); }
     catch (e) { toast(`Could not stop: ${e.message}`, "bad"); stop.disabled = false; }

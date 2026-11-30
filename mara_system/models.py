@@ -111,6 +111,8 @@ class FilmCast:
     well: str
     sample_id: str
     tip_index: int
+    # Index into OT2BatchRequest.batch_temperatures (drop-cast batches only).
+    batch: int = 0
 
 
 @dataclass
@@ -121,7 +123,13 @@ class OT2BatchRequest:
     films is the drop-cast order (one OT-2 run per film). With
     pause_between_films, the workflow waits for a continue_next signal
     before each film after the first, so a film can be moved by hand or
-    from the Transfer tab in between."""
+    from the Transfer tab in between.
+
+    batch_temperatures (optional): one deck-hotplate temperature (°C) per
+    drop-cast batch. films are grouped by FilmCast.batch, batches in order
+    (the web app sorts them). Before the first film of each batch the
+    workflow waits for a temperature_ready signal: the hotplate is set by
+    hand, nothing here drives it."""
 
     run_folder: str
     formulate: bool
@@ -129,6 +137,25 @@ class OT2BatchRequest:
     formulate_protocol: str = DEFAULT_FORMULATE_PROTOCOL
     films: list[FilmCast] = field(default_factory=list)
     pause_between_films: bool = False
+    batch_temperatures: list[float] = field(default_factory=list)
+
+
+@dataclass
+class SynthesisRequest:
+    """Film synthesis: drop-cast on the OT-2, anneal each film in place on
+    the deck hotplate, then have the Dobot move it off once its anneal ends.
+
+    films is the cast order, grouped by FilmCast.batch (batches in order);
+    batch_temperatures[b] is batch b's deck-hotplate temperature, set by
+    hand. anneal_seconds is positional with films. move is the Dobot move
+    used to take a film off the deck (a TRANSFER_MOVES key starting at the
+    deck). The batch CSV is <results>/ot2/<run_folder>/batch.csv."""
+
+    run_folder: str
+    films: list[FilmCast]
+    batch_temperatures: list[float]
+    anneal_seconds: list[float]
+    move: str = "deck_to_heater"
 
 
 # -- Dobot transfers ----------------------------------------------------------
@@ -148,12 +175,23 @@ TRANSFER_MOVES: dict[str, str] = {
 @dataclass
 class TransferRequest:
     """Move the film in each well, one after another, the same way.
-    sample_ids is matched positionally to wells (only used for the log)."""
+    sample_ids is matched positionally to wells (only used for the log).
+
+    due_seconds (optional, positional like sample_ids): when to pick up each
+    film, in seconds after the run starts. The Dobot waits until a film is
+    due before moving it; a film whose time has passed (because the previous
+    move overran) goes immediately. Empty means no waiting. Wells must
+    already be in due order (the web app sorts them)."""
 
     move: str
     wells: list[str]
     run_folder: str
     sample_ids: list[str] = field(default_factory=list)
+    due_seconds: list[float] = field(default_factory=list)
+
+
+# Longest pickup delay the Transfer tab accepts.
+MAX_TRANSFER_DELAY_SECONDS = 24 * 3600
 
 
 @dataclass
@@ -164,6 +202,9 @@ class TransferRecord:
     start_time: str
     end_time: str
     duration_seconds: float
+    # Timed runs only: when the film was due, and how late the pickup started.
+    due_time: str | None = None
+    late_seconds: float | None = None
 
 
 @dataclass

@@ -101,3 +101,66 @@ def parse_batch_csv(text: str) -> tuple[list[dict], list[str]]:
     if len(sources) > MAX_SOURCE_WELLS:
         errors.append(f"At most {MAX_SOURCE_WELLS} unique source wells, got {len(sources)}")
     return rows, errors
+
+
+def assign_sources(text: str, sources: dict[str, str]) -> tuple[str, list[str]]:
+    """Rewrite a batch CSV so each film in `sources` (film well -> source
+    well, e.g. {"C3": "A1"}) is drop-cast from that source well. Many films
+    may share a source. mara_drop_cast.py reads a film's source from the
+    `well` column of its row, so this is all it takes; the protocol is
+    unchanged.
+
+    - A film already in the CSV with the same source is left as it is.
+    - Otherwise the film gets a copy of the source's first row (its
+      composition, anneal and hot-cast values) with this film's film_num /
+      film_well and a new sample_id "<source row's sample_id>_<film well>".
+    Sources must be wells the CSV already uses (the formulated wells).
+    Returns (new CSV text, errors)."""
+    text = text.lstrip("﻿")
+    reader = csv.DictReader(io.StringIO(text))
+    header = [h.strip() for h in (reader.fieldnames or [])]
+    raw = [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in reader]
+    raw = [r for r in raw if any(r.values())]
+    errors: list[str] = []
+    template: dict[str, dict] = {}
+    for r in raw:
+        template.setdefault(r.get("well", "").upper(), r)
+    by_film: dict[int, int] = {}
+    for i, r in enumerate(raw):
+        try:
+            by_film[int(r["film_num"])] = i
+        except (KeyError, ValueError):
+            pass
+    used_ids = {r.get("sample_id", "") for r in raw}
+    for film, src in sources.items():
+        film, src = film.upper(), src.upper()
+        if film not in FILM_WELLS:
+            errors.append(f"{film} is not a film position ({FILM_WELLS[0]}-{FILM_WELLS[-1]})")
+            continue
+        if src not in template:
+            errors.append(f"{film}: source well {src} isn't in the batch CSV (formulated wells: {', '.join(template) or 'none'})")
+            continue
+        num = FILM_WELLS.index(film) + 1
+        i = by_film.get(num)
+        if i is not None and raw[i].get("well", "").upper() == src:
+            continue
+        base = template[src].get("sample_id") or src
+        sid, n = f"{base}_{film}", 2
+        while sid in used_ids:
+            sid, n = f"{base}_{film}-{n}", n + 1
+        used_ids.add(sid)
+        row = {**template[src], "sample_id": sid, "film_num": str(num)}
+        if "film_well" in header:
+            row["film_well"] = film
+        if i is None:
+            by_film[num] = len(raw)
+            raw.append(row)
+        else:
+            used_ids.discard(raw[i].get("sample_id", ""))
+            raw[i] = row
+    out = io.StringIO()
+    w = csv.DictWriter(out, fieldnames=header, extrasaction="ignore", lineterminator="\n")
+    w.writeheader()
+    for r in sorted(raw, key=lambda r: int(r["film_num"]) if r.get("film_num", "").isdigit() else 999):
+        w.writerow({k: r.get(k, "") for k in header})
+    return out.getvalue(), errors
