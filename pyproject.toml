@@ -24,8 +24,9 @@ dependencies = [
 hardware = [
     "dobottcp>=1.1.6",
     "opencv-python>=4.10.0",
-    "tsuru",
+    "pyserial>=3.5",          # IKA hotplates (hotplate/hp_rct5.py); used to arrive only via tsuru
 ]
+# The Tsuru/Tsubame PL station's driver (tsuru_sdk, from a sibling ../Tsuru checkout) is NOT listed here: uv needs
+# that folder just to lock the project, which would stop the whole lab installing without it. Start-Lab installs it
+# (uv pip install -e ..\Tsuru) whenever the folder exists; without it the worker runs with Tsubame left out.
 
-[tool.uv.sources]
-tsuru = { path = "../Tsuru", editable = true }

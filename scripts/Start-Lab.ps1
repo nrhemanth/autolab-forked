@@ -19,11 +19,21 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Stop-Lab-WithError 'uv is not on PATH. Install uv or open a terminal where uv works.'
 }
 Write-Ok 'uv'
+# Tsubame (the Tsuru PL station) is optional: its driver comes from a sibling ..\Tsuru checkout and is installed
+# here only when that folder exists. Without it the worker starts with Tsubame left out (see its device table).
 $tsuruDir = Join-Path (Split-Path -Parent $RepoDir) 'Tsuru'
-if (-not (Test-Path -LiteralPath $tsuruDir)) {
-    Stop-Lab-WithError "Tsuru checkout not found: $tsuruDir. The worker's 'hardware' extra installs it from there (pyproject.toml)."
+if (Test-Path -LiteralPath $tsuruDir) {
+    Write-Note "Tsuru checkout found - installing its driver"
+    Push-Location $RepoDir
+    & uv sync --extra hardware --inexact | Out-Null
+    & uv pip install -e $tsuruDir | Out-Null
+    $tsuruCode = $LASTEXITCODE
+    Pop-Location
+    if ($tsuruCode -ne 0) { Stop-Lab-WithError "Installing the Tsuru driver from $tsuruDir failed (uv pip install -e)." }
+    Write-Ok 'Tsuru driver'
+} else {
+    Write-Caution "No Tsuru checkout at $tsuruDir - the worker runs without Tsubame (the PL station)."
 }
-Write-Ok 'Tsuru checkout'
 if (Test-Path -LiteralPath (Join-Path $RepoDir '.env') -PathType Leaf) {
     Write-Ok '.env'
 } else {
@@ -62,7 +72,7 @@ if (@(Get-WorkerProcess).Count -gt 0) {
 } else {
     if (Test-Path -LiteralPath $WorkerLog) { Remove-Item -LiteralPath $WorkerLog -Force }
     Open-LabWindow 'Worker'
-    Write-Note 'Starting (connects to the Dobot, Tsuru and hotplates; the first start can take a minute while uv sets up the environment)...'
+    Write-Note 'Starting (connects to whatever is on: Dobot, hotplates, Tsuru if installed; the first start can take a minute while uv sets up the environment)...'
     $deadline = (Get-Date).AddSeconds(180)
     $ready = $false
     while (-not $ready) {

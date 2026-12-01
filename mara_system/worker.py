@@ -73,7 +73,6 @@ from mara_system.datalab.activities import DatalabActivities
 from mara_system.devices import try_connect
 from mara_system.dobot.activities import DobotActivities
 from mara_system.hotplate.activities import HeaterActivities
-from mara_system.tsuru.activities import TsuruActivities
 from mara_system.ot2.activities import get_run_status, list_new_markers, start_confirmed_run, upload_and_snap_preflight
 from mara_system.workflows import (
     DATALAB_QUEUE,
@@ -166,6 +165,9 @@ async def main() -> None:
         devices["tsuru"] = "skipped (MARA_SKIP_TSURU=1)"
     else:
         try:
+            # imported here, not at the top: the Tsuru driver (tsuru_sdk) and the OceanDirect SDK are only installed
+            # when Tsubame is present (Start-Lab installs ../Tsuru if that folder exists)
+            from mara_system.tsuru.activities import TsuruActivities
             from tsuru_sdk import config as _tsuru_config
             print(f"[Tsuru] tsuru_sdk resolved from: {_tsuru_config.__file__}")
             print(f"[Tsuru] TSURU_PLATE_TYPE={TSURU_PLATE_TYPE} -> {_tsuru_config.PLATE_TYPES.get(TSURU_PLATE_TYPE)}")

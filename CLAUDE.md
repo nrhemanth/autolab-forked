@@ -504,6 +504,9 @@ mara_system/
   and has cooled. There is no PL grid and no camera sweep, so a batch can run without Tsubame.
 - **Hotplate watchdog** (`IKA_WATCHDOG_S=60`, opt-in): the worker re-arms the IKA's own `OUT_WD1@s` watchdog while
   heating. If the worker or the PC dies, the plate switches itself off. Verify on the bench before relying on it.
+- **Tsuru is optional to install.** It is no longer in `pyproject.toml` (uv needed the `../Tsuru` folder just to lock).
+  `Start-Lab` runs `uv pip install -e ..\Tsuru` when that folder exists. The worker imports the Tsuru/OceanDirect
+  code only when it connects to Tsubame, so `uv sync --extra hardware` and the worker work without it.
 - Tests: `PYTHONPATH=. python -m pytest tests/` (no hardware; the SDK downloads its test server once).
 
 ## Safety notes

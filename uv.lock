@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 
 [[package]]
@@ -559,7 +559,7 @@ dependencies = [
 hardware = [
     { name = "dobottcp" },
     { name = "opencv-python" },
-    { name = "tsuru" },
+    { name = "pyserial" },
 ]
 
 [package.metadata]
@@ -571,10 +571,10 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.1" },
     { name = "opencv-python", marker = "extra == 'hardware'", specifier = ">=4.10.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
+    { name = "pyserial", marker = "extra == 'hardware'", specifier = ">=3.5" },
     { name = "python-dotenv", specifier = ">=1.2.3" },
     { name = "python-multipart", specifier = ">=0.0.12" },
     { name = "temporalio", specifier = ">=1.30.0" },
-    { name = "tsuru", marker = "extra == 'hardware'", editable = "../Tsuru" },
     { name = "uvicorn", specifier = ">=0.32.0" },
 ]
 provides-extras = ["hardware"]
@@ -614,17 +614,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/cb/e1/468ad54333e92ccb62627e62cb88e5fc14a2171daa67ed47b1b8542d5b86/tornado-6.5.8-cp39-abi3-win_amd64.whl", hash = "sha256:11881db6b7c168494be2c2d12e65931451bdf7ee718535418ae1d8855dd5a0ee", size = 452391, upload-time = "2026-08-07T02:12:39.971Z" },
     { url = "https://files.pythonhosted.org/packages/ad/3e/cd5e4f06e34cde33b8ef66cf36aa2b5ad46354cc1af7d2136bbe365fee1d/tornado-6.5.8-cp39-abi3-win_arm64.whl", hash = "sha256:68a7468c7e289f8514d7d664101753903217eff1bb6822c6b5994a0b5f5bcb26", size = 451411, upload-time = "2026-08-07T02:12:41.469Z" },
 ]
-
-[[package]]
-name = "tsuru"
-version = "0.1.0"
-source = { editable = "../Tsuru" }
-dependencies = [
-    { name = "pyserial" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "pyserial", specifier = ">=3.5" }]
 
 [[package]]
 name = "types-protobuf"
