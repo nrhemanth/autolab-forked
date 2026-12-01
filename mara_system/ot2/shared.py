@@ -64,6 +64,9 @@ class BatchRunInput:
     # something installed globally on the robot (see MaraClient.upload_protocol).
     # Empty for every protocol that only uses built-in labware.
     labware_paths: list[str] = field(default_factory=list)
+    # TwoStepSynthesisWorkflow only: False = stop each film after it is on its characterization plate and cooled
+    # (no Tsuru/Tsubame PL grid, no camera sweep) -- for running without the PL station.
+    characterize: bool = True
 
 
 @dataclass

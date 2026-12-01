@@ -20,7 +20,13 @@ Reference command set:
   START_1 / STOP_1       -> start/stop heating
   START_4 / STOP_4       -> start/stop stirring
   RESET                  -> return control to the front panel
+  OUT_WD1@<s>            -> watchdog mode 1: if no new OUT_WD1 arrives within <s> seconds (IKA: 20-1500), the
+                            device switches heating and stirring OFF by itself. Used as the crash-safe stop: if the
+                            worker or the PC dies, the plate turns itself off. VERIFY ON THE BENCH before relying on
+                            it (kill the worker while heating; the plate must switch off within <s> s).
 """
+
+import threading
 
 import serial
 
@@ -41,6 +47,7 @@ class IkaRct5:
             stopbits=STOPBITS,
             timeout=timeout,
         )
+        self._lock = threading.Lock()   # the watchdog refresher and activities share one serial line
 
     def close(self):
         self._serial.close()
@@ -52,13 +59,19 @@ class IkaRct5:
         self.close()
 
     def _send(self, command):
-        self._serial.write(f"{command}\r\n".encode("ascii"))
+        with self._lock:
+            self._serial.write(f"{command}\r\n".encode("ascii"))
 
     def _query(self, command):
-        self._serial.reset_input_buffer()
-        self._send(command)
-        response = self._serial.readline().decode("ascii", errors="replace").strip()
+        with self._lock:
+            self._serial.reset_input_buffer()
+            self._serial.write(f"{command}\r\n".encode("ascii"))
+            response = self._serial.readline().decode("ascii", errors="replace").strip()
         return response
+
+    def set_watchdog(self, seconds):
+        """Arm (or refresh) watchdog mode 1: heating/stirring switch off if this is not resent within `seconds`."""
+        self._send(f"OUT_WD1@{int(seconds)}")
 
     def get_name(self):
         return self._query("IN_NAME")

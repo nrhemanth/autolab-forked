@@ -70,6 +70,7 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from mara_system.datalab.activities import DatalabActivities
+from mara_system.devices import try_connect
 from mara_system.dobot.activities import DobotActivities
 from mara_system.hotplate.activities import HeaterActivities
 from mara_system.tsuru.activities import TsuruActivities
@@ -136,79 +137,78 @@ IKA_EXTERNAL_PORT = os.environ.get("IKA_EXTERNAL_PORT", "COM9")
 DATALAB_URL = os.environ.get("DATALAB_URL", "https://datalab.camsunlab.com")
 
 
+# MARA_REQUIRE: comma-separated devices that MUST connect or the worker refuses to start (e.g. "dobot,heater").
+# Every other device is optional: if it does not connect, its task queue simply has no worker, so any workflow step
+# that needs it waits in Temporal (never a fake result) and Sakaki refuses to start a batch that needs it.
+# MARA_SKIP_TSURU=1 leaves the Tsuru/Tsubame gantry (and its spectrometer and webcam) untouched entirely.
+REQUIRE = {d.strip() for d in os.environ.get("MARA_REQUIRE", "").split(",") if d.strip()}
+SKIP_TSURU = os.environ.get("MARA_SKIP_TSURU", "0") == "1"
+# IKA_WATCHDOG_S=60: the hotplates switch themselves off if this worker stops refreshing them for 60 s (crash, PC
+# off). Unset = off, until verified on the bench (see hotplate/hp_rct5.py).
+IKA_WATCHDOG_S = float(os.environ["IKA_WATCHDOG_S"]) if os.environ.get("IKA_WATCHDOG_S") else None
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     client = await Client.connect("localhost:7233")
+    print(f"[Heater watchdog] IKA_WATCHDOG_S={IKA_WATCHDOG_S or 'off'}")
+    print(f"[Skip flags] MARA_SKIP_DOBOT={SKIP_DOBOT} MARA_SKIP_HEATER={SKIP_HEATER} "
+          f"MARA_SKIP_OCEAN_HDX={SKIP_OCEAN_HDX} MARA_SKIP_TSURU={SKIP_TSURU}  MARA_REQUIRE={sorted(REQUIRE) or '-'}")
 
-    print("Mara workers starting -- all activities drive real hardware.")
-    # Diagnostic: print exactly what this process resolved every skip flag
-    # to -- catches a stale/leftover $env: value from an earlier session, or
-    # a stale duplicate worker process still running elsewhere with an old
-    # value, without having to guess from activity logs after the fact.
-    print(f"[Skip flags] MARA_SKIP_DOBOT={SKIP_DOBOT} MARA_SKIP_HEATER={SKIP_HEATER} MARA_SKIP_OCEAN_HDX={SKIP_OCEAN_HDX}")
-    # Diagnostic: print exactly what this process resolved TSURU_PLATE_TYPE's
-    # geometry/offsets to, straight from tsuru_sdk.config -- to catch a stale
-    # worker process, a wrong TSURU_PLATE_TYPE, or an unexpected tsuru_sdk
-    # install (e.g. not the editable ../Tsuru checkout) without guessing.
-    from tsuru_sdk import config as _tsuru_config
-    print(f"[Tsuru] tsuru_sdk resolved from: {_tsuru_config.__file__}")
-    print(f"[Tsuru] TSURU_PLATE_TYPE={TSURU_PLATE_TYPE} -> {_tsuru_config.PLATE_TYPES.get(TSURU_PLATE_TYPE)}")
-    print(f"[Tsuru] PL offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('PL')}")
-    print(f"[Tsuru] Camera offset -> {_tsuru_config.PLATE_OFFSETS.get(TSURU_PLATE_TYPE, {}).get('Camera')}")
+    devices: dict[str, str] = {}
+    connected: dict[str, object] = {}
 
-    # Used to be shared with DobotActivities too -- every DANGER_WELLS
-    # transfer leg held Tsuru parked via park_for_transfer while the arm
-    # moved in, and later just transfer_to_characterization alone (parking
-    # the gantry for the whole move, since the characterization plate used
-    # to sit on it). Both removed: DANGER_WELLS's legs once the rig's
-    # geometry no longer put the Dobot near the Tsuru probe (see
-    # DANGER_WELLS's comment in dobot/activities.py), transfer_to_characterization
-    # once the characterization plate became its own separate, human-placed
-    # plate instead of a gantry-mounted one. DobotActivities no longer takes
-    # this lock (or a TsuruActivities reference) at all -- it's kept here
-    # only for TsuruActivities' own internal use, serializing its activities
-    # against each other.
-    arm_lock = asyncio.Lock()
-
-    tsuru_activities = TsuruActivities(
-        port=TSURU_PORT,
-        plate_type=TSURU_PLATE_TYPE,
-        results_dir=RESULTS_DIR,
-        arm_lock=arm_lock,
-        integration_time_us=TSURU_INTEGRATION_US,
-        spectrometer_live=not SKIP_OCEAN_HDX,
-        camera_index=CAMERA_INDEX,
-        camera_zoom=CAMERA_ZOOM,
-    )
     dobot_activities = DobotActivities(ip=DOBOT_IP, live=not SKIP_DOBOT)
-    heater_activities = HeaterActivities(port=IKA_PORT, live=not SKIP_HEATER)
-    # Second, physically separate IKA RCT 5 -- the external annealing heater
-    # TwoStepSynthesisWorkflow drives on EXTERNAL_HEATER_QUEUE. Same
-    # HeaterActivities class, its own serial connection/port, gated by the
-    # same MARA_SKIP_HEATER flag as the internal one.
-    external_heater_activities = HeaterActivities(port=IKA_EXTERNAL_PORT, live=not SKIP_HEATER)
-    datalab_activities = DatalabActivities(url=DATALAB_URL)
+    if try_connect("dobot", dobot_activities, devices):
+        connected["dobot"] = dobot_activities
 
-    dobot_activities.connect()
-    tsuru_activities.connect()  # opens the Ocean HDX session; background capture is a separate on-demand activity
-    heater_activities.connect()
-    external_heater_activities.connect()
-    try:
-        datalab_activities.connect()
-    except Exception as exc:
-        # Best-effort, like the webcam in TsuruActivities.connect() -- an
-        # unreachable Datalab instance or a missing/bad DATALAB_API_KEY
-        # shouldn't take down OT2/Dobot/Tsuru/Heater along with it.
-        # update_sample_status will simply fail (self._client stays None)
-        # if TwoStepSynthesisWorkflow tries to call it later.
-        print(
-            f"WARNING: could not connect to Datalab at {DATALAB_URL}: {exc} -- "
-            "TwoStepSynthesisWorkflow's status updates will fail until this is fixed. "
-            "Check DATALAB_URL/DATALAB_API_KEY and restart the worker to pick up a fix."
-        )
+    if SKIP_TSURU:
+        devices["tsuru"] = "skipped (MARA_SKIP_TSURU=1)"
+    else:
+        try:
+            from tsuru_sdk import config as _tsuru_config
+            print(f"[Tsuru] tsuru_sdk resolved from: {_tsuru_config.__file__}")
+            print(f"[Tsuru] TSURU_PLATE_TYPE={TSURU_PLATE_TYPE} -> {_tsuru_config.PLATE_TYPES.get(TSURU_PLATE_TYPE)}")
+            tsuru_activities = TsuruActivities(
+                port=TSURU_PORT,
+                plate_type=TSURU_PLATE_TYPE,
+                results_dir=RESULTS_DIR,
+                arm_lock=asyncio.Lock(),
+                integration_time_us=TSURU_INTEGRATION_US,
+                spectrometer_live=not SKIP_OCEAN_HDX,
+                camera_index=CAMERA_INDEX,
+                camera_zoom=CAMERA_ZOOM,
+            )
+            if try_connect("tsuru", tsuru_activities, devices):
+                connected["tsuru"] = tsuru_activities
+        except Exception as exc:
+            devices["tsuru"] = f"NOT connected: {type(exc).__name__}: {str(exc)[:160]}"
+
+    heater_activities = HeaterActivities(port=IKA_PORT, live=not SKIP_HEATER, watchdog_s=IKA_WATCHDOG_S)
+    if try_connect("heater", heater_activities, devices):
+        connected["heater"] = heater_activities
+    external_heater_activities = HeaterActivities(port=IKA_EXTERNAL_PORT, live=not SKIP_HEATER,
+                                                  watchdog_s=IKA_WATCHDOG_S)
+    if try_connect("heater_external", external_heater_activities, devices):
+        connected["heater_external"] = external_heater_activities
+
+    datalab_activities = DatalabActivities(url=DATALAB_URL)
+    if try_connect("datalab", datalab_activities, devices):
+        connected["datalab"] = datalab_activities
+
+    print("\n[Devices] (the OT-2 is reached over HTTP for each run, not held here)")
+    for name, state in devices.items():
+        print(f"  {name:16s} {state}")
+    missing = sorted(d for d in REQUIRE if d not in connected)
+    if missing:
+        for a in connected.values():
+            a.close()
+        raise SystemExit(f"required device(s) not connected: {', '.join(missing)} (MARA_REQUIRE)")
+
+    workers = []
     try:
         with ThreadPoolExecutor(max_workers=10) as ot2_pool:
-            orchestration_worker = Worker(
+            workers.append(Worker(
                 client,
                 task_queue=ORCHESTRATION_QUEUE,
                 workflows=[
@@ -234,93 +234,69 @@ async def main() -> None:
                     ScanPlPlateGridWorkflow,
                     ScanCameraPlateWorkflow,
                 ],
-            )
-            ot2_worker = Worker(
+            ))
+            workers.append(Worker(
                 client,
                 task_queue=OT2_QUEUE,
-                activities=[
-                    upload_and_snap_preflight,
-                    start_confirmed_run,
-                    get_run_status,
-                    list_new_markers,
-                ],
+                activities=[upload_and_snap_preflight, start_confirmed_run, get_run_status, list_new_markers],
                 activity_executor=ot2_pool,
                 max_concurrent_activities=1,
-            )
-            dobot_worker = Worker(
-                client,
-                task_queue=DOBOT_QUEUE,
-                activities=[
-                    dobot_activities.transfer_film,
-                    dobot_activities.transfer_to_external_heater,
-                    dobot_activities.transfer_from_external_heater,
-                    dobot_activities.transfer_to_characterization,
-                ],
-                max_concurrent_activities=1,
-            )
-            tsuru_worker = Worker(
-                client,
-                task_queue=TSURU_QUEUE,
-                activities=[
-                    tsuru_activities.characterize_film,
-                    tsuru_activities.characterize_films,
-                    tsuru_activities.characterize_film_grid,
-                    tsuru_activities.characterize_films_grid,
-                    tsuru_activities.camera_capture,
-                    tsuru_activities.camera_captures,
-                    tsuru_activities.capture_background,
-                    tsuru_activities.zero_gantry,
-                    tsuru_activities.park_gantry,
-                ],
-                max_concurrent_activities=1,
-            )
-            heater_worker = Worker(
-                client,
-                task_queue=HEATER_QUEUE,
-                activities=[
-                    heater_activities.activate_heater,
-                    heater_activities.deactivate_heater,
-                ],
-                max_concurrent_activities=1,
-            )
-            external_heater_worker = Worker(
-                client,
-                task_queue=EXTERNAL_HEATER_QUEUE,
-                activities=[
-                    external_heater_activities.activate_heater,
-                    external_heater_activities.deactivate_heater,
-                ],
-                max_concurrent_activities=1,
-            )
-            # No max_concurrent_activities cap -- unlike every queue above,
-            # this isn't a single physical device with a one-at-a-time
-            # constraint, just an HTTPS API call.
-            datalab_worker = Worker(
-                client,
-                task_queue=DATALAB_QUEUE,
-                activities=[
-                    datalab_activities.update_sample_status,
-                ],
-            )
-
-            print("Mara workers started: orchestration, OT2, DOBOT, Tsuru, Heater (internal), Heater (external), Datalab.")
-            await asyncio.gather(
-                orchestration_worker.run(),
-                ot2_worker.run(),
-                dobot_worker.run(),
-                tsuru_worker.run(),
-                heater_worker.run(),
-                external_heater_worker.run(),
-                datalab_worker.run(),
-            )
+            ))
+            if "dobot" in connected:
+                workers.append(Worker(
+                    client,
+                    task_queue=DOBOT_QUEUE,
+                    activities=[
+                        dobot_activities.transfer_film,
+                        dobot_activities.transfer_to_external_heater,
+                        dobot_activities.transfer_from_external_heater,
+                        dobot_activities.transfer_to_characterization,
+                    ],
+                    max_concurrent_activities=1,
+                ))
+            if "tsuru" in connected:
+                t = connected["tsuru"]
+                workers.append(Worker(
+                    client,
+                    task_queue=TSURU_QUEUE,
+                    activities=[
+                        t.characterize_film,
+                        t.characterize_films,
+                        t.characterize_film_grid,
+                        t.characterize_films_grid,
+                        t.camera_capture,
+                        t.camera_captures,
+                        t.capture_background,
+                        t.zero_gantry,
+                        t.park_gantry,
+                    ],
+                    max_concurrent_activities=1,
+                ))
+            for name, queue in (("heater", HEATER_QUEUE), ("heater_external", EXTERNAL_HEATER_QUEUE)):
+                if name in connected:
+                    h = connected[name]
+                    workers.append(Worker(
+                        client,
+                        task_queue=queue,
+                        activities=[h.activate_heater, h.deactivate_heater],
+                        max_concurrent_activities=1,
+                    ))
+            if "datalab" in connected:
+                workers.append(Worker(
+                    client,
+                    task_queue=DATALAB_QUEUE,
+                    activities=[datalab_activities.update_sample_status],
+                ))
+            queues = [w.task_queue for w in workers]
+            print(f"Mara workers started on: {', '.join(queues)}")
+            await asyncio.gather(*(w.run() for w in workers))
     finally:
-        dobot_activities.close()
-        tsuru_activities.close()
-        heater_activities.close()
-        datalab_activities.close()
-        external_heater_activities.close()
+        for a in connected.values():
+            try:
+                a.close()
+            except Exception as exc:
+                print(f"WARNING: closing {type(a).__name__} failed: {exc}")
 
 
 if __name__ == "__main__":
     asyncio.run(main())
-

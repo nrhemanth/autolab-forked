@@ -109,6 +109,24 @@ POST_ANNEAL_COOLDOWN = timedelta(minutes=5)
 # call -- a plain HTTPS POST, not a physical action, so a short ceiling is
 # plenty.
 DATALAB_ACTIVITY_TIMEOUT = timedelta(seconds=30)
+# Turning a hotplate off on the way out (success, failure, rejection, cancel). Bounded so a workflow whose heater worker
+# is gone still finishes instead of waiting forever; the hotplate's own watchdog (IKA_WATCHDOG_S) covers that case.
+HEATER_OFF_TIMEOUT = timedelta(minutes=2)
+HEATER_OFF_PATCH = "heater-off-on-exit"
+
+
+async def _heaters_off(queues: list[str]) -> None:
+    """Best effort, never raises: every queue gets its own deactivate_heater, even if another one fails."""
+    for queue in queues:
+        try:
+            await workflow.execute_activity(
+                "deactivate_heater",
+                task_queue=queue,
+                schedule_to_close_timeout=HEATER_OFF_TIMEOUT,
+                retry_policy=RetryPolicy(maximum_attempts=5),
+            )
+        except Exception as exc:  # logged; the original error (if any) is what the workflow reports
+            workflow.logger.error(f"could not turn off the heater on {queue}: {exc}")
 
 
 def _summarize_characterize_grid(points: list[StageResult]) -> StageResult:
@@ -329,6 +347,15 @@ class MaraBatchWorkflow:
 
     @workflow.run
     async def run(self, input: BatchRunInput) -> list[FilmState]:
+        """The batch, with the hotplate turned off on EVERY way out: success, failure, a rejected deck photo, or a
+        cancel (STOP). A hot plate nobody tracks is a hazard."""
+        try:
+            return await self._run_batch(input)
+        finally:
+            if workflow.patched(HEATER_OFF_PATCH) and self._heater_target is not None:
+                await _heaters_off([HEATER_QUEUE])
+
+    async def _run_batch(self, input: BatchRunInput) -> list[FilmState]:
         self._samples = input.samples
 
         if input.heater_celsius is not None:
@@ -533,6 +560,7 @@ class TwoStepFilmWorkflow:
         sample_id: str | None,
         ext_transfer: StageResult,
         char_transfer: StageResult,
+        characterize: bool = True,
     ) -> FilmState:
         state = FilmState(well=well)
         self._state = state
@@ -555,6 +583,12 @@ class TwoStepFilmWorkflow:
         if remaining > 0:
             state.status = FilmStatus.COOLING
             await asyncio.sleep(remaining)
+
+        if not characterize:
+            # BatchRunInput.characterize=False (e.g. Tsubame not available): the film is on its plate and
+            # cooled; nothing more is done to it here. Its phase is checked by a camera photo (Sakaki).
+            state.status = FilmStatus.DONE
+            return state
 
         state.status = FilmStatus.AWAITING_CHARACTERIZE_CONFIRM
         await workflow.wait_condition(lambda: self._characterize_ready)
@@ -724,6 +758,7 @@ class TwoStepSynthesisWorkflow:
         # sample, the external heater gets turned off (see run()'s tail).
         self._char_transferred: dict[str, StageResult] = {}
         self._ext_heater_off = False
+        self._heater_off = False
         self._pl_done: list[FilmState] = []
         # True once park_gantry has run, after PL and before the camera
         # sweep -- see the status() query below and run()'s tail.
@@ -811,6 +846,20 @@ class TwoStepSynthesisWorkflow:
 
     @workflow.run
     async def run(self, input: BatchRunInput) -> list[FilmState]:
+        """The batch, with both hotplates turned off on EVERY way out (success, failure, a rejected deck photo,
+        or a cancel/STOP) -- unless the normal path already turned that one off."""
+        try:
+            return await self._run_batch(input)
+        finally:
+            if workflow.patched(HEATER_OFF_PATCH):
+                queues = []
+                if self._heater_target is not None and not self._heater_off:
+                    queues.append(HEATER_QUEUE)
+                if self._external_heater_target is not None and not self._ext_heater_off:
+                    queues.append(EXTERNAL_HEATER_QUEUE)
+                await _heaters_off(queues)
+
+    async def _run_batch(self, input: BatchRunInput) -> list[FilmState]:
         self._samples = input.samples
 
         if input.heater_celsius is not None:
@@ -995,7 +1044,7 @@ class TwoStepSynthesisWorkflow:
 
             handle = await workflow.start_child_workflow(
                 TwoStepFilmWorkflow.run,
-                args=[well, sample_id, ext_transfer, char_transfer],
+                args=[well, sample_id, ext_transfer, char_transfer, input.characterize],
                 id=f"twostep-{well}-{workflow.info().workflow_id}",
                 task_queue=workflow.info().task_queue,
             )
@@ -1152,6 +1201,7 @@ class TwoStepSynthesisWorkflow:
                 task_queue=HEATER_QUEUE,
                 start_to_close_timeout=ACTIVITY_TIMEOUT,
             )
+            self._heater_off = True
 
         if not use_concurrent_pickup:
             # Pre-patch path: spawn every anneal_and_finish task only after
@@ -1174,6 +1224,10 @@ class TwoStepSynthesisWorkflow:
                 non_retryable=True,
             )
         self._pl_done = list(results.values())
+        if not input.characterize:
+            # No PL / camera sweep in this batch (BatchRunInput.characterize=False): every film is on its plate.
+            self._gantry_ready = self._lights_on = self._done = True
+            return self._pl_done
 
         await workflow.execute_activity(
             "park_gantry",

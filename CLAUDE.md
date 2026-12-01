@@ -490,6 +490,22 @@ mara_system/
     shared.py     dataclasses passed between MaraBatchWorkflow and its activities
 ```
 
+## Safety and start-up changes (2026-12-01)
+
+- **Hotplates off on every way out.** `MaraBatchWorkflow` and `TwoStepSynthesisWorkflow` wrap `run()` in
+  `try/finally` and call `deactivate_heater` (`_heaters_off`, bounded timeout, behind
+  `workflow.patched("heater-off-on-exit")`). This covers success, failure, a rejected deck photo and a cancel
+  (STOP). Tested on the Temporal test server: `tests/test_safety_workflows.py`.
+- **The worker starts with whatever is connected** (`mara_system/devices.py::try_connect`). A device that does not
+  connect gets no worker on its queue, so steps that need it wait in Temporal, never with a fake result.
+  `MARA_REQUIRE=dobot,heater` makes chosen devices mandatory. `MARA_SKIP_TSURU=1` leaves the Tsuru/Tsubame station
+  out. The worker prints a device table at start-up.
+- **`BatchRunInput.characterize=False`** (two-step only): each film stops once it is on its characterization plate
+  and has cooled. There is no PL grid and no camera sweep, so a batch can run without Tsubame.
+- **Hotplate watchdog** (`IKA_WATCHDOG_S=60`, opt-in): the worker re-arms the IKA's own `OUT_WD1@s` watchdog while
+  heating. If the worker or the PC dies, the plate switches itself off. Verify on the bench before relying on it.
+- Tests: `PYTHONPATH=. python -m pytest tests/` (no hardware; the SDK downloads its test server once).
+
 ## Safety notes
 
 - `MARA_LIVE_HARDWARE` defaults to off. Nothing physical moves unless

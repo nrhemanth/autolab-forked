@@ -13,6 +13,7 @@ for the life of the process, not reconnected per activity call.
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import datetime, timezone
 
 from temporalio import activity
@@ -34,16 +35,44 @@ class HeaterActivities:
     """Owns one persistent IKA RCT 5 serial connection for the whole worker
     process, like DobotActivities/TsuruActivities own their own devices."""
 
-    def __init__(self, port: str, live: bool = True):
+    def __init__(self, port: str, live: bool = True, watchdog_s: float | None = None):
         self.port = port
         self._live = live
         self._heater: IkaRct5 | None = None
+        # Crash-safe stop (IKA_WATCHDOG_S, opt-in until verified on the bench): while heating, a thread re-arms the
+        # hotplate's own watchdog every watchdog_s/3 s. If this process dies, the refresh stops and the hotplate
+        # switches itself off within watchdog_s -- no software needed on the way down.
+        self._watchdog_s = watchdog_s
+        self._watchdog_stop: threading.Event | None = None
+
+    def _start_watchdog(self) -> None:
+        if not self._watchdog_s or self._heater is None:
+            return
+        self._stop_watchdog()
+        stop = threading.Event()
+        heater, period = self._heater, max(1.0, self._watchdog_s / 3)
+        heater.set_watchdog(self._watchdog_s)
+
+        def refresh() -> None:
+            while not stop.wait(period):
+                try:
+                    heater.set_watchdog(self._watchdog_s)
+                except Exception as exc:  # if the line is gone the device will trip on its own: that is the point
+                    print(f"WARNING: heater watchdog refresh on {self.port} failed: {exc}")
+        threading.Thread(target=refresh, daemon=True, name=f"ika-watchdog-{self.port}").start()
+        self._watchdog_stop = stop
+
+    def _stop_watchdog(self) -> None:
+        if self._watchdog_stop is not None:
+            self._watchdog_stop.set()
+            self._watchdog_stop = None
 
     def connect(self) -> None:
         if self._live:
             self._heater = IkaRct5(self.port)
 
     def close(self) -> None:
+        self._stop_watchdog()
         if self._heater is not None:
             self._heater.close()
             self._heater = None
@@ -81,6 +110,7 @@ class HeaterActivities:
             self._heater.start_heating()
 
         await asyncio.to_thread(_start)
+        self._start_watchdog()
 
         activity.logger.info(
             f"[Heater] heating to {celsius:.1f} C, waiting {HEATER_WARMUP_SECONDS / 60:.0f} min "
@@ -101,11 +131,10 @@ class HeaterActivities:
 
     @activity.defn(name="deactivate_heater")
     async def deactivate_heater(self) -> None:
-        """Turns the hotplate's heating element off. Not called automatically
-        anywhere yet -- MaraBatchWorkflow doesn't turn the heater off at the
-        end of a run (the real Mara repo's preflight_films.py has a
-        heater_off_delay_min precedent for that); this exists for the
-        dashboard's manual heater controls, and as a hook for that later."""
+        """Turns the hotplate's heating element off. Called by both batch workflows on every way out (success,
+        failure, rejected deck photo, cancel -- see workflows.py's _heaters_off), and by the dashboard's manual
+        heater controls."""
         if self._heater is None:
             return
         await asyncio.to_thread(self._heater.stop_heating)
+        self._stop_watchdog()
